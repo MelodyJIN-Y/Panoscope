@@ -25,18 +25,23 @@ two studies are only read.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
 from panoscope.agent import config as cfg
 from panoscope.agent import memory
+from panoscope.knowledge.recall import recall
 from panoscope.ui import data_access as da
+from panoscope.ui import evidence_table
+from panoscope.ui import lab_notes
 from panoscope.ui import report
-from panoscope.ui import summary
+from tests.ui.screen import open_app, screen_text
 
 STUDY_A = "xenium_hbreast_sample1"         # the demo: c1..c9
-STUDY_B = "synthetic_multisample_fixture"  # the fixture: c1..c3, its own annotation
+STUDY_B = "synthetic_multisample_fixture"  # the fixture: c1..c3, its own annotation, no tissue
+SAME_TISSUE = "demo_mini"                  # breast, like the demo: a lab note may travel here
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +67,22 @@ def _override(study: str, cluster: str, call: str) -> str:
             literature_search=lambda _q: (),   # no lookup; tension stays empty
         )
     return note.id
+
+
+def _note_without_a_study(notes_base: Path) -> None:
+    corrections = notes_base / "corrections"
+    corrections.mkdir(parents=True, exist_ok=True)
+    (corrections / "nostudy.json").write_text(json.dumps({
+        "id": "nostudy",
+        "claim": "c2 is CAF",
+        "scope": "cluster",
+        "scope_ref": {"cluster": "c2"},        # no dataset
+        "basis": "own_validation",
+        "status": "firm",
+        "type": "celltype_override",
+        "subject_cell_type": "CAF",
+        "created_at": "2026-01-01T00:00:00+00:00",
+    }), encoding="utf-8")
 
 
 def _calls(study: str) -> dict:
@@ -112,7 +133,8 @@ def test_read_notes_shows_only_this_studys_notes() -> None:
 
 
 def test_lab_scoped_note_still_crosses_studies() -> None:
-    """The lab rung means across studies — the gate must not flatten it."""
+    """The lab rung means across studies — the gate must not flatten it. It crosses to a
+    study of the same tissue and never to one of another (docs/memory-design.md §9)."""
     with cfg.use_study(STUDY_A):
         note = memory.create_note(
             claim="POSTN is read as stromal bleed lab-wide",
@@ -122,8 +144,10 @@ def test_lab_scoped_note_still_crosses_studies() -> None:
             note_type="marker_meaning",
             literature_search=lambda _q: (),
         )
-    with cfg.use_study(STUDY_B):
+    with cfg.use_study(SAME_TISSUE):
         assert note.id in [n.id for n in da.read_notes()]
+    with cfg.use_study(STUDY_B):
+        assert da.read_notes() == []
 
 
 def test_note_naming_no_study_applies_nowhere_and_is_named(notes_base: Path) -> None:
@@ -133,19 +157,7 @@ def test_note_naming_no_study_applies_nowhere_and_is_named(notes_base: Path) -> 
     loader, because the loader is where the bug was: it defaulted the missing dataset
     to whatever study was open, so the note became a note of that study.
     """
-    corrections = notes_base / "corrections"
-    corrections.mkdir(parents=True, exist_ok=True)
-    (corrections / "nostudy.json").write_text(json.dumps({
-        "id": "nostudy",
-        "claim": "c2 is CAF",
-        "scope": "cluster",
-        "scope_ref": {"cluster": "c2"},        # no dataset
-        "basis": "own_validation",
-        "status": "firm",
-        "type": "celltype_override",
-        "subject_cell_type": "CAF",
-        "created_at": "2026-01-01T00:00:00+00:00",
-    }), encoding="utf-8")
+    _note_without_a_study(notes_base)
 
     for study in (STUDY_A, STUDY_B):
         assert _calls(study)["c2"] != "CAF", f"scopeless note fired in {study}"
@@ -183,17 +195,6 @@ def _lab_note(study: str):
         )
 
 
-class _FakeSt:
-    """Records ``st.markdown`` calls. The note cards are pure markdown, so this is the
-    whole Streamlit surface they touch — no runtime needed."""
-
-    def __init__(self) -> None:
-        self.out: list[str] = []
-
-    def markdown(self, body: str, **_kw: object) -> None:
-        self.out.append(body)
-
-
 def test_lab_note_rendered_in_another_study_names_the_study_that_formed_it() -> None:
     """The defect: a judgement formed on 280-gene FFPE breast arriving on another
     study's board as a bare "all datasets", under the biologist's own authority, with
@@ -205,27 +206,26 @@ def test_lab_note_rendered_in_another_study_names_the_study_that_formed_it() -> 
     """
     note = _lab_note(STUDY_A)
 
-    with cfg.use_study(STUDY_B):
+    with cfg.use_study(SAME_TISSUE):
         # it really does arrive here — the lab rung is meant to travel
         arrived = [n for n in da.read_notes() if n.id == note.id]
         assert arrived, "the lab rung must still cross studies"
 
         span = report.note_scope_label(arrived[0])
         assert STUDY_A in span, span
-        assert STUDY_B not in span, span
+        assert SAME_TISSUE not in span, span
         # "all datasets" is still true and still said; it is no longer said alone
         assert "all datasets" in span
 
         # every surface the span ships through: the .docx/PDF text and the
-        # Summary note board.
+        # Lab notes page.
         line = report._note_line(arrived[0])
         assert STUDY_A in report._note_text(line)
 
-        st = _FakeSt()
-        summary._render_lab_note_cards(st, arrived)
-        board = "\n".join(st.out)
-        assert STUDY_A in board, board
-        assert STUDY_B not in board, board
+        [item] = recall(cfg.current_study()).items
+        card = lab_notes._card(item)
+        assert f"noted in {STUDY_A}" in card, card
+        assert SAME_TISSUE not in card, card
 
 
 def test_lab_note_in_its_own_study_still_names_that_study() -> None:
@@ -252,30 +252,32 @@ def test_a_dataset_scoped_note_gains_no_formation_suffix() -> None:
         assert report.note_scope_label(note) == "this dataset"
 
 
-def test_withheld_note_reaches_the_summary_board_as_a_sentence(notes_base: Path) -> None:
-    """``withheld_notes`` had no production caller: the gate dropped the note and the
-    board said nothing, which is a committed judgement vanishing without a sentence."""
-    corrections = notes_base / "corrections"
-    corrections.mkdir(parents=True, exist_ok=True)
-    (corrections / "nostudy.json").write_text(json.dumps({
-        "id": "nostudy",
-        "claim": "c2 is CAF",
-        "scope": "cluster",
-        "scope_ref": {"cluster": "c2"},        # no dataset
-        "basis": "own_validation",
-        "status": "firm",
-        "type": "celltype_override",
-        "subject_cell_type": "CAF",
-        "created_at": "2026-01-01T00:00:00+00:00",
-    }), encoding="utf-8")
+def test_a_note_that_names_no_study_stays_on_screen_and_says_why(app_tree, notes_base: Path) -> None:
+    """A judgement somebody saved must not vanish without a sentence. Read on the Lab notes page itself."""
+    def page() -> str:
+        return screen_text(open_app("summary", sum_active_section="labnotes"))
 
+    assert "kept, but not used here" not in page()
+    _note_without_a_study(notes_base)
+    assert "c2 is CAF It names no study, so it cannot be assumed to belong to this one · note:nostudy" in page()
+
+
+def test_a_note_from_another_study_says_on_the_row_in_the_report_and_under_lab_notes_what_is_not_known_here(app_tree) -> None:
+    """One rule for all three. The two studies record neither disease nor fixation nor segmentation."""
+    copy = app_tree / "breast_two"
+    shutil.copytree(app_tree / STUDY_A, copy, symlinks=True)
+    manifest = json.loads((copy / "manifest.json").read_text())
+    (copy / "manifest.json").write_text(json.dumps(manifest | {"dataset_id": "breast_two"}))
     with cfg.use_study(STUDY_A):
-        st = _FakeSt()
-        summary._render_withheld_notes(st, da.withheld_notes())
-        board = "\n".join(st.out)
-        assert "nostudy" in board and "c2 is CAF" in board
-        assert "names no study" in board
-    # and nothing is drawn when there is nothing to say
-    quiet = _FakeSt()
-    summary._render_withheld_notes(quiet, [])
-    assert quiet.out == []
+        memory.create_note(claim="CD3E is dim in FFPE", scope="lab", basis="own_validation", subject_markers=["CD3E"],
+                           note_type="marker_convention")
+    missing = "disease, fixation and segmentation are not recorded for either study"
+    with cfg.use_study("breast_two") as two:
+        [row] = [r for r in evidence_table.rows_for("c5", evidence_table.unit_build("c5")) if "CD3E" in r.key.upper()]
+        assert f"note: CD3E is dim in FFPE · noted in {STUDY_A}; {missing} [note:" in row.values["citation"][0]
+        [line] = report.build_report_from_sources().dataset_notes
+        assert line.scope == f"all datasets · formed on {STUDY_A}; {missing}"
+        page = screen_text(open_app("summary", study=(str(two.data_root), two.id), sum_active_section="labnotes"))
+    shown = page.partition("shown with a doubt: something was not recorded")[2]
+    assert "CD3E is dim in FFPE lab Your lab" in shown and f"cannot tell if it applies: {missing}" in shown
+    assert "kept, but not used here" not in page

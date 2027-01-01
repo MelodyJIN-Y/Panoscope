@@ -94,15 +94,19 @@ ITEMS: Final[tuple[str, ...]] = (
 #: frames IS the measured set, and intake must not name panel: itself.
 _MEASURED_SET_GAP = "no measured set"
 
+#: What people type into a box when they do not know.
+NOT_KNOWN: Final[frozenset[str]] = frozenset((
+    "unknown", "not known", "not sure", "don't know", "i don't know", "do not know", "n/a", "na", "?"))
+
 _WHY_BLOCKS: Final[dict[str, str]] = {
     MEASURED_SET: (
-        "the panel file IS the capability frame -- with no frame every absence is "
-        "NEVER_MEASURED and the panel-absence rule discriminates nothing"
+        "without the list of genes that were measured, nobody can tell a gene that "
+        "is absent from one that was never measured"
     ),
     "assay": "with no declared assay there is no apparatus to audit the output against",
     "tissue": (
-        "the corpus scoping key -- an unknown tissue scopes the literature to no "
-        "organ, and a guessed one scopes it to the wrong organ"
+        "papers are looked up by tissue -- an unknown one finds papers about no "
+        "organ, and a guessed one papers about the wrong organ"
     ),
     CLUSTERING: (
         "more than one sample and no declared mode: joint and independent clustering "
@@ -317,6 +321,9 @@ class Draft:
     unchanged by what he said: it is the note that tells the caller to write it back."""
     study: str = ""
     problems: tuple[str, ...] = ()
+    measured_from: str = ""
+    """The file that the biologist said lists every gene that was measured, and its number
+    of genes. ``""`` when the folder brought the panel itself."""
 
     def __post_init__(self) -> None:
         """Every condition slot holds a ``Condition``. A ``Proposal`` does not.
@@ -376,7 +383,9 @@ class Draft:
 
     # ---- the three ways a field gets filled --------------------------------- #
     def stated(self, field: str, value: str) -> "Draft":
-        """The biologist said it. A list-valued background field appends."""
+        """The biologist said it. A list-valued background field appends. "Unknown" is an answer, never a value."""
+        if field not in BACKGROUND and str(value).strip().lower() in NOT_KNOWN:
+            return self.declare_unknown(field)
         if field in BACKGROUND:
             cond = Condition(self._clean(field, value), Provenance.STATED)
             old = getattr(self.background, field)
@@ -403,7 +412,7 @@ class Draft:
         """
         if self.status(field) is Status.BLOCKING or field in BLOCKS_THE_STUDY:
             raise Blocked(
-                f"{field} blocks the study (§6.3) and cannot be declared unknown: "
+                f"{field} blocks the study and cannot be declared unknown: "
                 f"{_WHY_BLOCKS.get(field, 'it is a blocking condition')}"
             )
         return self._set(field, UNKNOWN)
@@ -411,7 +420,7 @@ class Draft:
     def _set(self, field: str, cond: Condition) -> "Draft":
         if field == MEASURED_SET:
             raise ValueError(
-                "the measured set is not a chat answer: it IS the panel file (§6.3). "
+                "the measured set is not a chat answer: it IS the panel file. "
                 "Point the study at a panel the adapter can read."
             )
         if field == CLUSTERING:
@@ -453,7 +462,7 @@ class Draft:
             raise Blocked(
                 "intake is not finished -- "
                 + "; ".join(f"{f}: {_WHY_BLOCKS.get(f, 'blocking')}" for f in gaps)
-                + ". Ask the biologist; do not record a guess as inferred (§6.3)."
+                + ". Ask the biologist; do not record a guess as inferred."
             )
         return Conditions(**{f: getattr(self, f) for f in FIELDS}, frames=self.frames)
 
@@ -478,8 +487,12 @@ class Draft:
     def _item(self, field: str) -> Item:
         status = self.status(field)
         if field == MEASURED_SET:
-            value = ", ".join(f"{f.name} ({f.size})" for f in self.frames) or None
-            prov = Provenance.READ if self.frames else Provenance.UNKNOWN
+            sizes = ", ".join(f"{f.name} ({f.size})" for f in self.frames)
+            # While it is missing, the other frames are not shown for it: "(231)" read as if the genes were known.
+            value = (None if status is Status.BLOCKING else
+                     f"{self.measured_from}; {sizes}" if self.measured_from else sizes)
+            prov = (Provenance.STATED if self.measured_from else
+                    Provenance.READ if self.frames else Provenance.UNKNOWN)
         else:
             cond = self.condition(field)
             value, prov = cond.value, cond.provenance
@@ -536,5 +549,6 @@ def derive(adapter: PlatformAdapter, store: Any) -> Draft:
         unread_because=unread,
         study=str(getattr(store, "id", "") or ""),
         problems=tuple(adapter.validate(store)), **read,
+        measured_from=str(manifest.get(MEASURED_SET) or ""),
         background=Background.from_manifest(manifest.get("background")),
     )

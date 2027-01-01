@@ -6,9 +6,10 @@ import re
 
 import pytest
 
+from panoscope.agents.evidence import pretty_set
 from tests.conftest import DEMO_ID
-from tests.journeys.flow import accept, go
-from tests.ui.screen import evidence_rows, open_app, screen_text, widget_keys
+from tests.journeys.flow import accept, ask, go
+from tests.ui.screen import evidence_rows, open_app, raw_markdown, run, screen_text
 
 
 def _enrichment(root, cluster: str) -> list[dict]:
@@ -23,7 +24,8 @@ def test_pathways_open_after_a_call_with_counts_and_never_touch_the_call(isolate
     When the biologist accepts c1, Then Pathways opens on c1 with a census whose counts
     match the enrichment result, a panel-scoped (not genome-wide) caveat, an untestable
     row for every untestable set, and no band word; c1's label and band are unchanged;
-    And a question half-typed into c1's pathway chat does not follow them to c2."""
+    And a question asked there stays in the one conversation, marked as being about c1,
+    when they go on to c2."""
     from panoscope.ui import data_access as da
 
     rows = _enrichment(isolated.root, "c1")
@@ -47,23 +49,26 @@ def test_pathways_open_after_a_call_with_counts_and_never_touch_the_call(isolate
     assert (after.cell_type, after.confidence, after.verify) == (
         before.cell_type, before.confidence, before.verify)
 
-    assert "pwconv_ask_input_c1" in widget_keys(at)
-    at.text_input(key="pwconv_ask_input_c1").input("does EMT mean CAF contamination?")
-    at = go(accept(at, "c2"), "pathways", "c2")
-    assert "pwconv_ask_input_c1" not in widget_keys(at)
-    assert at.text_input(key="pwconv_ask_input_c2").value == ""
+    asked = "does the androgen program fit?"
+    at = go(ask(at, asked), "markers", "c2")
+    page = raw_markdown(at)
+    assert "<b>on c2</b>" in page and page.index('<div class="conv-on">c1</div>') < page.index(asked)
 
 
-@pytest.mark.req("SKE-S5-01", "SKE-S3-01", gap=True)
-def test_a_program_recurring_across_clusters_is_stated_as_a_count(isolated):
-    """When a program is enriched in several clusters, the cluster's page states the recurrence
-    as a count ('also enriched in N other clusters'), never a stronger per-cluster claim;
-    a cross-lineage program reads as a tension, never a re-typing."""
+@pytest.mark.req("SKE-S5-01")
+def test_a_program_that_recurs_across_clusters_is_a_count_and_weighs_less(isolated):
+    """When the supplied calls are on show, Then the Summary names each program that several
+    clusters share, with how many and which they are (the study's own results), and says that
+    it weighs less as evidence about any one of them, never more."""
+    found: dict[str, list[str]] = {}
     with (isolated.root / DEMO_ID / "interp" / "enrichment.csv").open() as f:
-        enriched = [(r["cluster"], r["gene_set"]) for r in csv.DictReader(f)
-                    if r["tier"] == "enriched"]
-    counts = {g: sum(1 for _, x in enriched if x == g) for _, g in enriched}
-    cluster, gs = next((c, g) for c, g in enriched if counts[g] > 1)
-    at = go(accept(open_app("markers", cluster=cluster), cluster), "pathways", cluster)
-    text = screen_text(at)
-    assert f"also enriched in {counts[gs] - 1} other cluster" in text, (gs, text[:600])
+        for r in csv.DictReader(f):
+            if r["tier"] == "enriched":
+                found.setdefault(pretty_set(r["gene_set"]), []).append(r["cluster"])
+    at = run(open_app("summary").button(key="sum_show_all").click())
+    [line] = [ln for ln in screen_text(at).splitlines() if "Programs shared across clusters" in ln]
+    said = re.findall(r"([\w ]+?) \(in (\d+) clusters: ([^)]+)\)", line.split("Programs shared across clusters", 1)[1])
+    assert len(said) > 1, line
+    for program, n, clusters in said:
+        assert sorted(found[program.strip()]) == clusters.split(", ") and int(n) == len(found[program.strip()]), program
+    assert "weight it less as cluster-specific evidence" in line

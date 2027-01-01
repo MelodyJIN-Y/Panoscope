@@ -2,117 +2,126 @@
   "c1": {
     "cluster": "c1",
     "cell_type": "Tumor",
-    "summary": "Malignant luminal epithelial cells that proliferate uncontrollably, marked by the receptor tyrosine kinase ERBB2.",
+    "summary": "Luminal breast cancer is the most common subtype of human breast cancer; similar mammary tumors in mice lacking STAT1 arise from luminal epithelial cells, not from myoepithelial cells.",
     "pmid": "22264274",
     "citation": {
       "pmid": "22264274",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "STAT1-deficient mice spontaneously develop estrogen receptor α-positive luminal mammary carcinomas.",
+      "authors": "Chan SR, Vermi W, Luo J, Lucini L, Rickert C, Fowler AM, Lonardi S, Arthur C, et al.",
+      "year": 2012,
+      "quote": "Phenotypic marker analyses demonstrate that STAT1-/- mammary tumors arise from luminal epithelial cells, but not myoepithelial cells."
     },
     "verify": false
   },
   "c3": {
     "cluster": "c3",
     "cell_type": "Macrophages",
-    "summary": "Innate immune phagocytes infiltrating breast tumors, expressing LYZ (antimicrobial enzyme), FCER1G (Fc receptor signaling).",
+    "summary": "Macrophages are phagocytes of the innate immune system; in models of EGFR-mutant lung cancer their phagocytosis is impaired, and blocking CD47 on the tumor cells restores it.",
     "pmid": "38553005",
     "citation": {
       "pmid": "38553005",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "EGFR Oncogenic Mutations in NSCLC Impair Macrophage Phagocytosis and Mediate Innate Immune Evasion Through Up-Regulation of CD47.",
+      "authors": "Hu LY, Zhuang WT, Chen MJ, Liao J, Wu DF, Zhang YX, Pang LL, Huang YH, et al.",
+      "year": 2024,
+      "quote": "Impaired macrophage phagocytosis was observed on introduction of EGFR-sensitizing mutations in NSCLC cell line models, whereas CD47 blockade restored the phagocytic capacity"
     },
     "verify": false
   },
   "c4": {
     "cluster": "c4",
     "cell_type": "Myoepithelial",
-    "summary": "Contractile basal cells lining breast ducts that suppress stromal invasion and maintain epithelial polarity.",
+    "summary": "Mammary myoepithelial cells help establish the polarised epithelial bilayer of the breast, affect luminal cell growth and differentiation, and control stromal invasion in breast cancer.",
     "pmid": "12473168",
     "citation": {
       "pmid": "12473168",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "The importance of being a myoepithelial cell.",
+      "authors": "Deugnier MA, Teulière J, Faraldo MM, Thiery JP, Glukhova MA",
+      "year": 2002,
+      "quote": "their key role in the establishment of the polarised mammary epithelial bilayer and the control of stromal invasion in breast cancer"
     },
     "verify": false
   },
   "c5": {
     "cluster": "c5",
     "cell_type": "T_Cells",
-    "summary": "Adaptive immune lymphocytes that infiltrate breast tumors and mediate antitumor cytotoxicity.",
+    "summary": "T cells are immune cells found in triple-negative breast cancer as CD8+ and CD4+ subtypes, and intermediate T-cell subsets are essential for activation of the anti-tumor response.",
     "pmid": "37263064",
     "citation": {
       "pmid": "37263064",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "Integrated analysis of single-cell RNA-seq and bulk RNA-seq unravels T cell-related prognostic risk model and tumor immune microenvironment modulation in triple-negative breast cancer.",
+      "authors": "Guo S, Liu X, Zhang J, Huang Z, Ye P, Shi J, Stalin A, Wu C, et al.",
+      "year": 2023,
+      "quote": "intermediate T-cell subsets and the tumor microenvironment, which are essential for activation of the anti-tumor response"
     },
     "verify": false
   },
   "c6": {
     "cluster": "c6",
     "cell_type": "B_Cells",
-    "summary": "Antibody-producing lymphocytes that infiltrate breast tumors and signal better patient survival, marked by MS4A1.",
+    "summary": "B lymphocytes infiltrate breast tumors and act on them by producing antibodies and interleukin-10; whether their presence is good, bad or neutral for prognosis is controversial.",
     "pmid": "29568299",
     "citation": {
       "pmid": "29568299",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "New Insights into Tumor-Infiltrating B Lymphocytes in Breast Cancer: Clinical Impacts and Regulatory Mechanisms.",
+      "authors": "Shen M, Wang J, Ren X",
+      "year": 2018,
+      "quote": "The function seems to be controversial, either with positive, negative, or no significance in BC's prediction and prognosis. Moreover, B-cell infiltrates regulate tumor process through productions of antibodies and interleukin-10."
     },
     "verify": false
   },
   "c9": {
     "cluster": "c9",
     "cell_type": "Mast_Cells",
-    "summary": "Tissue-resident immune cells that store and release proteases.",
+    "summary": "Mast cells are tissue-resident cells that express proteases: in humans one subset expresses tryptase, and another also expresses chymase, carboxypeptidase A3 and cathepsin G.",
     "pmid": "37063885",
     "citation": {
       "pmid": "37063885",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "Analysis of human lung mast cells by single cell RNA sequencing.",
+      "authors": "Rönnberg E, Ravindran A, Mazzurana L, Gong Y, Säfholm J, Lorent J, Dethlefsen O, Orre AC, et al.",
+      "year": 2023,
+      "quote": "Mast cells are tissue-resident cells playing major roles in homeostasis and disease conditions. Lung mast cells are particularly important in airway inflammatory diseases such as asthma. Human mast cells are classically divided into the subsets MCT and MCTC, where MCT express the mast cell protease tryptase and MCTC in addition express chymase, carboxypeptidase A3 (CPA3) and cathepsin G"
     },
     "verify": true
   },
   "c2": {
     "cluster": "c2",
     "cell_type": "Stromal",
-    "summary": "Stromal fibroblasts in human breast tissue are mesenchymal cells that build and remodel the extracellular matrix.",
+    "summary": "Tumor-associated fibroblasts in brain metastases from breast and lung cancers express high levels of type I collagen genes and help remodel the surroundings into a collagen-rich extracellular matrix.",
     "pmid": "37479733",
     "citation": {
       "pmid": "37479733",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "Single-cell sequencing reveals the landscape of the human brain metastatic microenvironment.",
+      "authors": "Song Q, Ruiz J, Xing F, Lo HW, Craddock L, Pullikuth AK, Miller LD, Soike MH, et al.",
+      "year": 2023,
+      "quote": "These fibroblasts exhibit high expression of type I collagen genes, dominate cell-cell interactions within the TME via the type I collagen signaling axis, and facilitate the remodeling of the TME to a collagen-I-rich extracellular matrix"
     },
     "verify": false
   },
   "c7": {
     "cluster": "c7",
     "cell_type": "Endothelial",
-    "summary": "Endothelial cells line the blood and lymphatic vessels that supply the breast tumor microenvironment, regulating perfusion, nutrient delivery, and immune cell trafficking. AQP1 marks water-channel activity in vascular endothelium.",
+    "summary": "In renal cell carcinoma, endothelial cells co-localize with FABP1+ tumor cells and interact with them through PLG-PLAT signaling, which is inferred to promote tumor angiogenesis.",
     "pmid": "40518526",
     "citation": {
       "pmid": "40518526",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "Single-cell multi-omics reveals that FABP1 + renal cell carcinoma drive tumor angiogenesis through the PLG-PLAT axis under fatty acid reprogramming.",
+      "authors": "Wang Y, Liang Y, Li M, Lu J, Zhou S, Yu Y, Yang C, Hou X",
+      "year": 2025,
+      "quote": "Spatial transcriptomics show a prominent co-localization of FABP1 + tumors with endothelial cells"
     },
     "verify": false
   },
   "c8": {
     "cluster": "c8",
     "cell_type": "Dendritic",
-    "summary": "Plasmacytoid dendritic cells are rare innate immune sentinels in the breast tumor microenvironment that specialize in producing type I interferons to shape antitumor immunity. TCL1A and LILRA4 are canonical surface markers of this lineage.",
+    "summary": "Dendritic cells belong to the innate arm of the immune system and take part in cancer immune evasion and surveillance.",
     "pmid": "38008741",
     "citation": {
       "pmid": "38008741",
-      "title": "",
-      "authors": "",
-      "year": 0
+      "title": "Exploiting innate immunity for cancer immunotherapy.",
+      "authors": "Yi M, Li T, Niu M, Mei Q, Zhao B, Chu Q, Dai Z, Wu K",
+      "year": 2023,
+      "quote": "Cells from the innate arm of the immune system, such as macrophages, dendritic cells, myeloid-derived suppressor cells, neutrophils, natural killer cells, and unconventional T cells, also participate in cancer immune evasion and surveillance."
     },
     "verify": false
   }

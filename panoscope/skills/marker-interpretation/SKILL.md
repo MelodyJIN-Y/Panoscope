@@ -85,15 +85,15 @@ Look at the top markers by `glm_coef`, and for each read `pearson` alongside:
 For the cell type you are considering, list its canonical markers and check each against the **panel list**:
 
 - If a canonical marker is **present on the panel** and jazzPanda gives it strong signal → supporting evidence.
-- If a canonical marker is **present on the panel** but weak/absent in this cluster → genuine evidence *against* (a real down-weight).
-- If a canonical marker is **NOT on the panel** → it is **uninformative**. Its absence says nothing. Never down-weight a cell type for a marker that was never measured. State this explicitly in the rationale: "CD3D is off-panel, so its absence is not evidence against T cells."
+- If a canonical marker is **present on the panel** but weak/absent in this cluster → genuine evidence *against* (a real down-weight), unless this cluster's cells hold it. jazzPanda gives each gene to one cluster, so a gene that it lists under another cluster may still be strong here.
+- If a canonical marker is **NOT on the panel** → it is **uninformative**. Its absence says nothing. Never down-weight a cell type for a marker that was never measured. State this explicitly in the rationale: "CLEC4C is off-panel, so its absence is not evidence against dendritic cells."
 
 This single rule is the most common way both a human reader and a general LLM mis-call a targeted-panel cluster. Enforce it every time.
 
 ### 3c. Assign the cell type
 
 1. **Strong canonical markers at the top of the cluster's `glm_coef` ranking, high `pearson`, coherent** → assign with high confidence.
-2. **Multiple genes from one pathway but no single canonical marker** → assign with medium confidence; name the evidence.
+2. **Multiple genes from one pathway but no single canonical marker** → name the evidence and the type it suggests. The confidence stays Low, with a re-check (3d): a pathway list is reference data, so it never sets a band.
 3. **Mixed signals from multiple lineages** → consider: a **doublet** (markers from 2+ distinct lineages spatially co-mixed), a **transitional/EMT** state, an **injury/stress** signature overlaid on a real lineage, or **panel artifacts**.
 4. **Stress/injury signatures** (FOS, JUN, HIF1A, VEGFA, S100A9, CXCL chemokines) still sit on an underlying lineage: look past them and label "Stressed [Lineage]".
 5. **Proliferating clusters** (MKI67, TOP2A, CDK1, CCNB1): find the lineage markers alongside and label "Proliferating [Lineage]".
@@ -126,9 +126,9 @@ Confidence labels (fixed set): **Very High, High, Medium-High, Medium, Low.** Lo
 When a cluster is `verify = TRUE`, its markers span more than one lineage, or the biologist proposes a different cell type, do not stop at "re-check this" — say **what would settle it**. Use `discriminate_call` (give the cluster and, if the biologist named one, the alternative cell type). It returns, grounded in this cluster's own markers:
 
 - **markers that support the call here**, with their jazzPanda numbers → quote these.
-- **alternative-type markers that also peak here** (`alt_markers_here`), with numbers → quote these; the call is genuinely ambiguous toward the alternative.
-- **alternative-type markers on the panel that localize to another cluster** (`alt_markers_elsewhere`) → they *were* measured, and the alternative's program lives in *that* cluster, not this one — this argues **against** the alternative. State where they localize; **never attach a jazzPanda number to this cluster for them** (that number was never computed here).
-- **alternative-type markers that are off-panel** (`alt_markers_offpanel`) → never measured. **Flag them by name** and say they cannot decide the call (panel-absence rule). Do **not** suggest running an experiment, an antibody/IHC, or any bench assay — only flag that the marker is off-panel.
+- **alternative-type markers that are also markers here** (`alt_markers_here`), with numbers → quote these; they speak for the alternative.
+- **alternative-type markers on the panel that mark another cluster** (`alt_markers_elsewhere`) → they *were* measured, and they mark *that* cluster, not this one — this argues **against** the alternative. It does not say that this cluster's cells lack them: jazzPanda gives each gene to one cluster. State which cluster they mark; **never attach a jazzPanda number to this cluster for them** (that number was never computed here).
+- **alternative-type markers that could not be used** (`alt_markers_offpanel`): off the panel, left out of this analysis, or measured but given to no cluster. The summary says which. **Flag them by name** and say they cannot decide the call (panel-absence rule). Do **not** suggest running an experiment, an antibody/IHC, or any bench assay.
 
 Then add one real citation, looked up from a real source (Step 5), for the claim that these markers distinguish the two cell types. The biologist decides; you lay out the measured evidence for and against, honestly labelled.
 

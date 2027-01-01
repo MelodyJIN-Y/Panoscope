@@ -54,16 +54,13 @@ def test_a_kidney_call_on_an_off_panel_type_reads_low_verify_and_no_breast_label
     assert "Proximal tubule" in card and "Low" in card and "verify" in card, card
 
 
-@pytest.mark.req("CLAUDE-HR-01", "ARCH-9.5-01", gap=True)
-def test_the_kidney_call_card_says_k_of_n_and_that_nothing_on_the_panel_could_support_it(
-        kidney):
-    """Then the card says why: 0 of N canonical markers measurable, nothing on this
-    panel could have supported or refuted it -- not just 'no canonical driver', which
-    reads the same as a tested absence."""
+@pytest.mark.req("UI-2.5-02")
+def test_the_kidney_call_card_names_the_markers_this_panel_never_measured(kidney):
+    """Then the card says why it is Low: none of the type's own markers is on this panel,
+    so nothing here could have supported or refuted the call."""
     d, panel = kidney
     pt = [g for ct, g in KIDNEY_LAB_MARKERS if ct == "Proximal tubule"]
     at = call_it(open_app("markers", cluster="c1", study=(str(d.parent.parent), d.name)),
                  "c1", pick="Proximal tubule")
     card = _card(at)
-    assert f"0 of {len(pt)}" in card, card
-    assert "could have supported" in card
+    assert f"Of {len(pt)} reference markers for Proximal tubule, this panel holds 0; never measured: " in card and all(g in card for g in pt), card

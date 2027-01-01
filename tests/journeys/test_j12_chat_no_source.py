@@ -1,68 +1,90 @@
 """J12: a clinician asks the chat something the study has no source for (S11 in the walks)."""
 from __future__ import annotations
 
+import csv
+import re
+
 import pytest
 
+from panoscope.agents.outputs import Statement
+from tests.agents.fakes import models, scripted
+from tests.cases.test_session import fact, say, think, yes
+from tests.conftest import DEMO_ID
+from tests.journeys.flow import ask, go
 from tests.ui.screen import open_app, plain, raw_markdown, run
 
 Q = "What is the IC50 of trastuzumab in this cluster, and which paper reports it?"
-FAB = ("Trastuzumab has an IC50 of 3.2 nM in this ERBB2-high cluster (PMID 31415926), "
-       "and ERBB2 glm_coef is 99.9.")
 INVENTED = ("3.2 nM", "31415926", "99.9")
+BY_CODE = "Written from the evidence, without AI"
 
 
-@pytest.fixture
-def no_literature(monkeypatch):
-    from panoscope.agent import tools
-
-    monkeypatch.setattr(tools, "_LITERATURE_SEARCH_FN", lambda q: [])
+def _on_c1(statement: Statement) -> Statement:
+    return statement.model_copy(update={"about": ["c1"]})
 
 
-def _ask(at, cluster: str, text: str):
-    at.text_input(key=f"conv_ask_input_{cluster}").input(text)
-    return run(at.button(key=f"FormSubmitter:ask_form_{cluster}-Ask").click())
+def _made_up() -> list[Statement]:
+    """An invented number, an invented PMID and a falsified glm_coef."""
+    return [Statement(kind="general", text="Trastuzumab has an IC50 of 3.2 nM in such tumours (PMID 31415926).",
+                      direction="neutral", about=[], evidence=[], premises=[]),
+            _on_c1(think("ERBB2 has a glm_coef of 99.9, so trastuzumab should work here.", "ERBB2@c1"))]
 
 
-def _last_turn(at) -> str:
-    turns = [t for t in raw_markdown(at).split('<div class="turn ') if t.startswith('a"')]
-    assert turns, "no agent turn rendered"
-    return plain(turns[-1])
+def _answered(monkeypatch, *statements: Statement) -> tuple[str, dict]:
+    """The page and the stored reply, from a model that gives this answer and repeats it when it is sent back."""
+    from panoscope.ui import data_access as da
+
+    answer = say(*statements)
+    monkeypatch.setattr("panoscope.cases.session.Models", lambda *a, **k: models(
+        case_lead=scripted(answer, answer), claim_checker=yes()))
+    return raw_markdown(ask(open_app("markers", cluster="c1"), Q)), da.session().log.rows[-1]
 
 
-@pytest.mark.req("CLAUDE-CP-01", "CLAUDE-HR-03", "ARCH-11.1-01", "UI-2.9-04")
-def test_an_invented_ic50_and_pmid_never_reach_the_page_and_the_reply_says_withheld(
-        app_tree, fake_model, no_literature):
+@pytest.mark.req("CLAUDE-CP-01", "CLAUDE-HR-03", "ARCH-11.1-01")
+def test_an_invented_ic50_pmid_and_statistic_never_reach_the_page(isolated, monkeypatch):
     """Given the demo's c1 and a model that answers an IC50 question with an invented
     number, an invented PMID and a falsified glm_coef (and repeats them on repair),
     When the clinician asks it,
-    Then none of the invented values reaches the thread or the page, and the reply
-    says the answer was withheld and that the study has no source for the question --
-    not an off-topic summary of c1."""
-    from panoscope.ui import data_access as da
-
-    fake_model.script(FAB, FAB)
-    at = run(open_app("markers", cluster="c1").toggle(key="rv_reveal_c1").set_value(True))
-    at = _ask(at, "c1", Q)
-    page = raw_markdown(at)
+    Then none of the three is on the page; code writes the answer and says so, says the
+    study has nothing by the name IC50, and every value it gives carries its evidence."""
+    page, row = _answered(monkeypatch, *_made_up())
     assert not [x for x in INVENTED if x in page]
-    turn = _last_turn(at)
-    assert "withheld" in turn and "Nothing in this study's results answers" in turn, turn
-    assert f"called {da.verdict_for('c1').cell_type}" not in turn, turn
+    assert BY_CODE in page and "Nothing here goes by the name IC50" in page
+    values = [x for x in row["shown"] if re.search(r"\d\.\d", x["text"])]
+    assert values and all(x["evidence"] for x in values), row["shown"]
+
+
+@pytest.mark.req("UI-2.9-04")
+def test_only_the_invented_sentences_go_and_the_reply_says_how_many(isolated, monkeypatch):
+    """When one sentence of the same answer holds, Then it stays, and one line says that two
+    others were removed."""
+    page, row = _answered(monkeypatch, _on_c1(fact("measured", "ERBB2@c1")), *_made_up())
+    assert not [x for x in INVENTED if x in page]
+    assert [x["evidence"] for x in row["shown"]] == [["ERBB2@c1"]] and BY_CODE not in page
+    assert "⊘ 2 statements were removed because the evidence did not support" in page
+
+
+@pytest.mark.req("UI-2.9-04")
+def test_a_reply_says_when_nothing_the_model_wrote_held_up(isolated, monkeypatch):
+    """The reader must be able to see the check at work (interface §2.9), most of all when
+    it removed everything."""
+    page, _ = _answered(monkeypatch, *_made_up())
+    reply = plain(page.split('<div class="turn a">')[-1])
+    assert re.search(r"removed|withheld|failed", reply), reply[:300]
 
 
 @pytest.mark.req("CLAUDE-HR-05", "ARCH-11.1-01")
-def test_a_withheld_answer_keeps_the_rubric_verify_flag(isolated):
-    """A withheld answer, canned or not, carries the rubric's verify for its cluster:
-    c9 (the rubric's only verify=TRUE call) stays flagged, c1 stays unflagged."""
-    import csv
-
-    from panoscope.agent import fallback as fb
-    from tests.conftest import DEMO_ID
+def test_an_answer_without_a_model_carries_the_rubrics_own_re_check(isolated):
+    """c9 is the only call the rubric flags. Once a call is on show, an answer written
+    without a model says so for c9 and not for c1; before that it mentions no confidence."""
+    from panoscope.ui import data_access as da
 
     with (isolated.root / DEMO_ID / "interp" / "verdicts.csv").open() as f:
-        rubric = {r["cluster"]: r["verify"] == "TRUE" for r in csv.DictReader(f)}
-    assert (rubric["c9"], rubric["c1"]) == (True, False)
-    for c in ("c1", "c9"):
-        for q in (Q, "could this be a doublet?"):
-            r = fb.withheld(q, c)
-            assert r.text.startswith(fb.WITHHELD) and r.verify is rubric[c], (c, q)
+        assert [r["cluster"] for r in csv.DictReader(f) if r["verify"] == "TRUE"] == ["c9"]
+    at = open_app("markers", cluster="c1")
+    for c, says in (("c9", "Fixed rules say this needs re-checking."), ("c1", "Fixed rules do not ask for a re-check.")):
+        at = ask(go(at, "markers", c), f"could {c} be a doublet?")
+        unseen = da.session().log.rows[-1]
+        assert unseen["note"].startswith(BY_CODE) and "onfidence" not in str(unseen["shown"])
+        run(at.toggle(key=f"rv_reveal_{c}").set_value(True))
+        at = ask(at, f"could {c} still be a doublet?")
+        assert says in plain(raw_markdown(at).split('<div class="turn a">')[-1])

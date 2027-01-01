@@ -61,6 +61,17 @@ CANONICAL_COVERAGE_FLOOR: tuple[int, int] = (1, 3)
 #: interface clicks back to it.
 CANONICAL_COVERAGE_WHAT: str = "canonical markers in frame"
 
+#: How many of the label's TESTED canonical markers must be reported here before the call
+#: stands without another look: half. The band reads the strongest one, and one strong gene
+#: can sit in a unit where the rest of its own list marks other units, which is what a wrong
+#: label looks like. It moves no band; it only sets ``verify``. A majority, not calibrated: on
+#: the demo the lowest published share is c9's 2 of 4, and all ten calls in five pairs of
+#: exchanged labels fall below it (``evals/README.md``).
+CANONICAL_SUPPORT_FLOOR: tuple[int, int] = (1, 2)
+
+#: ``Coverage.what`` for that count.
+CANONICAL_SUPPORT_WHAT: str = "tested canonical markers reported here"
+
 #: How much of a unit's profile the *second reading* had to be able to speak to
 #: before "the sections did not diverge" is a statement about the unit. Same
 #: exact-integer ratio shape as :data:`CANONICAL_COVERAGE_FLOOR`, and read by
@@ -85,6 +96,8 @@ FRAGILE_FLOOR_BAND: str = "Medium"
 FLAG_LOW_PEARSON: str = "specificity:low"
 FLAG_LOCALISES_ELSEWHERE: str = "specificity:localises_elsewhere"
 FLAG_NOT_UNIQUE: str = "specificity:not_unique"
+#: Set by ``pipeline/records.py`` from the comparison between samples. It moves no band.
+FLAG_SAMPLES_DIFFER: str = "samples:differ"
 
 PEARSON: str = "pearson"        # the corroborating statistic the promote reads
 
@@ -114,6 +127,12 @@ class Verdict:
     #: kept apart: the first says the question was never askable here, the second
     #: that it was asked and nothing could be compared.
     replicate_coverage: Coverage | None = None
+    #: K of N of the label's TESTED canonical markers that are reported here. Below its floor
+    #: the call is sent for re-checking; the band does not move.
+    support: Coverage | None = None
+    #: The label's canonical markers that read differently between the samples. Any one of them
+    #: sends the call for re-checking; the band does not move.
+    differs: tuple[str, ...] = ()
 
 
 # --------------------------------------------------------------------------- #
@@ -179,6 +198,17 @@ def _canonical_coverage(items: tuple[EvidenceItem, ...],
                     _coverage_floor(n))
 
 
+def _canonical_support(items: tuple[EvidenceItem, ...],
+                       canonical: frozenset[str]) -> Coverage:
+    """K of the N canonical markers that were TESTED are reported here. What was never
+    measured is not in N, so its absence argues nothing."""
+    def named(rows: tuple[EvidenceItem, ...]) -> set[str]:
+        return {e.id.upper() for i in rows for e in i.subject.entities()} & canonical
+    n = len(named(tuple(i for i in items if i.measured.testable)))
+    k = len(named(tuple(i for i in items if i.measured.carries_number)))
+    return Coverage(CANONICAL_SUPPORT_WHAT, k, n, _coverage_floor(n, CANONICAL_SUPPORT_FLOOR))
+
+
 def _v1_coverage_sentence(cov: Coverage) -> str:
     """The coverage demote in v1's on-disk English.
 
@@ -227,16 +257,19 @@ def _drivers(items: tuple[EvidenceItem, ...],
 
 
 def _verify(band: str, driver: EvidenceItem | None, fragile: bool,
-            coverage: Coverage, replicate: Coverage | None = None) -> bool:
-    """The verify rubric: six conditions, never caller-set.
+            coverage: Coverage, replicate: Coverage | None = None,
+            support: Coverage | None = None, differs: tuple[str, ...] = ()) -> bool:
+    """The verify rubric: eight conditions, never caller-set.
 
-    Includes thin canonical coverage and thin replicate coverage, each a threshold on a
-    measured K of N. ``replicate=None`` means the comparison was never askable.
+    Includes thin canonical coverage, thin replicate coverage and most of the label's tested
+    markers peaking elsewhere, each a threshold on a measured K of N, and a canonical marker
+    that the samples do not agree on. ``replicate=None`` means the comparison was never askable.
     """
     nosig = driver is not None and not driver.measured.carries_number
     return (band == LOW_BAND or nosig or fragile or driver is None
             or (bool(coverage.n) and not coverage.ok)
-            or (replicate is not None and bool(replicate.n) and not replicate.ok))
+            or (replicate is not None and bool(replicate.n) and not replicate.ok)
+            or (support is not None and bool(support.n) and not support.ok) or bool(differs))
 
 
 # --------------------------------------------------------------------------- #
@@ -279,6 +312,12 @@ def assess(items: tuple[EvidenceItem, ...], canonical: frozenset[str],
     # could have spoken to at all. Reference data selecting what gets asked, never
     # supplying a value -- the number below is still read off the driver alone.
     cov = _canonical_coverage(items, canon)
+    support = _canonical_support(items, canon)
+    split = tuple(i for i in items if _is_canonical(i, canon) and FLAG_SAMPLES_DIFFER in i.flags)
+    differs = tuple(i.subject.display() for i in split)
+    if split:
+        # One-directional (§9.10): a difference is a flag, and agreement is not even noted.
+        t.note("verify:samples_differ", "re-check", differs, tuple(ref(i.subject) for i in split))
 
     drivers = _drivers(items, canon)
     driver = drivers[0] if drivers else None
@@ -312,7 +351,8 @@ def assess(items: tuple[EvidenceItem, ...], canonical: frozenset[str],
         return t.done(Verdict(band=LOW_BAND, basis=basis,
                               verify=_verify(LOW_BAND, None, fragile, cov, replicate),
                               demotions=(rule,), driver=None, fragile=fragile,
-                              coverage=cov, replicate_coverage=replicate))
+                              coverage=cov, replicate_coverage=replicate, support=support,
+                              differs=differs))
 
     band = _band_for_coef(driver.statistic)
     basis = "glm_coef direct"
@@ -395,9 +435,13 @@ def assess(items: tuple[EvidenceItem, ...], canonical: frozenset[str],
                    (f"{len(assigned)} assigned marker(s) but a canonical driver",),
                    (ref(driver.subject),))
 
+    if support.n and not support.ok:
+        # Measured absence is evidence. Not a demotion: the band stays the driver's number.
+        t.note("verify:canonical_absent", band, (str(support),), (ref(driver.subject),))
+
     return t.done(Verdict(
         band=band, basis=basis,
-        verify=_verify(band, driver, fragile, cov, replicate),
+        verify=_verify(band, driver, fragile, cov, replicate, support, differs),
         demotions=tuple(demotions), driver=driver, fragile=fragile,
-        coverage=cov, replicate_coverage=replicate,
+        coverage=cov, replicate_coverage=replicate, support=support, differs=differs,
     ))

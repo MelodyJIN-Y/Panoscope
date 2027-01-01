@@ -13,6 +13,7 @@ from enum import StrEnum
 from typing import Any, Final
 
 from panoscope.corpus.store import CorpusUnavailable
+from panoscope.platforms import id_of
 
 _PLACEHOLDER = re.compile(r"\{[A-Za-z_. ]*\}")
 RELEASE_STATUS: Final = ("confirmed", "unpublished", "unresolved")
@@ -21,6 +22,40 @@ RELEASE_STATUS: Final = ("confirmed", "unpublished", "unresolved")
 # --------------------------------------------------------------------------- #
 # §2 Input contract
 # --------------------------------------------------------------------------- #
+_PLAIN = re.compile(r"\w[\w +/&-]*[\w+]")
+_SYMBOL = re.compile(r"[A-Za-z0-9][\w.@+-]{0,29}")          # HLA-DRB1, C11orf96, MT-ND1
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"[\W_]+", " ", text).strip().casefold()
+
+
+def plain_name(text: str, own: tuple[str, ...] = ()) -> bool:
+    """Whether words somebody typed may go into a search: a short name, never a sentence, a
+    date, a patient-like id, or one of the study's ``own`` names (its id and its samples).
+
+    A short made-up label still passes: nothing separates it from a cell type's name.
+    """
+    from panoscope.knowledge.packs import PRIVATE    # the check a shared claim goes through
+
+    t = " ".join(text.replace("_", " ").split())
+    return (bool(_PLAIN.fullmatch(t)) and len(t.split()) <= 5
+            and not any(rx.search(t) for _, rx in PRIVATE)
+            and not any(f" {n} " in f" {_bare(t)} " for x in own if (n := _bare(x))))
+
+
+def gene_name(text: str, own: tuple[str, ...] = ()) -> bool:
+    """Whether ``text`` is shaped like a gene symbol and is not one of the study's own names."""
+    return bool(_SYMBOL.fullmatch(text)) and _bare(text) not in {_bare(x) for x in own}
+
+
+def typed_genes(genes: tuple[str, ...], own: tuple[str, ...]) -> tuple[str, ...]:
+    """Genes somebody typed, refused together when one is not a gene name: they get searched."""
+    if bad := [g for g in genes if not gene_name(g, own)]:
+        raise CorpusUnavailable(f"refused: not a gene symbol: {', '.join(map(repr, bad))}")
+    return genes
+
+
 @dataclass(frozen=True, slots=True)
 class CellTypeEntry:
     """One frame cell type: its label, CL id when one resolves, and (synonym, origin)."""
@@ -28,6 +63,7 @@ class CellTypeEntry:
     label: str
     ontology_id: str | None = None
     synonyms: tuple[tuple[str, str], ...] = ()
+    listed: bool = False                            # the reference names it, so its label is public
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +82,8 @@ class StudyContext:
     release_status: str = "unresolved"
     dataset_keys: tuple[str, ...] = ()              # this dataset's names and accessions
     disease_mesh: tuple[str, ...] = ()              # MeSH entry terms of the disease block
+    tissue_label: str = ""                          # the ontology's word for ``tissue_id``
+    samples: tuple[str, ...] = ()                   # sample names: kept out of every search
 
     def __post_init__(self) -> None:
         missing = [n for n in ("tissue", "tissue_id", "platform", "modality_class")
@@ -78,6 +116,31 @@ class StudyContext:
                                  *self.disease_mesh) if t) if self.disease_state else ()
 
     @property
+    def own_names(self) -> tuple[str, ...]:
+        """The study's id and its samples' names, which no search may carry."""
+        return (self.study, *self.samples)
+
+    @property
+    def searched_cells(self) -> tuple[CellTypeEntry, ...]:
+        """The frame types whose names may go into a search. A label that reads like a note is
+        left out, and its keys read as not searched."""
+        return tuple(e for e in self.cell_types
+                     if e.listed or plain_name(e.label, self.own_names))
+
+    @property
+    def searched_tissue(self) -> tuple[str, ...]:
+        """The tissue as a search term: the ontology's label, not the words typed at intake."""
+        if self.tissue_label:
+            return (self.tissue_label,)
+        return (self.tissue,) if plain_name(self.tissue, self.own_names) else ()
+
+    @property
+    def searched_disease(self) -> tuple[str, ...]:
+        """The disease as a search term. The typed stage, subtype and treatment only grade
+        papers; a disease that reads like a note is left out, which widens the search."""
+        return (self.disease_state,) if plain_name(self.disease_state, self.own_names) else ()
+
+    @property
     def w0_star(self) -> bool:
         """The disease state is undeclared, so the exact window is W0*."""
         return not self.disease_state
@@ -86,15 +149,18 @@ class StudyContext:
 def cell_type_frame(view: Any, labels: tuple[str, ...]) -> tuple[CellTypeEntry, ...]:
     """The full frame: annotation labels plus reference candidates, joined by view key."""
     entries: dict[str, str] = {}
-    for name in (*labels, *view.candidates()):
+    candidates = view.candidates()
+    for name in (*labels, *candidates):
         entries.setdefault(view.key(name), name)
+    named = {view.key(name) for name in candidates}
     syns: dict[str, list[tuple[str, str]]] = {}
     for e in view.graph.edges:
         if e.predicate == "synonym":
             syns.setdefault(view.key(e.object.id), []).append(
                 (e.subject.id, e.source.split("@")[0]))
     return tuple(CellTypeEntry(label, k if k.startswith("CL:") else None,
-                               tuple(dict.fromkeys(syns.get(k, ()))))
+                               tuple(dict.fromkeys(syns.get(k, ()))),
+                               listed=k.startswith("CL:") or k in named)
                  for k, label in entries.items())
 
 
@@ -130,6 +196,8 @@ def context_for(study: Any) -> StudyContext:
         release_pmid=str(rel.get("pmid") or ""),
         release_status=str(rel.get("status") or "unresolved"),
         dataset_keys=tuple(str(k) for k in rel.get("dataset_keys") or ()),
+        tissue_label=str(m.get("tissue_label") or ""),
+        samples=tuple(str(s) for s in m.get("samples") or ()),
     )
 
 
@@ -271,7 +339,7 @@ def species_state(span: str, methods: str = "", read_text: str = "",
 
 # (pattern, analyte, resolution); the earliest term in the text wins.
 _LEXICON: Final = tuple((re.compile(p, re.I), a, r) for p, a, r in (
-    (r"\b(xenium|cosmx|merfish|smfish|rnascope|in situ hybridi[sz]ation|ISH)\b",
+    (r"\b(xenium|cosmx|merscope|merfish|smfish|rnascope|in situ hybridi[sz]ation|ISH)\b",
      "RNA", "CELL_IN_SITU"),
     (r"\b(scRNA-seq|snRNA-seq|single[- ](?:cell|nucle(?:us|i)) RNA)", "RNA", "CELL_DISSOCIATED"),
     (r"\b(visium|geomx|spatial transcriptomics)\b", "RNA", "SPOT"),
@@ -293,10 +361,11 @@ def modality(text: str) -> tuple[str, str]:
 
 def modality_match(text: str, platform: str) -> str:
     """SAME_PLATFORM > SAME > ADJACENT_RNA > OTHER_ANALYTE > SPOT > BULK, else UNKNOWN."""
-    if platform and re.search(rf"\b{re.escape(platform)}\b", text, re.I):
+    mine = id_of(platform)                       # "XeniumPrime" is Xenium, in one word or in three
+    if mine and re.search(rf"\b{re.escape(mine)}\b", text, re.I):
         return "SAME_PLATFORM"
     analyte, res = modality(text)
-    if analyte != "UNKNOWN" and (analyte, res) == modality(platform):
+    if analyte != "UNKNOWN" and (analyte, res) == modality(mine):
         return "SAME"
     if res in ("SPOT", "BULK"):
         return res

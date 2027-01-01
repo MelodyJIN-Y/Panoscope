@@ -107,7 +107,6 @@ def test_a_damaged_study_renders_a_message_not_a_traceback(tmp_path, monkeypatch
 
     monkeypatch.setenv("PANOSCOPE_DATA_ROOT", str(root))
     monkeypatch.setenv("PANOSCOPE_DATASET", cfg.BUNDLED_DEMO_ID)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
     at = AppTest.from_file(
         str(Path(panoscope.__file__).parent / "app.py"), default_timeout=300)
@@ -186,10 +185,8 @@ def test_the_stage_states_every_absent_view_instead_of_raising(tmp_path):
     md = "\n".join(m.value for m in at.markdown)
     for label in ("cell map", "UMAP", "transcript density", "per-cell expression"):
         assert f"{label} not prepared for this study" in md, label
-    # What would produce it -- the same prep step the loader's own error names.
-    for producer in ("scripts/prep_data.R", "scripts/precompute_density.py",
-                     "scripts/prep_expr.py"):
-        assert producer in md, producer
+    for needed in ("the position and the cluster of each cell", "the position of each transcript", "the counts of each cell"):
+        assert needed in md, needed
     # A viewing control for pictures that do not exist is a dead knob.
     assert not [r for r in at.radio if r.key == "bin_um_global"]
 
@@ -282,7 +279,7 @@ def test_a_prepared_umap_with_no_exported_expression_does_not_kill_the_markers_p
     md = "\n".join(m.value for m in at.markdown)
     # The absent view states itself, in the feature UMAP and in the dotplot.
     assert md.count("per-cell expression not prepared for this study") == 2
-    assert "scripts/prep_expr.py" in md
+    assert "viz/expr.parquet · the counts of each cell" in md
     # ... and the two views this study DOES have still draw. A guard that subtracted
     # the embedding as well would be just as wrong as one that let the page crash.
     assert "UMAP not prepared for this study" not in md
@@ -317,10 +314,10 @@ def test_the_pathways_stage_states_every_absent_view_instead_of_raising(tmp_path
         from panoscope.ui import enrichment_spatial as _es
 
         _cfg.set_study(_Study(id="unprepped", data_root=pathlib.Path(root)))
-        # A stand-in for one enriched pathway: the stage reads only these two fields,
+        # A stand-in for one enriched pathway: the stage reads only these three fields,
         # and a study with no viz has no enrichment result to pin a real one to.
         pathway = types.SimpleNamespace(
-            gene_set="HALLMARK_SYNTHETIC", leading_edge=["GENE_A", "GENE_B"]
+            gene_set="HALLMARK_SYNTHETIC", leading_edge=["GENE_A", "GENE_B"], drivers=["GENE_A", "GENE_B"]
         )
         _es.render_pathways_spatial("c1", [pathway])
 
@@ -351,7 +348,7 @@ def test_every_named_producer_path_is_the_one_its_loader_resolves(tmp_path):
         "cell_map": agent_data._cells_parquet,
         "umap": agent_data._umap_parquet,
         "density": agent_data._density_dir,
-        "expr": da._marker_expr_parquet,
+        "expr": agent_data._expr_parquet,
     }
     assert set(resolvers) == set(stage._VIEW_SOURCE)
     study = _unprepped(tmp_path, ALL_FALSE)
@@ -374,7 +371,7 @@ def test_the_expression_matrix_fails_with_the_study_tree_and_its_producer(tmp_pa
     with cfg.use_study(study):
         assert stage._unavailable("expr") is None  # declared available: no veto
         with pytest.raises(FileNotFoundError) as excinfo:
-            da.marker_expr_df()
+            da.marker_expr_col("ERBB2")
     message = str(excinfo.value)
     assert str(study.dir / "viz" / "expr.parquet") in message
     assert "scripts/prep_expr.py" in message

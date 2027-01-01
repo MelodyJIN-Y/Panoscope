@@ -84,11 +84,24 @@ RULES: dict[str, Rule] = _rules(
          "floor; -1 band, and the rubric also sets verify. SUBTRACTS only: "
          "replicates are not independent witnesses, so clearing the floor records "
          "nothing at all (9.10). A fact about the second reading, not the unit"),
+    Rule("verify:canonical_absent", "confidence",
+         "more than half of the label's canonical markers that were tested are not "
+         "markers of this unit -- a measured absence, so the rubric sets verify; the band, "
+         "which reads the strongest marker alone, does not move"),
+    Rule("verify:samples_differ", "confidence",
+         "a canonical marker the call rests on reads differently between the samples, so "
+         "the rubric sets verify; the band does not move, and agreement records nothing"),
     # -- step: rival (panoscope.core.rival.rival_test) --
     # Three ids rather than one with three outcomes, for the reason measure's four
     # states have four: the UI and the grounding tests match on the id, and a single
     # "rival:verdict" would make "the markers rule it out" indistinguishable from
     # "the markers cannot speak to it" to everything downstream.
+    Rule("rival:asked", "rival",
+         "the other cell type the call is tested against: the first one that a marker of this "
+         "unit, strongest first, is a reference marker of. It picks the question, never the answer"),
+    Rule("rival:none", "rival",
+         "no marker of this unit is a reference marker of another cell type, so there is nothing "
+         "to test the call against"),
     Rule("rival:argued_against", "rival",
          "the rival's canonical markers were in frame, tested, and not reported here "
          "-- a measured absence, which is the half of the lattice that argues"),
@@ -109,8 +122,8 @@ RULES: dict[str, Rule] = _rules(
          "an entity the claim rests on lies outside a capability frame -- the "
          "panel-absence rule; this is a fact about the instrument, not the claim"),
     Rule("claims:undetectable", "claims",
-         "an entity the claim rests on is in frame but yields no usable signal; "
-         "the detectability frame refused it (§7.5, the one gate that varies)"),
+         "an entity the claim rests on was measured, but the method gave it to no cluster; "
+         "the detectability frame refused it (the one gate that varies)"),
     Rule("claims:no_frame", "claims",
          "no capability frame was declared for an entity kind the claim rests on"),
     Rule("claims:no_store", "claims",
@@ -120,7 +133,7 @@ RULES: dict[str, Rule] = _rules(
     # -- step: transfer (panoscope.claims.transfer) --
     Rule("transfer:no_verdict", "transfer",
          "database-curated and literature claims get a PROVENANCE STAMP, never a "
-         "verdict: §7.4 measured that verdict at 0.000 bits over 280 edges"),
+         "verdict: that verdict was measured at 0.000 bits over 280 edges"),
     Rule("transfer:transferable", "transfer",
          "every condition the claim was formed under matches this context"),
     Rule("transfer:delta", "transfer",
@@ -161,7 +174,7 @@ RULES: dict[str, Rule] = _rules(
          "it, so this is a real conflict and not a silence"),
     Rule("reconcile:coherent", "reconcile",
          "different questions whose answers sit together; never 'agree', because "
-         "neither is a second witness to the other's question (§9.11)"),
+         "neither is a second witness to the other's question"),
     Rule("reconcile:tension", "reconcile",
          "different questions whose answers pull against each other"),
     Rule("reconcile:not_comparable", "reconcile",
@@ -178,14 +191,14 @@ RULES: dict[str, Rule] = _rules(
     # -- step: adjacency (panoscope.core.adjacency.adjacency_check) --
     Rule("adjacency:bleed_candidate", "adjacency",
          "the marker also localises in a unit interdigitated with this one -- a "
-         "segmentation-bleed candidate. Display flag, never a band input (§9.9)"),
+         "segmentation-bleed candidate. Display flag, never a band input"),
     Rule("adjacency:specificity", "adjacency",
          "the marker also localises in a unit that sits elsewhere -- a genuine "
-         "specificity problem. Display flag, never a band input (§9.9)"),
+         "specificity problem. Display flag, never a band input"),
     # -- step: concordance (panoscope.core.concordance.concordance) --
     Rule("concordance:consistent", "concordance",
          "the replicates read this subject the same way. Agreement NEVER raises "
-         "confidence: replicates are not independent witnesses (§9.10)"),
+         "confidence: replicates are not independent witnesses"),
     Rule("concordance:divergent", "concordance",
          "the replicates read this subject differently -- batch effect, section "
          "quality or real biology, and the check does not claim which"),
@@ -208,8 +221,8 @@ RULES: dict[str, Rule] = _rules(
          "the set was scored against this unit and did not clear the method's "
          "reporting bar -- a measured absence, which is the half that argues"),
     Rule("enrichment:untestable", "enrichment",
-         "too little of the set was inside the capability frames, or it was never "
-         "scored at all; its absence argues nothing and its statistic is withheld"),
+         "too few genes of the set were inside the capability frames, or too few drive "
+         "it, or it was never scored; its absence argues nothing and its statistic is withheld"),
     # -- step: confidence (panoscope.methods.seurat_de.SeuratDE.rubric) --
     # A second method needs its OWN ladder ids, not jazzPanda's. "band:from_coef"
     # says "read off the driver's glm_coef" and would be a lie over an avg_log2FC;
@@ -297,11 +310,11 @@ RULES: dict[str, Rule] = _rules(
          "records cleared the relevance floor; the ranking and its weights are "
          "stated. Topical relevance only -- never corroboration of a measurement"),
     Rule("corpus:no_support", "corpus",
-         "the corpus was searched and nothing cleared the floor -- §10.4's 'no "
+         "the corpus was searched and nothing cleared the floor -- 'no "
          "support found', stated concretely as n searched rather than as silence"),
     Rule("corpus:not_built", "corpus",
-         "there was no corpus to search; nothing was read, so nothing may be "
-         "concluded about what the literature holds"),
+         "there was no corpus to search, or a search for these words did not finish, "
+         "so nothing may be concluded about what the literature holds"),
     # -- step: propagate (panoscope.core.propagate.requires) --
     # Two ids rather than one with a boolean outcome, for the reason de has three
     # per check: "every condition this check reads is known" and "one of them was
@@ -314,7 +327,7 @@ RULES: dict[str, Rule] = _rules(
          "every Conditions field this check declared it reads carries a value and a "
          "provenance, so the check could be asked of this study at all"),
     Rule("propagate:cannot_be_settled", "propagate",
-         "a Conditions field this check reads was declared UNKNOWN at intake (§6.3's "
+         "a Conditions field this check reads was declared UNKNOWN at intake (the "
          "non-blocking half), so the check CANNOT BE SETTLED and names the field "
          "rather than answering from a default"),
 )

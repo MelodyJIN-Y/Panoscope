@@ -143,7 +143,7 @@ class Conditions:
             empty = [f.name for f in self.frames
                      if f.kind is EntityKind.GENE and not f.size]
             raise Blocked(
-                "the measured set is structural (§6.3): "
+                "the measured set is structural: "
                 + (f"the gene frame(s) {', '.join(empty)} admit nothing"
                    if empty else "Conditions declares no gene capability frame")
                 + ", so every absence under it resolves to NEVER_MEASURED and the "
@@ -152,7 +152,7 @@ class Conditions:
         missing = [n for n in BLOCKS_THE_STUDY if not getattr(self, n).known]
         if missing:
             raise Blocked(
-                f"study blocked: {', '.join(missing)} unknown (§6.3). Ask the "
+                f"study blocked: {', '.join(missing)} unknown. Ask the "
                 "biologist; do not record a guess as inferred."
             )
 

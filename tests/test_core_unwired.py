@@ -39,7 +39,6 @@ from panoscope import methods
 from panoscope.data import layout
 from panoscope.data.study import Study
 from panoscope.platforms.xenium import XeniumAdapter
-from panoscope.workflows import de as de_workflow
 
 
 def _studies() -> list[str]:

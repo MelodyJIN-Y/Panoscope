@@ -6,8 +6,8 @@ Deselected by default. To run::
     pytest -m browser -q
 
 Every server here runs on an ephemeral port against its OWN copy of
-``data/studies/`` and its own context dir: the app persists as it renders
-(decisions, sign-offs, chat threads, notes), so a shared tree leaks one test's
+``data/studies/`` and its own context dir: the app keeps what is done in it
+(decisions, cases, the conversation, notes), so a shared tree leaks one test's
 clicks into the next, and the committed tree must stay byte-unchanged.
 ``browser``/``page`` are pytest-playwright's fixtures; nothing imports Playwright
 at collection, so the default suite collects these files without it.
@@ -43,7 +43,7 @@ def app_env(tmp: Path) -> dict[str, str]:
     (tmp / "ctx").mkdir()
     env = {**os.environ, "PANOSCOPE_DATA_ROOT": str(tmp / "data"),
            "PANOSCOPE_DATASET": DEMO_ID, "PANOSCOPE_CONTEXT_DIR": str(tmp / "ctx"),
-           "HOME": str(tmp)}
+           "HOME": str(tmp), "PANOSCOPE_USER": "Ana"}
     # Empty, not unset: the app's bare load_dotenv() would refill an unset key from the
     # repo's .env, and a "no model key" server would then call the real model.
     env["ANTHROPIC_API_KEY"] = ""
@@ -95,6 +95,14 @@ def server(tmp_path_factory):
         yield base
 
 
+def unfold(page) -> None:
+    """Open every fold of the page the way a reader does: most rows of a long table wait in one."""
+    folds = page.locator('[data-testid="stExpander"] > details > summary')
+    for i in range(folds.count()):
+        folds.nth(i).click()
+    settle(page)
+
+
 def settle(page, timeout: int = 45_000) -> None:
     """Wait until Streamlit has finished a script run (it streams over a websocket,
     so ``load`` fires long before content, and a rerun keeps the old DOM meanwhile).
@@ -105,8 +113,8 @@ def settle(page, timeout: int = 45_000) -> None:
     page.wait_for_function(
         "() => document.body.innerText.replace(/\\s+/g,' ').trim().length > 300",
         timeout=timeout)
-    page.wait_for_function(
-        "() => !document.querySelector(\"[data-testid='stStatusWidget']\")"
+    page.wait_for_function(                # a skeleton stands in for a part whose own code is still on its way
+        "() => !document.querySelector(\"[data-testid='stStatusWidget'], [data-testid='stSkeleton']\")"
         " && !document.querySelector('[data-stale=\"true\"]')", timeout=timeout)
     page.wait_for_timeout(500)
 

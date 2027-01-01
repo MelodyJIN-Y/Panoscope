@@ -1,0 +1,4 @@
+gene_set,cluster,NGenes,Direction,PValue,FDR
+MADE_UP_SET_A,c1,12,Up,0.0002,0.001
+MADE_UP_SET_B,c1,9,Down,0.03,0.08
+MADE_UP_SET_C,c2,5,Up,NA,NA

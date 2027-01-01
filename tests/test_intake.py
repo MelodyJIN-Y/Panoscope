@@ -401,12 +401,16 @@ def test_every_blocking_item_says_what_it_costs(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 @pytest.mark.req("ARCH-6.3-03")
 def test_an_unknown_disease_state_resolves_and_treatment_takes_no_guess(demo: Study) -> None:
-    """Undeclared disease state is the starting state; "unknown" is not a treatment value."""
+    """Undeclared disease state is the starting state; "unknown" is an answer and never a value."""
     draft = derive(ADAPTER, demo)
     assert set(DISEASE_STATE) <= set(draft.resolve().declared_unknown)
     assert draft.stated("disease_treatment", "Naive").disease_treatment.value == "naive"
+    assert not draft.stated("disease_treatment", "Naive").stated("disease_treatment", "Unknown").disease_treatment.known
+    assert not draft.stated("fixation", "not known").fixation.known
+    with pytest.raises(Blocked, match="tissue blocks the study"):
+        draft.stated("tissue", "unknown")
     with pytest.raises(ValueError):
-        draft.stated("disease_treatment", "unknown")
+        draft.stated("disease_treatment", "some")
 
 
 @pytest.mark.req("ARCH-6.3-02", "CORP-A5")
@@ -431,6 +435,7 @@ def test_background_persists_with_provenance_and_papers_are_identifiers(
         draft.stated("papers_of_interest", "Smith et al. 2020, Nature")
 
 
+@pytest.mark.req("ARCH-6.4-02")
 @pytest.mark.req("CORP-B3")
 def test_expected_cell_types_never_enter_the_label_space(tmp_path: Path) -> None:
     """A prior to test, not an input: it is in neither the frames nor the conditions."""

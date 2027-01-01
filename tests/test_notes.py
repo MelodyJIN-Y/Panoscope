@@ -15,7 +15,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from panoscope.pipeline import run as pipeline_run
 from panoscope.pipeline.stages.notes import (
     _balance_parens,
     _fallback_summary,
@@ -25,8 +24,8 @@ from panoscope.pipeline.stages.notes import (
 )
 
 
-def _cite(pmid: str = "12345"):
-    return SimpleNamespace(pmid=pmid, title="A real paper", authors="Doe J", year=2021)
+def _cite(pmid: str = "12345", abstract: str = ""):
+    return SimpleNamespace(pmid=pmid, title="A real paper", authors="Doe J", year=2021, abstract=abstract)
 
 
 def test_first_person_process_prose_is_meta_not_a_finding():
@@ -67,27 +66,16 @@ def test_no_committed_note_reads_as_process_prose():
     from panoscope.data.study import Study
 
     study = Study.open(cfg.BUNDLED_DEMO_ID)
-    bad: list[str] = []
-
-    pn = study.interp / "pathway_notes.json"
-    if pn.is_file():
-        for cl, sets in json.loads(pn.read_text()).items():
-            if not isinstance(sets, dict):
-                continue
-            for s, n in sets.items():
-                if isinstance(n, dict) and _looks_meta(str(n.get("summary") or "")):
-                    bad.append(f"pathway_notes {cl}/{s}: {n.get('summary')!r}")
-
-    cn = study.interp / "celltype_notes.json"
-    if cn.is_file():
-        for cl, n in json.loads(cn.read_text()).items():
-            if isinstance(n, dict) and _looks_meta(str(n.get("summary") or "")):
-                bad.append(f"celltype_notes {cl}: {n.get('summary')!r}")
-
-    assert not bad, (
-        "committed notes carry model meta-commentary, which the export renders as "
-        "cited biology:\n  " + "\n  ".join(bad)
-    )
+    read = {f: json.loads((study.interp / f"{f}_notes.json").read_text()) for f in ("gene", "pathway", "celltype")}
+    every = [(f"{f} {c} {n.get('gene') or n.get('gene_set') or ''}", n) for f, by in read.items() for c, d in by.items()
+             for n in ([d] if f == "celltype" else d.values())]
+    assert len(every) > 280
+    assert not (bad := [f"{i}: {n['summary']!r}" for i, n in every if _looks_meta(n["summary"])]), (
+        "committed notes carry model meta-commentary, which the export renders as cited biology:\n  " + "\n  ".join(bad))
+    # A paper stands under a sentence with the passage that carries it, word for word, and with its own title and year.
+    assert not [i for i, n in every if n["pmid"] and not (len(n["citation"]["quote"].split()) >= 4 and n["citation"]["title"]
+                                                          and n["citation"]["year"] > 1900 and n["citation"]["pmid"] == n["pmid"])]
+    assert not [i for i, n in every if not n["pmid"] and n["citation"]]
 
 
 def test_keeps_citation_when_model_text_survives():
@@ -205,28 +193,78 @@ def test_a_note_never_carries_an_em_or_en_dash():
 
 @pytest.mark.req("SKE-S3-01")
 def test_a_pathway_note_that_reinforces_the_call_falls_back(tmp_path, monkeypatch):
-    """enrichment Step 3: concordant never 'reinforces' the call, in a new note (the
-    pathway stage, model faked at its boundary) or in one written before the guard
-    existed (the read-side ``without_lift``). A marker note is not a program: its
-    biology may say a gene reinforces tissue and keep its citation."""
+    """enrichment Step 3: concordant never 'reinforces' the call. In a new note (the pathway stage, model faked at its
+    boundary) such prose falls back. A marker note is not a program: its biology may say a gene reinforces tissue and
+    keep its citation."""
     from panoscope.pipeline.stages import notes as N
-    from panoscope.pipeline.stages.notes import without_lift
 
+    asked = []
     prose = "KIT is concordant with mast cell identity, reinforcing the c9 call."
-    monkeypatch.setattr(N.agent_loop, "chat", lambda *a, **k: SimpleNamespace(
-        text=prose, citations=[_cite("1")], verify=False))
+    monkeypatch.setattr(N.agent_loop, "chat", lambda q, **k: asked.append(q) or SimpleNamespace(
+        text=prose + " PMID:1", citations=[_cite("1", "KIT and CXCR4 in mast cells")], verify=False))
     written = [n for sets in N.run_pathway_notes(root=tmp_path).values() for n in sets.values()]
     assert written, "the demo surfaces programs; nothing was generated"
     for n in written:
         assert "reinforc" not in n["summary"] and n["pmid"] is None and n["citation"] is None
+    assert any("In tension with Mast Cells: the reference markers that drive it are those of other cell types" in q for q in asked)
     marker = "POSTN encodes a matrix protein that reinforces connective tissue architecture."
     summary, pmid, _, used_fb = _resolve_note(marker, _cite("1"), "Fallback.")
     assert not used_fb and pmid == "1" and summary == marker
-    stored = {"gene_set": "HALLMARK_UV_RESPONSE_DN", "cell_type": "Mast_Cells",
-              "leading_edge": ["CAV1", "KIT"], "summary": prose, "pmid": "1",
-              "citation": {"pmid": "1"}}
-    got = without_lift(stored)
-    assert "reinforc" not in got["summary"] and "KIT" in got["summary"]
-    assert got["pmid"] is None and got["citation"] is None
-    plain = {**stored, "summary": "KIT sustains mast cell survival."}
-    assert without_lift(plain) is plain
+
+
+@pytest.mark.req("SKE-S3-01")
+def test_a_pathway_note_never_contradicts_its_row():
+    """Whether a program fits the call is decided by code, by whose reference markers drive it. A note that says otherwise is
+    corrected both when it is written and when it is read, because notes are kept and the rows are calculated anew."""
+    from panoscope.pipeline.stages.notes import checked
+    from panoscope.types.measured import MeasuredState
+
+    row = SimpleNamespace(gene_set="HALLMARK_UV_RESPONSE_DN", leading_edge=("CAV1", "KIT"), measured_state=MeasuredState.OBSERVED)
+    note = {"cell_type": "Mast_Cells", "leading_edge": ["CAV1", "KIT"], "pmid": "1", "citation": {"pmid": "1"}}
+
+    def shown(said, stands="coherent", **changed):
+        return checked({**note, "summary": said, **changed}, row, stands)
+
+    plain = {**note, "summary": "KIT sustains mast cell survival."}
+    assert checked(plain, row, "coherent") is plain
+    assert shown("KIT sustains mast cells. It is concordant with the cell type.") == {**plain, "summary": "KIT sustains mast cells."}
+    own = {**note, "summary": "UV response down program in Mast Cells; driving genes CAV1, KIT.", "pmid": None, "citation": None}
+    assert shown("KIT is concordant with mast cells, reinforcing the call.") == own
+    assert shown("A program concordant with mast cells.") == own                                  # nothing is left of it
+    assert shown("CXCR4 and KIT drive it.", leading_edge=["CXCR4", "KIT"]) == {**own, "leading_edge": ["CXCR4", "KIT"]}
+    assert shown("KIT sustains mast cell survival.", "in tension") == own                         # silent about the tension
+    kept = "KIT marks progenitors, not mast cells alone, so this may reflect infiltration."
+    assert shown(kept, "in tension")["summary"] == kept
+    row.measured_state = MeasuredState.TESTED_ABSENT
+    assert checked(plain, row, "not comparable") == {}
+
+
+@pytest.mark.req("CLAUDE-HR-03")
+def test_a_note_cites_the_paper_that_its_answer_names_never_the_first_hit():
+    """The first hit of a search used to be stapled to the note, whichever paper the answer cited. The paper must be one that
+    this run looked up, and its title or abstract must name the subject."""
+    from panoscope.agent import config as cfg
+    from panoscope.agents.evidence import Book
+    from panoscope.agents.words import genes_in
+    from panoscope.pipeline.stages.notes import _cited
+
+    book = Book(cfg.current_study())
+    found = [_cite("1", "Melanophilin in pigment cells"), _cite("2", "HER2 in breast cancer"), _cite("3")]
+
+    def cited(said):
+        got = _cited(SimpleNamespace(text=said, citations=found), lambda text: "ERBB2" in genes_in(text, book).values())
+        return got and got.pmid
+
+    assert cited("ERBB2 is a receptor (PMID:2).") == "2" and cited("ERBB2 is a receptor. PMID: 2") == "2"
+    assert cited("ERBB2 is a receptor.") is None                    # it names no paper
+    assert cited("ERBB2 is a receptor. PMID:1") is None             # about another gene
+    assert cited("ERBB2 is a receptor. PMID:3") is None             # nobody read what it says
+    assert cited("ERBB2 is a receptor. PMID:4") is None             # never looked up
+
+
+def test_a_note_that_is_cut_says_so_and_a_range_stays_a_range():
+    long = "CCL5 is a T cell-secreted chemokine that recruits and retains effector T cells at sites of chronic inflammation and in tumours"
+    assert _shorten(long) == "CCL5 is a T cell-secreted chemokine that recruits and retains effector T cells at sites of…"
+    assert _shorten("AR is found in 60\u201380% of breast tumours, by staining.") == "AR is found in 60-80% of breast tumours, by staining."
+    summary, pmid, citation, used_fb = _resolve_note("The literature on ITM2C is thin.", _cite("1"), "Fallback.")
+    assert summary == "The literature on ITM2C is thin." and pmid is None and citation is None and not used_fb

@@ -1,0 +1,5 @@
+group_by,from_label,to_label,ct,p_gt,p_lt,zscore,interaction,p,sig,sigval
+image1,Macrophage,Tumour cell,2.6,0.001,1,4.2,TRUE,0.001,TRUE,1
+image1,B cell,Tumour cell,1.1,0.998,0.003,-3.4,FALSE,0.003,TRUE,-1
+image1,T cell,Macrophage,1.5,0.41,0.62,0.2,TRUE,0.41,FALSE,0
+image2,B cell,Tumour cell,NA,NA,NA,NA,NA,NA,NA,NA

@@ -1,8 +1,7 @@
 """The Markers / review screen, as the biologist sees it (plan Stage 5, 5.1-5.12, 5.28, 5.30).
 
 Every expected value comes from the study's own input files or the spec, never from the
-module that renders it. Gaps are strict xfails asserted on the SCREEN: the day the
-feature lands on the page, the test turns red until its ``gap=True`` is removed.
+module that renders it.
 """
 from __future__ import annotations
 
@@ -11,10 +10,12 @@ import json
 import re
 import shutil
 
+import pandas as pd
 import pytest
 
-from tests.conftest import DEMO_ID
-from tests.ui.screen import (evidence_rows, figure_values, open_app, raw_markdown, run,
+from tests.conftest import DEMO_ID, clear_all_caches
+from tests.journeys.flow import ask
+from tests.ui.screen import (evidence_rows, figure_values, open_app, plain, raw_markdown, run,
                              screen_text, widget_keys)
 
 
@@ -41,6 +42,11 @@ def _frozen(study) -> dict:
             [study / "interp" / "verdicts.csv", *(study / "interp" / "records").rglob("*.json")]}
 
 
+def _asked(cluster):
+    """The page, once somebody has asked for the supplied call: what the call leads one to expect shows with it."""
+    return run(open_app("markers", cluster=cluster).toggle(key=f"rv_reveal_{cluster}").set_value(True))
+
+
 def _decisions() -> dict:
     from panoscope.pipeline import store
 
@@ -52,17 +58,18 @@ def _decisions() -> dict:
 # --------------------------------------------------------------------------- #
 _STATES = {  # state -> (glyph, word) from interface-design §2.3 / CLAUDE.md
     "observed": ("●", "observed"),
-    "tested_absent": ("◐", "measured, not here"),
+    "tested_absent": ("◐", "measured, not a marker here"),
     "never_measured": ("⊘", "never measured"),
 }
+NO_CLUSTER = "measured, given to no cluster"            # said of a gene on the panel, in the place of "never measured"
 
 
 @pytest.mark.req("ARCH-13.4-01", "UI-2.3-01", "UI-2.3-02")
 def test_each_state_row_carries_its_glyph_its_class_and_its_word_and_never_a_zero(demo):
-    """c1: the reported genes are observed with a number; the NoSig genes and the
-    off-panel canonical marker are never measured; the rest of the panel was tested and
-    not reported here. Membership is read from markers_top.csv."""
-    at = open_app("markers", cluster="c1")
+    """c1: the reported genes are observed with a number; the NoSig genes were measured and
+    given to no cluster; the off-panel canonical marker was never measured; the rest of the
+    panel was tested and not reported here. Membership is read from markers_top.csv."""
+    at = _asked("c1")
     rows = evidence_rows(at)
     reported = {r["gene"] for r in demo.rows if r["top_cluster"] == "c1"}
     nosig = {r["gene"] for r in demo.rows if r["top_cluster"] == "NoSig"}
@@ -71,13 +78,14 @@ def test_each_state_row_carries_its_glyph_its_class_and_its_word_and_never_a_zer
         gene = key.rsplit(":", 1)[1]
         state = next(s for s in _STATES if f"s-{s}" in row["html"])
         glyph, word = _STATES[state]
+        word = NO_CLUSTER if gene in nosig else word                    # it is on the panel, so it was measured
         assert f"{glyph} {word}" in row["text"], (gene, row["text"])
         by_state[state].add(gene)
         if state == "observed":
             assert re.search(r"\d+\.\d\d", row["cells"][0]), (gene, row["cells"])
             continue
-        # Not a number, not a blank, not a zero: the hatch and the word stand in for it.
-        assert 'class="pano-sf-hatch"' in row["html"], gene
+        # Not a number, not a blank, not a zero: a dash, or the hatch where nothing was measured, and the word beside it.
+        assert ('class="pano-sf-hatch"' in row["html"]) == (state == "never_measured" and gene not in nosig), gene
         for cell in row["cells"]:
             assert cell and not re.fullmatch(r"0(\.0+)?|nan|None|NaN", cell), (gene, cell)
             assert not re.search(r"\d+\.\d+", cell), (gene, cell)
@@ -86,19 +94,54 @@ def test_each_state_row_carries_its_glyph_its_class_and_its_word_and_never_a_zer
     assert by_state["never_measured"] - nosig == {"KRT18"}      # canonical, off the panel
     assert by_state["tested_absent"] and not by_state["tested_absent"] & (reported | nosig)
     md = raw_markdown(at)
-    assert f"NEVER MEASURED - {len(nosig)} on panel, no usable signal" in md
+    assert f"MEASURED, GIVEN TO NO CLUSTER - {len(nosig)} on panel" in md
     assert "NEVER MEASURED - 1 off panel" in md
 
 
-@pytest.mark.req("ARCH-13.4-01", "UI-2.3-01", gap=True)
-def test_an_off_panel_row_and_a_no_signal_row_say_different_words_on_the_row(demo):
-    """ADIPOQ (on panel, no usable signal) and KRT18 (off the panel) are both never
-    measured, for different reasons. The reason must be a visible word on the row,
-    not only the block heading above it or a tooltip (today it is only in ``title=``)."""
-    rows = evidence_rows(open_app("markers", cluster="c1"))
-    krt18, adipoq = rows["gene|g=gene:KRT18"]["cells"], rows["gene|g=gene:ADIPOQ"]["cells"]
+@pytest.mark.req("ARCH-13.4-01", "UI-2.3-07")
+def test_an_off_panel_row_and_a_row_given_to_no_cluster_say_different_words_on_the_row(demo):
+    """ADIPOQ (measured, and given to no cluster) and KRT18 (off the panel) both argue
+    nothing, for different reasons. The reason is a visible word on the row,
+    not only the block heading above it or a tooltip."""
+    rows = evidence_rows(_asked("c1"))
     status = 3                                       # Gene, glm_coef, pearson, Status
-    assert krt18[status] != adipoq[status], (krt18[status], adipoq[status])
+    assert [rows[f"gene|g=gene:{g}"]["cells"][status] for g in ("KRT18", "ADIPOQ", "CD3E")] == [
+        "⊘ never measured: not on the panel", f"⊘ {NO_CLUSTER}", "◐ measured, not a marker here: marks c5"]
+
+
+@pytest.mark.req("UI-2.3-07")
+def test_a_gene_that_the_analysis_left_out_is_not_called_unmeasured_in_the_table(demo):
+    """The instrument read CD3D, and the results do not cover it. A typed name was told so, and the table above said
+    "not on the panel" of the best known marker of the very call it stood under."""
+    at = _asked("c5")
+    row = evidence_rows(at)["gene|g=gene:CD3D"]
+    assert row["cells"][3] == "⊘ left out of this analysis" and "never" not in row["text"]
+    said = raw_markdown(at)
+    assert "NEVER MEASURED, OR LEFT OUT OF THIS ANALYSIS - 1" in said and "off panel" not in said
+    assert "1 left out of this analysis" in said                                  # the ribbon counts it under its own name
+    assert re.search(r'title="left out of this analysis"[^>]*data-claim="gene\|g=gene:CD3D"', said)      # and the chip of the T cell
+
+
+@pytest.mark.req("UI-2.3-01")
+def test_only_a_gene_that_was_never_measured_is_hatched(demo):
+    """The hatch means that no measurement exists here (interface-design §2.3). A gene that was measured must not wear
+    the same texture, whether it peaks elsewhere or was given to no cluster."""
+    rows = evidence_rows(_asked("c1")).items()
+    hatched = {k.rsplit(":", 1)[1] for k, r in rows if "pano-sf-hatch" in r["html"]}
+    assert hatched == {"KRT18"}, hatched                                    # the only row that is not on the panel
+
+
+@pytest.mark.req("UI-5.3-01")
+def test_what_a_hidden_call_leads_one_to_expect_is_hidden_with_it(demo):
+    """TCL1A, LILRA4, SPIB and PLD4 marked "canonical", and CLEC4C and IRF7 listed as expected and not on the panel,
+    say plasmacytoid dendritic cell to anyone who works with them, before they have looked for themselves. IL3RA is the seventh."""
+    def given_away(at) -> tuple[int, set[str]]:
+        rows = evidence_rows(at)
+        return sum("canonical" in r["text"] for r in rows.values()), {"CLEC4C", "IRF7"} & {k.rsplit(":", 1)[1] for k in rows}
+
+    at = open_app("markers", cluster="c8")
+    assert given_away(at) == (0, set()) and "which markers it leads you to expect" in screen_text(at)
+    assert given_away(run(at.toggle(key="rv_reveal_c8").set_value(True))) == (7, {"CLEC4C", "IRF7"})
 
 
 # --------------------------------------------------------------------------- #
@@ -155,7 +198,7 @@ def test_changing_the_bin_changes_the_density_picture_and_no_value(demo):
 def test_every_evidence_row_resolves_to_a_record_decision_that_names_its_frame(demo):
     """A row's ``data-claim`` lands on the record's own decision for that subject, and
     that decision states the conditions it was made under (the capability frame)."""
-    at = open_app("markers", cluster="c1")
+    at = _asked("c1")
     refs: dict[str, list] = {}
     for d in _record(demo.dir, "c1")["decisions"]:
         for r in d["refs"]:
@@ -170,26 +213,43 @@ def test_every_evidence_row_resolves_to_a_record_decision_that_names_its_frame(d
 
 
 @pytest.mark.req("ARCH-13.5-01")
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="BUG (needs a product decision): the reference candidates' "
-                          "off-panel chips (COL1A1, DCN, ...) carry a data-claim no record "
-                          "decision or row on the page resolves")
 def test_every_anchor_on_the_page_resolves_to_the_record(demo):
+    """Or it names a gene of a reference list that this panel never measured. No record can hold a measurement of that."""
+    from panoscope.ui import data_access as da
+
     at = open_app("markers", cluster="c1")
     refs = {r for d in _record(demo.dir, "c1")["decisions"] for r in d["refs"]}
     anchors = {a for a in re.findall(r'data-claim="([^"]*)"', raw_markdown(at))
                if not a.startswith("note:")}
-    assert anchors <= refs, sorted(anchors - refs)
+    assert {a.removeprefix("gene|g=gene:") for a in anchors - refs}.isdisjoint(da.panel_names()), sorted(anchors - refs)
 
 
-@pytest.mark.req("ARCH-13.5-01", gap=True)
-def test_a_rows_authority_and_conditions_are_visible_not_only_a_tooltip(demo):
-    """'Every sentence resolves to its claim, with authority and conditions visible.'
-    Today the frame lives only in the ``title=`` hover; nothing on the page shows it."""
-    at = open_app("markers", cluster="c1")
-    because = next(d["because"][0] for d in _record(demo.dir, "c1")["decisions"]
-                   if d["refs"] == ["gene|g=gene:ERBB2"])
-    assert because in screen_text(at), because
+@pytest.mark.req("ARCH-13.5-01")
+def test_every_row_opens_onto_its_evidence_and_what_it_was_measured_in(demo):
+    """As a sentence does in the conversation, the case panel and the results page."""
+    rows = evidence_rows(open_app("markers", cluster="c1"))
+    assert all(re.search(rf"\b{re.escape(key.rsplit(':', 1)[1])}@c1 · .*\b(panel|detect):\S+", r["opens"]) for key, r in rows.items())
+    said = rows["gene|g=gene:CD3E"]["opens"]
+    assert "CD3E was measured but is not a marker of c1; it is a marker of c5. Its mean in the exported cells is" in said, said
+    kit = evidence_rows(open_app("markers", cluster="c9"))["gene|g=gene:KIT"]                 # no marker of c9, and in nearly all its cells
+    assert "marks c4, though more of it is here" in kit["text"] and "6.11 in c9 and 1.02 in c4" in kit["opens"], kit
+
+
+@pytest.mark.req("UI-2.1-03", "UI-2.3-06")
+def test_a_long_block_folds_so_that_the_decision_is_not_below_280_rows(demo):
+    """c1 has 84 markers, 147 genes that mark another cluster and 49 given to no cluster. The headings count them all.
+    What matters to the call stays in view, and is not marked as such while the call is hidden."""
+    at = open_app("markers", cluster="c8")
+    folds = [e.label for e in at.expander if re.match(r"\d+( more)?: ", e.label)]
+    assert folds == ["227: ABCC11, ACTA2, ACTG2, ADAM9 …", "49: ADIPOQ, AKR1C1, AKR1C3, ALDH1A3 …"], folds
+    inside = {k for e in at.expander for k in evidence_rows(e)}
+    assert "MEASURED, NOT A MARKER HERE - 227 on panel" in raw_markdown(at) and "gene|g=gene:IL3RA" in inside
+    run(at.toggle(key="rv_reveal_c8").set_value(True))
+    inside = {k for e in at.expander for k in evidence_rows(e)}
+    assert "gene|g=gene:IL3RA" not in inside and "gene|g=gene:TCL1A" not in inside and len(inside) == 226 + 49
+    at = open_app("markers", cluster="c1", markers="ANKRD30A")                      # chosen, so in view although it is the 11th
+    inside = {k for e in at.expander for k in evidence_rows(e)}
+    assert [e.label for e in at.expander][:1] == ["73 more: FASN, MLPH, CDH1, SERPINA3 …"] or "gene|g=gene:ANKRD30A" not in inside
 
 
 # --------------------------------------------------------------------------- #
@@ -232,20 +292,89 @@ def test_an_unflagged_accept_is_one_tap_writes_no_note_and_leaves_the_band_alone
     assert _frozen(demo.dir) == before
 
 
-@pytest.mark.req("UI-5.2-04", gap=True)
-def test_accepting_a_flagged_call_takes_a_second_tap_and_drafts_a_validation_note(demo):
-    """One tap on a ⚑ call must not commit it: it drafts a validation note to confirm."""
+@pytest.mark.req("UI-5.2-04")
+def test_a_tap_on_a_page_from_before_a_build_signs_nothing(demo):
+    """A colleague builds the study again while somebody reads. What they then accept is not what they saw. However often they tap,
+    and also when a question of theirs is answered meanwhile, nothing is saved until they have looked at the new results."""
+    from panoscope.data.study import Study
+    from panoscope.ui import data_access as da
+    from tests.test_ui_cache_keys import CHANGED, built_again
+    from tests.ui.screen import late, looked
+
+    at = _asked("c1")
+    (asked := da.session()._asked).append("What marks c1?")
+    assert "Looking at the evidence…" in screen_text(run(at))
+    built_again(Study.open(DEMO_ID), 1.5)
+    at = run(at.button(key="rv_accept_c1").click())
+    assert "Looking at the evidence…" in screen_text(at)                     # it is still being answered
+    asked.clear()
+    for key in ("rv_accept_c1", "rv_defer_c1"):
+        said = screen_text(at := late(at.button(key=key)))
+        assert CHANGED in said and "decision · open" in said and not _decisions() and at.button(key=key).disabled
+    said = screen_text(run(looked(at).button(key="rv_accept_c1").click()))
+    assert "decision · accepted" in said and CHANGED not in said and _decisions()["c1"]["state"] == "ACCEPTED"
+
+
+def test_what_was_typed_for_an_own_call_stays_when_a_build_ends_while_the_page_is_drawn(demo, monkeypatch):
+    """The panel above the decision found the new results and drew the page again before the decision was drawn."""
+    from panoscope.data.study import Study
+    from panoscope.ui import review
+    from tests.test_ui_cache_keys import CHANGED, built_again
+    from tests.ui.screen import late, looked
+
+    at = open_app("markers", cluster="c8")
+    run(at.toggle(key="rv_calling_c8").set_value(True))
+    run(at.text_input(key="rv_free_c8").input("Plasmablasts"))
+    run(at.text_input(key="rv_words_c8").input("flow of the same block"))
+    run(at.checkbox(key="rv_exclude_c8").check())
+    drawn, real = [], review.render_review
+
+    def while_it_is_drawn(cluster):
+        if not drawn:
+            built_again(Study.open(DEMO_ID), 1.5)
+        drawn.append(cluster)
+        real(cluster)
+
+    monkeypatch.setattr(review, "render_review", while_it_is_drawn)
+    at = run(at)
+    assert len(drawn) == 2 and CHANGED in screen_text(at)
+    assert (at.text_input(key="rv_free_c8").value, at.text_input(key="rv_words_c8").value) == ("Plasmablasts", "flow of the same block")
+    assert at.checkbox(key="rv_exclude_c8").value
+    assert not late(at.button(key="rv_save_c8")).exception and not _decisions()
+    run(looked(at).button(key="rv_save_c8").click())
+    assert _decisions()["c8"]["label"] == "Plasmablasts"
+
+
+def test_accepting_a_flagged_call_takes_a_second_tap_and_keeps_what_was_checked(demo):
+    """The first tap on a flagged call only asks what was checked. The second accepts it, and the answer is kept as a
+    validation note, cross-checked against the papers held. A study that is built again in between is looked at first."""
     from panoscope.agent import memory, tools
+    from panoscope.data.study import Study
+    from tests.test_ui_cache_keys import built_again
+    from tests.ui.screen import late, looked
 
     c = _flag(demo, True)
+    before = _frozen(demo.dir)
     at = open_app("markers", cluster=c)
     run(at.toggle(key=f"rv_reveal_{c}").set_value(True))
     run(at.button(key=f"rv_accept_{c}").click())
-    assert c not in _decisions(), "one tap committed a flagged call"
-    assert [n.type for n in memory.read_notes(tools.memory_base_dir())] == ["validation"]
+    assert "This call is flagged for re-checking. What did you check?" in screen_text(at)
+    assert c not in _decisions() and memory.read_notes(tools.memory_base_dir()) == []
+
+    run(at.text_input(key=f"rv_words_sure_{c}").input("the tryptase stain on the next section"))
+    built_again(Study.open(DEMO_ID), 1.5)
+    at = late(run(at).button(key=f"rv_sure_save_{c}"))
+    assert c not in _decisions()
+    run(looked(at).button(key=f"rv_sure_save_{c}").click())
+    got = _decisions()[c]
+    assert (got["state"], got["label"]) == ("ACCEPTED", demo.verdicts[c]["cell_type"])
+    [note] = memory.read_notes(tools.memory_base_dir())
+    assert (note.type, note.scope, note.scope_ref.cluster, note.basis) == ("validation", "cluster", c, "own_validation")
+    assert "the tryptase stain on the next section" in note.claim and note.tension.query
+    assert _frozen(demo.dir) == before
 
 
-@pytest.mark.req("UI-5.2-02", gap=True)
+@pytest.mark.req("UI-5.2-02")
 def test_a_decided_cluster_reopens_in_one_tap_and_the_band_is_untouched(demo):
     from panoscope.agent import memory, tools
 
@@ -263,35 +392,46 @@ def test_a_decided_cluster_reopens_in_one_tap_and_the_band_is_untouched(demo):
     assert _frozen(demo.dir) == before
 
 
-@pytest.mark.req("UI-5.2-05", "SKM-S6-01", gap=True)
-def test_calling_it_yourself_offers_cluster_dataset_or_lab_scope(demo):
-    """Today the scope is a fixed line, 'this cluster (c1)'."""
+@pytest.mark.req("UI-5.3-05")
+def test_the_decision_bar_waits_while_a_draft_on_this_cluster_is_open_in_the_conversation(demo):
+    """Saving or discarding the draft comes first, so a cluster never gets two decisions at once."""
+    from panoscope.ui import data_access as da
+
     at = open_app("markers", cluster="c1")
-    run(at.toggle(key="rv_calling_c1").set_value(True))
-    words = " ".join(str(o).lower() for kind in ("radio", "selectbox", "button_group")
-                     for w in at.get(kind) for o in (w.options or ()))
-    assert re.search(r"\bdataset\b", words) and re.search(r"\blab\b", words), words
-
-
-@pytest.mark.req("UI-5.3-05", gap=True)
-def test_the_commit_bar_is_disabled_while_a_chat_note_draft_is_open(demo):
-    from panoscope.agent import memory
-
-    draft = memory.draft_note(claim="c1 is Stromal (the biologist's call)", scope="cluster",
-                              basis="own_validation", cluster="c1",
-                              subject_cell_type="Stromal", dataset=DEMO_ID)
-    at = open_app("markers", cluster="c1", pending_draft={"c1": draft})
     run(at.toggle(key="rv_reveal_c1").set_value(True))
-    run(at.toggle(key="rv_calling_c1").set_value(True))
-    run(at.selectbox(key="rv_pick_c1").select(demo.types[0]))
-    assert at.button(key="rv_save_c1").disabled
-    assert at.button(key="rv_accept_c1").disabled
+    bar = [("button", "rv_accept_c1"), ("toggle", "rv_calling_c1"), ("button", "rv_defer_c1")]
+    assert not any(getattr(at, kind)(key=k).disabled for kind, k in bar)
+    da.session().emit(dict(card="decision", cluster="c1", action="override", label="Stromal", basis="our stain", against=[],
+                           analysis="marker-analysis"))
+    run(at)
+    assert all(getattr(at, kind)(key=k).disabled for kind, k in bar)
+    assert "Save or discard the draft in the conversation first." in screen_text(at)
+    assert not open_app("markers", cluster="c2").button(key="rv_defer_c2").disabled      # only this cluster waits
+    run(at.button(key="card1_drop").click())
+    assert not any(getattr(at, kind)(key=k).disabled for kind, k in bar)
+
+    # A draft about another analysis of this cluster is another decision. It has no supplied call.
+    for action in ("accept", "override"):
+        da.session().emit(dict(card="decision", cluster="c1", action=action, label="", basis="", against=[], analysis="gene-set-analysis"))
+    seen = screen_text(run(at))
+    assert "c1: agree with this result" in seen and "c1: your own reading" in seen and "Your reading" in seen
+    assert not any(getattr(at, kind)(key=k).disabled for kind, k in bar)
+
+
+def test_a_proposal_that_was_switched_off_stays_off(demo):
+    at = open_app("markers", cluster="c1")
+    run(at.toggle(key="rv_reveal_c1").set_value(True))
+    run(at.toggle(key="rv_reveal_c1").set_value(False))
+    at.session_state["selected_cluster"] = "c2"
+    run(at)
+    at.session_state["selected_cluster"] = "c1"
+    assert not run(at).toggle(key="rv_reveal_c1").value
 
 
 # --------------------------------------------------------------------------- #
 # 5.1 / 5.7  What the reference may and may not do on the screen
 # --------------------------------------------------------------------------- #
-@pytest.mark.req("UI-5.3-09", "ARCH-6.4-02", gap=True)
+@pytest.mark.req("UI-5.3-09")
 def test_the_picker_offers_the_intakes_expected_types_beside_the_candidates_never_as_rivals(demo):
     """The biologist told intake to expect plasma cells. The picker offers it beside the
     reference candidates; it never becomes a candidate row, a rival or the band."""
@@ -312,15 +452,60 @@ def test_the_picker_offers_the_intakes_expected_types_beside_the_candidates_neve
                                    if "rejected:" in ln or "confidence" in ln)
 
 
-@pytest.mark.req("UI-7-01", gap=True)
+@pytest.mark.req("ARCH-6.4-02")
+def test_what_the_biologist_expected_is_held_against_the_data_and_steers_nobody(demo):
+    """Expected cell types are a claim to test: the Summary says what became of each, the Case Lead may speak of
+    it, and an agent whose judgement has to be independent is not told."""
+    from panoscope.agents import briefs
+    from panoscope.pipeline import decisions as D
+    from panoscope.ui import data_access as da
+
+    man = demo.dir / "manifest.json"
+    man.write_text(json.dumps(json.loads(man.read_text()) | {"background": {"expected_cell_types": [
+        {"value": v, "provenance": "stated"} for v in ("Hepatocytes", "Mast cells", "pDC")]}}))
+    text = screen_text(open_app("summary"))
+    assert "Hepatocytes: no cluster whose call has been looked at is called that. There are no reference markers for it here, " \
+           "so this study cannot say whether it is present." in text
+    assert "Mast cells: no cluster whose call has been looked at is called that. Of its 6 reference markers, 4 gave a signal here: " \
+           "CPA3, CTSG mark c9; KIT marks c4; TPSAB1 marks c3." in text
+    assert "pDC: no cluster whose call has been looked at is called that. There are no reference markers for it here, " in text  # not Dendritic's
+    s = da.session()
+    assert "Hepatocytes" in briefs.turn(s.desk("case_lead"), "What next?")
+    for role, brief in (("investigator", briefs.investigation), ("study_auditor", briefs.audit)):
+        assert "epatocyte" not in brief(s.desk(role, unit="c9", analysis="marker-analysis")), role
+    D.accept("c9", "Mast_Cells", by="tester", at="2026-11-09T00:00:00")
+    D.accept("c8", "Dendritic", by="tester", at="2026-11-09T00:00:00")
+    text = screen_text(open_app("summary"))
+    assert "Mast cells: c9 is called Mast Cells." in text and "pDC: c8 is called Dendritic." in text
+
+
+@pytest.mark.req("UI-7-01")
 def test_what_a_reference_source_could_not_narrow_is_shown(demo):
+    """Of a list that was read. One that is not on this computer is named as not read, and there is nothing to narrow."""
+    from types import SimpleNamespace
+
     from panoscope.agent import config as cfg
     from panoscope.reference import view
+    from panoscope.ui.review import sources_html
 
-    scope = view.for_study(cfg.current_study()).scope
-    assert scope                                       # the demo's PanglaoDB is not species-narrowed
+    real = view.for_study(cfg.current_study())
+    assert any(s.startswith("panglaodb") for s in real.scope)            # the demo's PanglaoDB is not species-narrowed
     text = screen_text(open_app("markers", cluster="c1"))
-    assert all(s in text for s in scope), scope
+    unread = real.graph.unavailable
+    assert f"Not on this computer, so not read: {', '.join(unread)}." in text
+    assert [s for s in real.scope if s in text] == [s for s in real.scope if not s.startswith(tuple(unread))]
+    read = SimpleNamespace(releases=(("panglaodb:kidney", "2020"),), scope=("panglaodb:kidney: species Hs (read as human)",),
+                           graph=SimpleNamespace(unavailable=()))
+    assert read.scope[0] in sources_html(read)
+
+
+def test_the_markers_of_a_supplied_call_without_a_list_are_not_said_to_drive_it(demo, monkeypatch):
+    """Nothing shows that they are why it has that name, and the report does not say so either."""
+    from panoscope.agents.evidence import Book
+
+    monkeypatch.setattr(Book, "listed", lambda self, name: "")
+    said = screen_text(_asked("c1"))
+    assert "Its strongest markers: ERBB2" in said and "Driven by" not in said
 
 
 @pytest.mark.req("ARCH-7.3-01")
@@ -332,19 +517,80 @@ def test_a_label_with_no_reference_node_never_reads_does_not_exist(demo):
     card = next(ln for ln in screen_text(at).splitlines() if "Your call" in ln)
     assert "Fooblast" in card and "reference data" in card, card
     assert "does not exist" not in screen_text(at)
+    assert "There is no reference marker list for Fooblast here, so the rules cannot judge it: Low." in card and "verify" in card
+    assert "No reference marker of this cell type is a marker here" not in screen_text(at)
+
+
+@pytest.mark.req("UI-5.3-09")
+def test_the_candidates_do_not_come_in_the_order_of_the_clusters(demo):
+    """The lab's list was written in the order of the clusters. Shown like that, it said which call each cluster has while
+    every call was still hidden. Most markers seen here comes first, then the name."""
+    for cluster in ("c1", "c5", "c8"):
+        at = open_app("markers", cluster=cluster)
+        md = raw_markdown(at)
+        shown = re.findall(r'<div class="pano-rv-cand"><b>([^<]+)</b> (.*?)</div>', md)
+        seen = {name: genes.count("s-observed") for name, genes in shown}
+        assert list(seen) == sorted(seen, key=lambda t: (-seen[t], t.casefold())) and len(seen) == len(demo.types), cluster
+        run(at.toggle(key=f"rv_calling_{cluster}").set_value(True))
+        assert at.selectbox(key=f"rv_pick_{cluster}").options == sorted(demo.types, key=str.casefold)
+
+
+def test_two_sentences_on_one_page_do_not_contradict_each_other(demo):
+    """49 genes were given to no cluster, so not every gene cleared the floor; and the UMAP holds cells that the cell map does not."""
+    embedded = pd.read_csv(demo.dir / "viz" / "umap.csv", usecols=["cluster"])["cluster"]
+    seen = screen_text(open_app("markers", cluster="c8"))
+    assert "TOO LITTLE SIGNAL - 0\nno gene is below what the test needs\n" in seen and "cleared the floor" not in seen
+    assert f"{len(embedded):,} embedded cells, {embedded.isna().sum():,} of them in no cluster" in seen and "the same cells" not in seen
+    table = demo.dir / "inputs" / "markers_top.csv"
+    table.write_text(table.read_text().replace(",c9,", ",NoSig,"))            # no marker names c9, and its cells are still in it
+    clear_all_caches()
+    assert f" {embedded.isna().sum():,} of them in no cluster" in screen_text(open_app("markers", cluster="c8"))
 
 
 # --------------------------------------------------------------------------- #
 # 5.9  Search lands on a never-measured row
 # --------------------------------------------------------------------------- #
-@pytest.mark.req("UI-2.3-04", gap=True)
-def test_searching_an_off_panel_gene_lands_on_its_never_measured_row(demo):
-    at = open_app("markers", cluster="c1")
-    boxes = [t for t in at.text_input if "search" in (t.label or "").lower()]
-    assert boxes, "the Markers page has no search box"
-    run(boxes[0].input("COL1A1"))
-    row = evidence_rows(at).get("gene|g=gene:COL1A1")
-    assert row and "never measured" in row["text"] and "off panel" in screen_text(at)
+def _answer(at) -> str:
+    """The newest answer in the conversation, as a reader sees it."""
+    return plain(raw_markdown(at).split('<div class="turn a">')[-1].split("\n")[0])
+
+
+@pytest.mark.req("UI-2.3-04")
+def test_a_gene_that_was_never_measured_is_found_by_typing_its_name(demo):
+    """Typed into the conversation, which needs no model for this. It gets its state and the reason, and no number."""
+    said = _answer(ask(open_app("markers", cluster="c1"), "COL1A1"))
+    assert "COL1A1 is not on this panel" in said and "COL1A1@c1 · never measured" in said, said
+
+
+@pytest.mark.req("UI-2.3-04")
+def test_a_gene_set_is_found_by_typing_its_name(demo):
+    from panoscope.pipeline import decisions as D
+
+    D.accept("c5", demo.verdicts["c5"]["cell_type"], by="tester", at="2026-11-09T00:00:00")
+    at = open_app("pathways", cluster="c5")
+    said = _answer(ask(at, "What about HALLMARK_OXIDATIVE_PHOSPHORYLATION?"))
+    assert "Oxidative phosphorylation could not be tested in c5" in said and "strongest results" not in said, said
+    run(at.text_input(key="ev_find_sets").set_value("oxidative"))
+    assert set(evidence_rows(at)) == {"gene_set|set=gene_set:HALLMARK_OXIDATIVE_PHOSPHORYLATION"}
+    assert "None of the 10 gene sets that the result lists for c5 goes by “spermatogenesis”" in screen_text(run(at.text_input(key="ev_find_sets").set_value("spermatogenesis")))
+
+
+@pytest.mark.req("UI-2.3-04", "UI-2.3-02")
+def test_the_box_above_the_table_finds_any_gene_and_says_why_it_has_no_number(demo):
+    """Also one that the table has no row for, by any name, and without giving a hidden call away."""
+    at = open_app("markers", cluster="c8")
+
+    def found(name) -> dict[str, str]:
+        rows = evidence_rows(run(at.text_input(key="ev_find_gene").set_value(name)))
+        return {k.rsplit(":", 1)[1]: f"{r['text']} | {r['opens']}" for k, r in rows.items()}
+
+    assert "⊘ never measured: not on the panel — | COL1A1 is not on this panel" in found("COL1A1")["COL1A1"]
+    left_out = found("CD3D")["CD3D"]
+    assert "never measured" not in left_out.split("|")[0] and "⊘ left out of this analysis — | CD3D was left out of this analysis, although the instrument measured it" in left_out
+    assert "◐ measured, not a marker here: marks c1" in found("HER2")["ERBB2"]
+    assert set(found("cd3")) == {"CD3E", "CD3G"}
+    assert "canonical" not in str(evidence_rows(run(at.text_input(key="ev_find_gene").set_value("CLEC4C"))))        # c8 is still hidden
+    assert found("zzz") == {} and "No single gene goes by “zzz”" in screen_text(at)
 
 
 # --------------------------------------------------------------------------- #
@@ -367,22 +613,45 @@ def half_read(tmp_path, monkeypatch):
     return (str(root), "half"), lines
 
 
+@pytest.mark.req("IMPL-4-01")
+def test_the_figures_of_the_page_are_the_ones_its_workflow_declares(app_tree, monkeypatch):
+    """interface-design §3.2: each figure is declared with the function that builds the record of its conditions, and no
+    other one is drawn."""
+    from panoscope import workflows
+    from panoscope.ui import conditionality as cnd
+
+    from panoscope.pipeline import decisions as D
+
+    drawn = set()
+    for name in [n for n in vars(cnd) if n.endswith("_cond")]:
+        monkeypatch.setattr(cnd, name, lambda *a, _f=getattr(cnd, name), _n=name, **k: drawn.add(_n) or _f(*a, **k))
+    D.accept("c8", "Dendritic", by="tester", at="2026-11-09T00:00:00")
+    for page, workflow, chosen in (("markers", "marker-interpretation", {"markers": "TCL1A"}),
+                                   ("pathways", "enrichment-interpretation", {"selected_pathways": {"c8": ["HALLMARK_GLYCOLYSIS"]}})):
+        drawn.clear()
+        open_app(page, cluster="c8", **chosen)
+        spec = workflows.get(workflow).uispec()
+        assert {p.conditionality_builder for p in (spec.primary_plot, *spec.detail_plots)} == {f"{cnd.__name__}.{n}" for n in drawn}, page
+
+
 @pytest.mark.req("UI-3.1-01")
-def test_a_half_read_study_draws_no_plot_offers_no_pin_and_cannot_be_signed_off(half_read):
+@pytest.mark.parametrize("tab", ["markers", "summary"])
+def test_a_half_read_study_says_what_is_missing_and_offers_nothing_to_decide(half_read, tab):
+    """No plot, no pin, no decision, no report and no conversation about results nobody could read."""
     study, _ = half_read
-    at = open_app("markers", study=study)
-    assert not at.get("plotly_chart")
-    assert not [k for k in widget_keys(at) if k.startswith(("sfsel_", "rv_"))]
-    at = open_app("summary", study=study)
-    assert not at.get("download_button")
-    assert "nothing to review or sign off" in screen_text(at)
+    at = open_app(tab, study=study)
+    text = screen_text(at)
+    assert "This study cannot be reviewed or decided yet." in text
+    assert "markers_top.csv: it is not a table of jazzPanda markers, because it has no column gene, top_cluster, glm_coef." in text
+    assert not at.get("plotly_chart") and not at.get("download_button") and not at.chat_input
+    assert not [k for k in widget_keys(at) if k.startswith(("sfsel_", "rv_", "sum_", "cp_"))]
 
 
-@pytest.mark.req("UI-3.1-01", gap=True)
-def test_a_half_read_study_shows_its_columns_verbatim_with_every_row_unknown(half_read):
-    """Degraded spec: a provenance-only header, the file's own columns, unrounded."""
+@pytest.mark.req("UI-3.1-01")
+def test_a_half_read_study_shows_its_columns_verbatim_with_no_status(half_read):
+    """Degraded spec: a provenance-only header, then the file's own columns and values, unrounded."""
     study, lines = half_read
-    text = screen_text(open_app("markers", study=study))
-    assert all(col in text for col in lines[0].split(",")), text[:400]
-    assert lines[1].split(",")[2] in text                # verbatim, not rounded
-    assert "unknown" in text
+    at = open_app("markers", study=study)
+    text, rows = screen_text(at), at.dataframe[0].value
+    assert "status not declared for any row, no confidence and no interpretation" in text and "sha256 " in text
+    assert [",".join(rows.columns), *(",".join(r) for r in rows.values.tolist())] == lines

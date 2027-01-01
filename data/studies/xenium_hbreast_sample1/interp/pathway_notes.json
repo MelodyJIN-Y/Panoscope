@@ -7,23 +7,23 @@
       "tier": "enriched",
       "score": 9.45951374182401,
       "q_value": 0.0,
-      "panel_hits": 6,
+      "panel_hits": 5,
       "set_size_full": 100,
-      "n_leading_edge": 5,
+      "n_leading_edge": 4,
       "leading_edge": [
-        "ALDH1A3",
         "CCND1",
         "KRT8",
         "SCD",
         "SMS"
       ],
-      "summary": "The Androgen Response program captures AR-driven transcriptional activity, including cell-cycle (CCND1) and lipid-metabolic (SCD) targets, consistent with AR-positive breast tumor growth. This is concordant with Tumor identity, as AR signaling is well-documented in breast epithelial malignancy.",
-      "pmid": "33352494",
+      "summary": "The androgen receptor, once activated by its ligand, lowers the cyclin D1 (CCND1) that estradiol induces, both protein and mRNA; this was seen in cultured breast cancer cells that carry the estrogen receptor.",
+      "pmid": "31684907",
       "citation": {
-        "pmid": "33352494",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "31684907",
+        "title": "AIB1 sequestration by androgen receptor inhibits estrogen-dependent cyclin D1 expression in breast cancer cells.",
+        "authors": "De Amicis F, Chiodo C, Morelli C, Casaburi I, Marsico S, Bruno R, Sisci D, Andò S, et al.",
+        "year": 2019,
+        "quote": "ligand-activated androgen receptor (AR) decreases estradiol-induced cyclin D1 protein, mRNA and gene promoter activity"
       },
       "verify": false
     },
@@ -45,9 +45,15 @@
         "SQLE",
         "TOP2A"
       ],
-      "summary": "G2M Checkpoint program in Tumor; driving genes CCND1, CENPF, HMGA1.",
-      "pmid": null,
-      "citation": null,
+      "summary": "TOP2A (topoisomerase II alpha) is the target enzyme of topoisomerase inhibitor drugs; in primary breast cancers its expression was higher in the S/G2/M phase of the cell cycle than in G0/G1, although many positive cells were in G0/G1.",
+      "pmid": "12011253",
+      "citation": {
+        "pmid": "12011253",
+        "title": "Topoisomerase II-alpha expression in different cell cycle phases in fresh human breast carcinomas.",
+        "authors": "Villman K, Ståhl E, Liljegren G, Tidefelt U, Karlsson MG",
+        "year": 2002,
+        "quote": "The expression of topo II alpha was significantly higher in the S/G2/M phase of the cell cycle than in the G0/G1 phase in both DNA diploid and DNA non-diploid tumors."
+      },
       "verify": false
     }
   },
@@ -72,39 +78,14 @@
         "SELL",
         "SLAMF1"
       ],
-      "summary": "The Inflammatory Response driving genes (CCL5, CCR7, CD14, CD69, GPR183, IL7R) are all canonical immune-cell markers (T cell / monocyte panel annotations), not stromal markers. This program likely reflects infiltrating immune cells co-localizing with stroma in the spatial niche.",
+      "summary": "Immune cells can sit next to stroma: in triple-negative breast cancer, CA9-positive cancer-associated fibroblasts co-localize and interact with SPP1-positive tumor-associated macrophages.",
       "pmid": "41511527",
       "citation": {
         "pmid": "41511527",
-        "title": "",
-        "authors": "",
-        "year": 0
-      },
-      "verify": false
-    },
-    "HALLMARK_ANGIOGENESIS": {
-      "gene_set": "HALLMARK_ANGIOGENESIS",
-      "cluster": "c2",
-      "cell_type": "Stromal",
-      "tier": "enriched",
-      "score": 14.2975851921485,
-      "q_value": 0.0,
-      "panel_hits": 5,
-      "set_size_full": 36,
-      "n_leading_edge": 4,
-      "leading_edge": [
-        "LPL",
-        "LUM",
-        "S100A4",
-        "STC1"
-      ],
-      "summary": "Cancer-associated fibroblasts are established pro-angiogenic orchestrators in the tumor microenvironment. This Angiogenesis program is concordant with Stromal identity, reflecting CAF-driven vascular support.",
-      "pmid": "28706266",
-      "citation": {
-        "pmid": "28706266",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "CA9+ cancer-associated fibroblasts cooperate with SPP1+ tumor-associated macrophages driving immune resistance in triple-negative breast cancer.",
+        "authors": "Ma Q, Wang J, Jiang Q",
+        "year": 2026,
+        "quote": "ST and mIF analyses revealed a strong co-localization and interaction between CA9+CAF and SPP1+tumor-associated macrophages (SPP1+TAM), forming a stroma-myeloid axis"
       },
       "verify": false
     },
@@ -115,13 +96,12 @@
       "tier": "enriched",
       "score": 11.1868226711579,
       "q_value": 0.0,
-      "panel_hits": 10,
+      "panel_hits": 9,
       "set_size_full": 200,
-      "n_leading_edge": 10,
+      "n_leading_edge": 9,
       "leading_edge": [
         "BANK1",
         "CCL5",
-        "CD274",
         "CD69",
         "CD86",
         "FGL2",
@@ -130,13 +110,14 @@
         "PIM1",
         "SLAMF7"
       ],
-      "summary": "The driving genes (BANK1, CCL5, CD274, CD69, CD86, FGL2) are canonical immune-cell markers, not stromal ones; this signal likely reflects immune cell infiltration or spatially co-localised immune transcripts, not a stromal-intrinsic IFN-gamma program.",
+      "summary": "In nasopharyngeal carcinoma, single-cell profiling of malignant, stromal and immune cells showed interferon responses raised globally across the tumor ecosystem.",
       "pmid": "32901110",
       "citation": {
         "pmid": "32901110",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Single-cell transcriptomic analysis defines the interplay between tumor cells, viral infection, and the microenvironment in nasopharyngeal carcinoma.",
+        "authors": "Jin S, Li R, Chen MY, Yu C, Tang LQ, Liu YM, Li JP, Liu YN, et al.",
+        "year": 2020,
+        "quote": "we identified global upregulation of interferon responses in the multicellular ecosystem of NPC"
       },
       "verify": false
     },
@@ -156,13 +137,14 @@
         "DUSP2",
         "TPSAB1"
       ],
-      "summary": "Estrogen-responsive stromal fibroblasts in breast tumors produce estrogen locally via aromatase and engage in paracrine crosstalk that promotes tumor progression. This program is concordant with a cancer-associated fibroblast identity in an ER+ breast microenvironment.",
+      "summary": "In breast cancer-associated fibroblasts, estrogen/cAMP/PKA signaling regulates the transcription factor FOSL2, which activates Wnt5a and promotes angiogenesis independently of VEGF.",
       "pmid": "33754039",
       "citation": {
         "pmid": "33754039",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "FOSL2 promotes VEGF-independent angiogenesis by transcriptionnally activating Wnt5a in breast cancer-associated fibroblasts.",
+        "authors": "Wan X, Guan S, Hou Y, Qin Y, Zeng H, Yang L, Qiao Y, Liu S, et al.",
+        "year": 2021,
+        "quote": "the enhanced FOSL2 in CAFs was regulated by estrogen/cAMP/PKA signaling"
       },
       "verify": false
     }
@@ -175,25 +157,25 @@
       "tier": "enriched",
       "score": 6.46046143604099,
       "q_value": 9.65554580734107e-10,
-      "panel_hits": 10,
+      "panel_hits": 9,
       "set_size_full": 200,
-      "n_leading_edge": 7,
+      "n_leading_edge": 6,
       "leading_edge": [
         "CCL5",
-        "CD274",
         "CD86",
         "FGL2",
         "GZMA",
         "PELI1",
         "PIM1"
       ],
-      "summary": "IFN-gamma signaling drives classical M1 macrophage activation, upregulating co-stimulatory (CD86) and checkpoint (CD274/PD-L1) molecules alongside pro-inflammatory mediators. This program is concordant with a tumor-associated macrophage identity, reflecting IFN-gamma-stimulated immune activation within the breast tumor microenvironment.",
-      "pmid": "39223929",
+      "summary": "Interferon gamma activates genes that promote macrophage activation, and in human macrophages it also suppresses genes of an M2-like, homeostatic and reparative state.",
+      "pmid": "28813657",
       "citation": {
-        "pmid": "39223929",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "28813657",
+        "title": "Interferon-γ Represses M2 Gene Expression in Human Macrophages by Disassembling Enhancers Bound by the Transcription Factor MAF.",
+        "authors": "Kang K, Park SH, Chen J, Qiao Y, Giannopoulou E, Berg K, Hanidu A, Li J, et al.",
+        "year": 2017,
+        "quote": "IFN-γ suppressed basal expression of genes corresponding to an \"M2\"-like homeostatic and reparative phenotype."
       },
       "verify": false
     },
@@ -212,13 +194,14 @@
         "S100A4",
         "TRAF4"
       ],
-      "summary": "The P53 Pathway program reflects stress-response and metabolic regulation, which p53 genuinely orchestrates in macrophages to modulate inflammation and immune activation. This is concordant with macrophage identity, as p53 signaling shapes myeloid inflammatory output in the tumor microenvironment.",
-      "pmid": "38024532",
+      "summary": "In primary human macrophages, p53 works together with NF-κB to switch on proinflammatory genes such as interleukin 6.",
+      "pmid": "24737129",
       "citation": {
-        "pmid": "38024532",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "24737129",
+        "title": "p53 and NF-κB coregulate proinflammatory gene responses in human macrophages.",
+        "authors": "Lowe JM, Menendez D, Bushel PR, Shatz M, Kirk EL, Troester MA, Garantziotis S, Fessler MB, et al.",
+        "year": 2014,
+        "quote": "NF-κB and p53, which generally have opposing effects in cancer cells, coregulate induction of proinflammatory genes in primary human monocytes and macrophages."
       },
       "verify": false
     },
@@ -229,22 +212,22 @@
       "tier": "enriched",
       "score": 5.00696932543301,
       "q_value": 2.55733522688817e-06,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 200,
-      "n_leading_edge": 4,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "CTH",
         "CXCR4",
         "DSC2",
         "EGFR"
       ],
-      "summary": "Glycolysis reflects metabolic reprogramming toward aerobic glucose catabolism, a hallmark of pro-inflammatory (M1) macrophage activation. This program is concordant with macrophage identity, supporting an activated, inflammatory state in this cluster.",
+      "summary": "Glycolysis is activated in macrophages by exosomes from inflammatory synovial fibroblasts in osteoarthritis, and blocking it reduces the excessive M1 polarization that these exosomes trigger.",
       "pmid": "38342630",
       "citation": {
         "pmid": "38342630",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Inflammatory Fibroblast-Like Synoviocyte-Derived Exosomes Aggravate Osteoarthritis via Enhancing Macrophage Glycolysis.",
+        "authors": "Liu B, Xian Y, Chen X, Shi Y, Dong J, Yang L, An X, Shen T, et al.",
+        "year": 2024,
+        "quote": "Inhibition of glycolysis using 2-DG successfully attenuates excessive M1 polarization triggered by inf-exo."
       },
       "verify": false
     },
@@ -255,26 +238,63 @@
       "tier": "enriched",
       "score": 4.79679061664952,
       "q_value": 5.96543516182546e-06,
-      "panel_hits": 8,
+      "panel_hits": 6,
       "set_size_full": 200,
-      "n_leading_edge": 8,
+      "n_leading_edge": 6,
       "leading_edge": [
         "CD9",
-        "CTH",
         "CXCR4",
         "FGL2",
         "SCD",
         "SQLE",
-        "STC1",
         "TUBA4A"
       ],
-      "summary": "mTORC1 signaling drives macrophage metabolic reprogramming and activation state. Its enrichment here is concordant with a tumor-associated macrophage identity, reflecting anabolic and immunosuppressive programming.",
+      "summary": "In macrophages, 25-hydroxycholesterol accumulating in lysosomes inhibits the kinase mTORC1, leading to AMPK activation and metabolic reprogramming; the enzyme that makes it supports their immunosuppressive function.",
       "pmid": "38640930",
       "citation": {
         "pmid": "38640930",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "25-Hydroxycholesterol regulates lysosome AMP kinase activation and metabolic reprogramming to educate immunosuppressive macrophages.",
+        "authors": "Xiao J, Wang S, Chen L, Ding X, Dang Y, Han M, Zheng Y, Shen H, et al.",
+        "year": 2024,
+        "quote": "lysosome-accumulated 25HC competed with cholesterol for GPR155 binding to inhibit the kinase mTORC1, leading to AMPKα activation and metabolic reprogramming"
+      },
+      "verify": false
+    },
+    "HALLMARK_ALLOGRAFT_REJECTION": {
+      "gene_set": "HALLMARK_ALLOGRAFT_REJECTION",
+      "cluster": "c3",
+      "cell_type": "Macrophages",
+      "tier": "enriched",
+      "score": 4.65438992310533,
+      "q_value": 1.0019025670512e-05,
+      "panel_hits": 17,
+      "set_size_full": 200,
+      "n_leading_edge": 15,
+      "leading_edge": [
+        "CCL5",
+        "CD247",
+        "CD3G",
+        "CD4",
+        "CD79A",
+        "CD86",
+        "EGFR",
+        "GZMA",
+        "IGSF6",
+        "IL2RG",
+        "KLRD1",
+        "LTB",
+        "LY86",
+        "PTPRC",
+        "TPD52"
+      ],
+      "summary": "CD4+ and CD8+ T cells lie close to macrophages that express SPP1 in hormone receptor-positive breast cancers with many tumor-infiltrating lymphocytes, as seen by spatial transcriptomics.",
+      "pmid": "39349495",
+      "citation": {
+        "pmid": "39349495",
+        "title": "SPP1+ macrophages in HR+ breast cancer are associated with tumor-infiltrating lymphocytes.",
+        "authors": "Cha SM, Park JW, Lee YJ, Lee HJ, Lee H, Lee IW, Gong G, Park SH, et al.",
+        "year": 2024,
+        "quote": "Spatial transcriptomics data highlighted the close proximity of SPP1+ macrophages, CD8+ T-cells, and CD4+ T-cells in TIL-high HR+ breast cancer."
       },
       "verify": false
     },
@@ -285,11 +305,10 @@
       "tier": "enriched",
       "score": 4.02817254980987,
       "q_value": 0.000148560505044129,
-      "panel_hits": 12,
+      "panel_hits": 11,
       "set_size_full": 200,
-      "n_leading_edge": 10,
+      "n_leading_edge": 9,
       "leading_edge": [
-        "ALDH1A3",
         "CXCR4",
         "FCER1G",
         "IL2RG",
@@ -300,13 +319,14 @@
         "PIGR",
         "SERPINA3"
       ],
-      "summary": "Kras Signaling Up reflects macrophage polarization driven by tumor-derived oncogenic KRAS signals, consistent with a tumor-educated, immunosuppressive TAM state. This program is concordant with macrophage identity in a KRAS-driven tumor microenvironment.",
-      "pmid": "36574521",
+      "summary": "Mutant KRAS acts inside tumor cells, which then release CSF2 and lactate that reprogram macrophages to resemble tumor-associated macrophages; this was found in colorectal cancer, not in breast.",
+      "pmid": "33833221",
       "citation": {
-        "pmid": "36574521",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "33833221",
+        "title": "Mutant KRAS triggers functional reprogramming of tumor-associated macrophages in colorectal cancer.",
+        "authors": "Liu H, Liang Z, Zhou C, Zeng Z, Wang F, Hu T, He X, Wu X, et al.",
+        "year": 2021,
+        "quote": "Mutationally activated KRAS in tumor cells reprograms macrophages to a TAM-like phenotype via a combination effect of tumor-derived CSF2 and lactate."
       },
       "verify": false
     }
@@ -327,13 +347,14 @@
         "EGFR",
         "TPD52"
       ],
-      "summary": "Myoepithelial cells actively secrete anti-angiogenic and anti-invasive factors that suppress stromal invasion. This Protein Secretion program is concordant with that canonical myoepithelial tumor-suppressive secretory role.",
+      "summary": "Myoepithelial cells form a protective sheet between the breast epithelium and the stroma, and suppress stromal invasion of tumor cells by secreting anti-angiogenic and anti-invasive factors.",
       "pmid": "20036817",
       "citation": {
         "pmid": "20036817",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Role of myoepithelial cells in breast tumor progression.",
+        "authors": "Pandey PR, Saidou J, Watabe K",
+        "year": 2010,
+        "quote": "They suppress stromal invasion of tumor cells by the secretion of various anti-angiogenic and anti-invasive factors"
       },
       "verify": false
     },
@@ -344,33 +365,143 @@
       "tier": "enriched",
       "score": 16.003608110768,
       "q_value": 0.0,
-      "panel_hits": 20,
+      "panel_hits": 17,
       "set_size_full": 200,
-      "n_leading_edge": 15,
+      "n_leading_edge": 12,
       "leading_edge": [
         "CCL5",
         "CD247",
         "CD3G",
         "CD4",
         "CD79A",
-        "CD80",
         "CD86",
         "EGFR",
         "IGSF6",
-        "IL2RA",
         "IL2RG",
         "LTB",
         "LY86",
-        "PRF1",
         "TPD52"
       ],
-      "summary": "All six driving genes (CCL5, CD247, CD3G, CD4, CD79A, CD80) are canonical T-cell, B-cell, and macrophage markers on the panel. This is a clear cross-lineage signal.",
+      "summary": "Allograft rejection is an immune-related gene set; in breast cancers with abundant reactive oxygen species it was enriched along with infiltrating T cells, B cells, dendritic cells and macrophages.",
       "pmid": "35639264",
       "citation": {
         "pmid": "35639264",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Abundance of reactive oxygen species (ROS) is associated with tumor aggressiveness, immune response, and worse survival in breast cancer.",
+        "authors": "Oshi M, Gandhi S, Yan L, Tokumaru Y, Wu R, Yamada A, Matsuyama R, Endo I, et al.",
+        "year": 2022,
+        "quote": "immune-related gene sets (inflammatory response, allograft rejection, interferon-α and γ responses, complement, and IL6/JAK/STAT3 signaling), and infiltrated immune cells (CD4+ memory and CD8+ T cells, Th1 and Th2, dendritic cells, Tregs, M1 and M2 macrophages) and B cells"
+      },
+      "verify": false
+    },
+    "HALLMARK_MITOTIC_SPINDLE": {
+      "gene_set": "HALLMARK_MITOTIC_SPINDLE",
+      "cluster": "c4",
+      "cell_type": "Myoepithelial",
+      "tier": "enriched",
+      "score": 11.7833449827649,
+      "q_value": 0.0,
+      "panel_hits": 7,
+      "set_size_full": 199,
+      "n_leading_edge": 7,
+      "leading_edge": [
+        "CDC42EP1",
+        "CENPF",
+        "CTTN",
+        "DST",
+        "FLNB",
+        "TOP2A",
+        "TUBA4A"
+      ],
+      "summary": "The orientation of the mitotic spindle in mammary epithelial cells is regulated by the kinase Aurora A, a mechanism proposed to regulate the balance between luminal and basal lineages in the mammary gland.",
+      "pmid": "23810554",
+      "citation": {
+        "pmid": "23810554",
+        "title": "Aurora A kinase regulates mammary epithelial cell fate by determining mitotic spindle orientation in a Notch-dependent manner.",
+        "authors": "Regan JL, Sourisseau T, Soady K, Kendrick H, McCarthy A, Tang C, Brennan K, Linardopoulos S, et al.",
+        "year": 2013,
+        "quote": "These findings directly link AURKA, NOTCH signaling, and mitotic spindle orientation and suggest a mechanism for regulating the balance between luminal and basal lineages in the mammary gland."
+      },
+      "verify": false
+    },
+    "HALLMARK_HYPOXIA": {
+      "gene_set": "HALLMARK_HYPOXIA",
+      "cluster": "c4",
+      "cell_type": "Myoepithelial",
+      "tier": "enriched",
+      "score": 11.0794796550396,
+      "q_value": 0.0,
+      "panel_hits": 7,
+      "set_size_full": 200,
+      "n_leading_edge": 7,
+      "leading_edge": [
+        "CAV1",
+        "CXCR4",
+        "EGFR",
+        "PIM1",
+        "S100A4",
+        "SDC4",
+        "TPD52"
+      ],
+      "summary": "Low oxygen raises HIF-1 alpha in myoepithelial cells but increases VEGF mRNA only minimally; this was seen in cultured cell lines derived from benign human myoepithelial tumors.",
+      "pmid": "10918603",
+      "citation": {
+        "pmid": "10918603",
+        "title": "The human myoepithelial cell displays a multifaceted anti-angiogenic phenotype.",
+        "authors": "Nguyen M, Lee MC, Wang JL, Tomlinson JS, Shao ZM, Alpaugh ML, Barsky SH",
+        "year": 2000,
+        "quote": "These myoepithelial cell lines sense hypoxia, respond to low O2 tension by increased HIF-1 alpha but with only a minimal increase in VEGF and iNOS steady state mRNA levels."
+      },
+      "verify": false
+    },
+    "HALLMARK_ADIPOGENESIS": {
+      "gene_set": "HALLMARK_ADIPOGENESIS",
+      "cluster": "c4",
+      "cell_type": "Myoepithelial",
+      "tier": "enriched",
+      "score": 10.2899015662514,
+      "q_value": 0.0,
+      "panel_hits": 3,
+      "set_size_full": 200,
+      "n_leading_edge": 3,
+      "leading_edge": [
+        "CAVIN2",
+        "MYLK",
+        "SLC5A6"
+      ],
+      "summary": "Some myoepithelial cells of the mammary gland come from brown adipocytes and carry both adipose and myoepithelial gene signatures; lineage labeling in animals traced up to 2.5% of the myoepithelial cells of one mammary region to this origin during lactation.",
+      "pmid": "29031720",
+      "citation": {
+        "pmid": "29031720",
+        "title": "Brown adipocytes can display a mammary basal myoepithelial cell phenotype in vivo.",
+        "authors": "Li L, Li B, Li M, Niu C, Wang G, Li T, Król E, Jin W, et al.",
+        "year": 2017,
+        "quote": "Up to 2.5% of the anterior dorsal interscapular mammary myoepithelial cell population had a brown adipocyte origin with an adipose and myoepithelial gene signature during lactation."
+      },
+      "verify": false
+    },
+    "HALLMARK_GLYCOLYSIS": {
+      "gene_set": "HALLMARK_GLYCOLYSIS",
+      "cluster": "c4",
+      "cell_type": "Myoepithelial",
+      "tier": "enriched",
+      "score": 10.2517824738361,
+      "q_value": 0.0,
+      "panel_hits": 3,
+      "set_size_full": 200,
+      "n_leading_edge": 3,
+      "leading_edge": [
+        "CXCR4",
+        "DSC2",
+        "EGFR"
+      ],
+      "summary": "Glycolysis is enriched in the proteome of basal cells of the normal mammary epithelium, whereas oxidative phosphorylation is enriched in that of luminal progenitors.",
+      "pmid": "34031589",
+      "citation": {
+        "pmid": "34031589",
+        "title": "Mammary epithelial cells have lineage-rooted metabolic identities.",
+        "authors": "Mahendralingam MJ, Kim H, McCloskey CW, Aliar K, Casey AE, Tharmapalan P, Pellacani D, Ignatchenko V, et al.",
+        "year": 2021,
+        "quote": "The proteomes of basal, luminal progenitor and mature luminal cell populations revealed enrichment of glycolysis in basal cells and of oxidative phosphorylation in luminal progenitors."
       },
       "verify": false
     },
@@ -381,24 +512,23 @@
       "tier": "enriched",
       "score": 9.50407450185645,
       "q_value": 0.0,
-      "panel_hits": 6,
+      "panel_hits": 4,
       "set_size_full": 200,
-      "n_leading_edge": 6,
+      "n_leading_edge": 4,
       "leading_edge": [
-        "CD80",
         "KRT5",
         "LYPD3",
-        "PDCD1",
         "TCL1A",
         "TENT5C"
       ],
-      "summary": "The driving genes are a mixed bag: CD80 (Macrophages), PDCD1 (T cells), TCL1A (B cells), and TENT5C (T cells) are all annotated to immune lineages on this panel, with only KRT5 being a genuine myoepithelial marker. This is a cross-lineage signal.",
-      "pmid": "35811500",
+      "summary": "MSigDB describes this set as genes down-regulated by KRAS activation, so a high score does not point to active KRAS. KRT5 (cytokeratin 5), which helps to drive it here, is found in the myoepithelial cells of normal breast ducts.",
+      "pmid": "37116947",
       "citation": {
-        "pmid": "35811500",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "37116947",
+        "title": "Altered cytokeratin 5 expression in breast lobular myoepithelial cells.",
+        "authors": "Li A, Ruan M, Fei X, Xu H, Deng S, Bi R, Yang W, Dong L",
+        "year": 2024,
+        "quote": "CK5 expression in normal ductal MECs was exclusively positive, whereas most normal lobular MECs were negative."
       },
       "verify": false
     },
@@ -409,24 +539,24 @@
       "tier": "enriched",
       "score": 7.50039069635958,
       "q_value": 1.47368228731182e-13,
-      "panel_hits": 7,
+      "panel_hits": 6,
       "set_size_full": 200,
-      "n_leading_edge": 6,
+      "n_leading_edge": 5,
       "leading_edge": [
-        "AKR1C3",
         "ESR1",
         "IGF1",
         "JUP",
         "PDK4",
         "PTGDS"
       ],
-      "summary": "Xenobiotic Metabolism here captures steroid hormone processing (AKR1C3, ESR1) shared with luminal breast epithelium, not a defining myoepithelial program. It likely reflects panel genes co-expressed across epithelial lineages rather than a myoepithelial-specific metabolic state.",
-      "pmid": "31847455",
+      "summary": "GST-mu belongs to the glutathione S-transferases, enzymes that detoxify xenobiotic chemicals; in breast tissue it was stained preferentially in myoepithelial cells, and also in occasional ductal cells, vascular smooth muscle and plasma cells.",
+      "pmid": "9815734",
       "citation": {
-        "pmid": "31847455",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "9815734",
+        "title": "Relation of glutathione S-transferase alpha and mu isoforms to response to therapy in human breast cancer.",
+        "authors": "Alpert LC, Schecter RL, Berry DA, Melnychuk D, Peters WP, Caruso JA, Townsend AJ, Batist G",
+        "year": 1997,
+        "quote": "GST-mu was stained in myoepithelial cells preferentially as well as in occasional ductal cells (including apocrine epithelium), vascular smooth muscle, and plasma cells."
       },
       "verify": false
     },
@@ -445,14 +575,9 @@
         "SLC25A37",
         "TENT5C"
       ],
-      "summary": "Heme Metabolism is not a canonical myoepithelial program; it likely reflects shared iron/mitochondrial gene expression rather than a lineage-defining signal.",
-      "pmid": "20686179",
-      "citation": {
-        "pmid": "20686179",
-        "title": "",
-        "authors": "",
-        "year": 0
-      },
+      "summary": "Heme metabolism program in Myoepithelial; driving genes AQP3, SLC25A37, TENT5C.",
+      "pmid": null,
+      "citation": null,
       "verify": false
     },
     "HALLMARK_KRAS_SIGNALING_UP": {
@@ -462,11 +587,10 @@
       "tier": "enriched",
       "score": 6.65264292552184,
       "q_value": 5.32571320377429e-11,
-      "panel_hits": 12,
+      "panel_hits": 11,
       "set_size_full": 200,
-      "n_leading_edge": 12,
+      "n_leading_edge": 11,
       "leading_edge": [
-        "ALDH1A3",
         "CXCR4",
         "FCER1G",
         "IL2RG",
@@ -479,13 +603,14 @@
         "SERPINA3",
         "TRIB1"
       ],
-      "summary": "The driving genes (FCER1G, IL2RG, IL7R) are immune markers, not myoepithelial; this signal likely reflects immune cell infiltration or shared panel genes, not a myoepithelial RAS program.",
-      "pmid": "40122596",
+      "summary": "Ductal macrophages are immune cells of the mammary gland that lie below the alveolar basal cells, in contact with the myoepithelial cell network; this was seen in lactating mice.",
+      "pmid": "34745127",
       "citation": {
-        "pmid": "40122596",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "34745127",
+        "title": "Ductal Macrophages Predominate in the Immune Landscape of the Lactating Mammary Gland.",
+        "authors": "Hassel C, Gausserès B, Guzylack-Piriou L, Foucras G",
+        "year": 2021,
+        "quote": "They were strategically poised below the alveolar basal cells in contact with the myoepithelial cell network."
       },
       "verify": false
     }
@@ -506,13 +631,14 @@
         "IL2RG",
         "LYPD3"
       ],
-      "summary": "The Apical Surface signal here is driven by GATA3 (annotated \"Breast cancer\") and LYPD3 (annotated \"Breast glandular cells\"), both canonical luminal epithelial markers.",
-      "pmid": "38317241",
+      "summary": "GATA3 has a role in the luminal differentiation of breast epithelium and also in T cell differentiation, so on its own it does not tell the two apart.",
+      "pmid": "39090342",
       "citation": {
-        "pmid": "38317241",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "39090342",
+        "title": "Association of GATA3 expression in triple-positive breast cancer with overall survival and immune cell infiltration.",
+        "authors": "Chen X, Zhao W, Huang Y, Luo S, Tang X, Yi Q",
+        "year": 2024,
+        "quote": "GATA binding protein 3 (GATA3) plays a crucial role in the luminal differentiation of breast epithelium and T-cell differentiation."
       },
       "verify": false
     },
@@ -532,13 +658,14 @@
         "S100A4",
         "TRAF4"
       ],
-      "summary": "The p53 pathway governs T cell proliferation and apoptotic homeostasis via MDM2-p53 feedback. This program is concordant with T cell identity, reflecting activation-coupled stress responses that balance expansion and cell death.",
+      "summary": "Reactivated p53 induces apoptosis; reactivating it with HDAC or MDM2 inhibitors is a new treatment approach in T cell prolymphocytic leukemia, a mature T cell tumor.",
       "pmid": "32034661",
       "citation": {
         "pmid": "32034661",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Advances and Perspectives in the Treatment of T-PLL.",
+        "authors": "Braun T, von Jan J, Wahnschaffe L, Herling M",
+        "year": 2020,
+        "quote": "Induction of apoptosis via reactivation of p53 (e.g., by inhibitors of HDAC or MDM2) and targeting of its downstream pathways (i.e., BCL2 family antagonists, CDK inhibitors) are promising new approaches."
       },
       "verify": false
     },
@@ -549,23 +676,22 @@
       "tier": "enriched",
       "score": 10.1498431785981,
       "q_value": 0.0,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 200,
-      "n_leading_edge": 5,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "CTH",
         "CXCR4",
         "DSC2",
-        "EGFR",
-        "STC1"
+        "EGFR"
       ],
-      "summary": "Aerobic glycolysis is a hallmark of activated effector T cells, required for IFN-γ production and Th1 differentiation. This program is concordant with an activated T cell state in the tumor microenvironment.",
+      "summary": "Raising L-arginine levels shifts activated human T cells from glycolysis to oxidative phosphorylation and promotes the generation of central memory-like cells with higher survival capacity.",
       "pmid": "27745970",
       "citation": {
         "pmid": "27745970",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "L-Arginine Modulates T Cell Metabolism and Enhances Survival and Anti-tumor Activity.",
+        "authors": "Geiger R, Rieckmann JC, Wolf T, Basso C, Feng Y, Fuhrer T, Kogadeeva M, Picotti P, et al.",
+        "year": 2016,
+        "quote": "Elevating L-arginine levels induced global metabolic changes including a shift from glycolysis to oxidative phosphorylation in activated T cells and promoted the generation of central memory-like cells endowed with higher survival capacity"
       },
       "verify": false
     },
@@ -576,26 +702,25 @@
       "tier": "enriched",
       "score": 8.87266191765598,
       "q_value": 0.0,
-      "panel_hits": 8,
+      "panel_hits": 6,
       "set_size_full": 200,
-      "n_leading_edge": 8,
+      "n_leading_edge": 6,
       "leading_edge": [
         "CD9",
-        "CTH",
         "CXCR4",
         "FGL2",
         "SCD",
         "SQLE",
-        "STC1",
         "TUBA4A"
       ],
-      "summary": "mTORC1 signaling drives metabolic reprogramming required for T cell activation, proliferation, and effector function. This program is concordant with T cell identity, reflecting an activated or effector state.",
-      "pmid": "38640930",
+      "summary": "mTORC1 signaling coordinates glycolysis, lipid synthesis and oxidative phosphorylation in T cells, and so mediates their exit from the resting state when they meet antigen.",
+      "pmid": "24315998",
       "citation": {
-        "pmid": "38640930",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "24315998",
+        "title": "T cell exit from quiescence and differentiation into Th2 cells depend on Raptor-mTORC1-mediated metabolic reprogramming.",
+        "authors": "Yang K, Shrestha S, Zeng H, Karmaus PW, Neale G, Vogel P, Guertin DA, Lamb RF, et al.",
+        "year": 2013,
+        "quote": "mTORC1 coordinated multiple metabolic programs in T cells including glycolysis, lipid synthesis, and oxidative phosphorylation to mediate antigen-triggered exit from quiescence."
       },
       "verify": false
     },
@@ -606,9 +731,9 @@
       "tier": "enriched",
       "score": 8.76936952621923,
       "q_value": 0.0,
-      "panel_hits": 8,
+      "panel_hits": 7,
       "set_size_full": 200,
-      "n_leading_edge": 8,
+      "n_leading_edge": 7,
       "leading_edge": [
         "CAV1",
         "CXCR4",
@@ -616,16 +741,16 @@
         "PIM1",
         "S100A4",
         "SDC4",
-        "STC1",
         "TPD52"
       ],
-      "summary": "Most driving genes (CAV1, EGFR, S100A4, SDC4) carry breast cancer or stromal panel annotations, not T cell annotations; only CXCR4 is a genuine T cell marker.",
+      "summary": "In breast cancers, up-regulation of CXCR4 in regulatory T cells correlates with tumor hypoxia and with the basal-like phenotype.",
       "pmid": "21521526",
       "citation": {
         "pmid": "21521526",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Recruitment of regulatory T cells is correlated with hypoxia-induced CXCR4 expression, and is associated with poor prognosis in basal-like breast cancers.",
+        "authors": "Yan M, Jene N, Byrne D, Millar EK, O'Toole SA, McNeil CM, Bates GJ, Harris AL, et al.",
+        "year": 2011,
+        "quote": "Up-regulation of CXCR4 in Treg correlated with the basal-like phenotype (P = 0.029) and tumour hypoxia, as indicated by CA9 expression"
       },
       "verify": false
     },
@@ -644,13 +769,14 @@
         "EGFR",
         "IL2RG"
       ],
-      "summary": "PI3K/AKT/mTOR signaling is a canonical T cell activation and survival pathway, concordant with this cluster's lymphoid identity. CXCR4 and IL2RG are bona fide T cell drivers of this axis, reinforcing an activated or trafficking T cell state.",
-      "pmid": "38961036",
+      "summary": "CXCR4, the receptor for CXCL12, activates PI3K signaling in immature T cells and so contributes to their continued development in the thymus; this was shown in mice and in cell culture.",
+      "pmid": "20038597",
       "citation": {
-        "pmid": "38961036",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "20038597",
+        "title": "Thymic development beyond beta-selection requires phosphatidylinositol 3-kinase activation by CXCR4.",
+        "authors": "Janas ML, Varano G, Gudmundsson K, Noda M, Nagasawa T, Turner M",
+        "year": 2010,
+        "quote": "These findings establish a role for CXCR4-mediated PI3K signaling that, together with signals from Notch and the preTCR, contributes to continued T cell development beyond beta-selection."
       },
       "verify": false
     },
@@ -669,13 +795,14 @@
         "EPCAM",
         "TUBA4A"
       ],
-      "summary": "The UV Response Up program's driving genes here (AQP3, EPCAM, TUBA4A) are epithelial and cytoskeletal markers, not canonical T cell genes, indicating this signal reflects shared panel genes or spatial admixture with adjacent tumor cells rather than a genuine T cell program.",
-      "pmid": "35365586",
+      "summary": "Ultraviolet radiation rapidly activates the T cells that reside in skin, through mechanisms that involve ATP released by keratinocytes; this was seen in human and mouse skin, not in breast.",
+      "pmid": "24808367",
       "citation": {
-        "pmid": "35365586",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "24808367",
+        "title": "Skin-resident T cells sense ultraviolet radiation-induced injury and contribute to DNA repair.",
+        "authors": "MacLeod AS, Rudolph R, Corriden R, Ye I, Garijo O, Havran WL",
+        "year": 2014,
+        "quote": "acute UVR rapidly activates skin-resident T cells in humans and dendritic epidermal γδ T cells (DETCs) in mice through mechanisms involving the release of ATP from keratinocytes"
       },
       "verify": false
     },
@@ -686,23 +813,22 @@
       "tier": "enriched",
       "score": 8.38963421735739,
       "q_value": 0.0,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 36,
-      "n_leading_edge": 5,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "LPL",
         "LUM",
         "POSTN",
-        "S100A4",
-        "STC1"
+        "S100A4"
       ],
-      "summary": "The Angiogenesis signal here is driven by stromal genes (LUM, POSTN, S100A4) canonical to cancer-associated fibroblasts, not T cells; it likely reflects spatial admixture with adjacent stroma, not a T cell program.",
+      "summary": "Tumor cells stimulate cultured fibroblasts to secrete S100A4, and extracellular S100A4 lowers expression of the angiogenesis inhibitor thrombospondin-1 in mouse adenocarcinoma cells.",
       "pmid": "15047714",
       "citation": {
         "pmid": "15047714",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Functional significance of metastasis-inducing S100A4(Mts1) in tumor-stroma interplay.",
+        "authors": "Schmidt-Hansen B, Klingelhöfer J, Grum-Schwensen B, Christensen A, Andresen S, Kruse C, Hansen T, Ambartsumian N, et al.",
+        "year": 2004,
+        "quote": "extracellular S100A4 down-regulates the pro-apoptotic bax and the angiogenesis inhibitor thrombospondin-1 genes"
       },
       "verify": false
     }
@@ -715,12 +841,11 @@
       "tier": "enriched",
       "score": 15.4477519590039,
       "q_value": 0.0,
-      "panel_hits": 10,
+      "panel_hits": 9,
       "set_size_full": 200,
-      "n_leading_edge": 9,
+      "n_leading_edge": 8,
       "leading_edge": [
         "BANK1",
-        "CD274",
         "CD69",
         "CD86",
         "FGL2",
@@ -729,13 +854,14 @@
         "PIM1",
         "SLAMF7"
       ],
-      "summary": "The Interferon Gamma Response program here is driven largely by non-canonical B cell genes (GZMA, CD69, CD86, FGL2).",
-      "pmid": "39193910",
+      "summary": "Interferon gamma, acting together with activation signals, promotes expression of BCL-6, the master transcription factor of germinal centers, in mouse and human B cells.",
+      "pmid": "27069113",
       "citation": {
-        "pmid": "39193910",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "27069113",
+        "title": "B cell IFN-γ receptor signaling promotes autoimmune germinal centers via cell-intrinsic induction of BCL-6.",
+        "authors": "Jackson SW, Jacobs HM, Arkatkar T, Dam EM, Scharping NE, Kolhatkar NS, Hou B, Buckner JH, et al.",
+        "year": 2016,
+        "quote": "in both mouse and human B cells, IFN-γ synergized with B cell receptor, toll-like receptor, and/or CD40 activation signals to promote cell-intrinsic expression of the GC master transcription factor, B cell lymphoma 6 protein."
       },
       "verify": false
     },
@@ -754,13 +880,14 @@
         "EGFR",
         "IL2RG"
       ],
-      "summary": "PI3K/AKT/mTOR is a canonical B cell survival and activation pathway, governing receptor-driven proliferation and metabolic reprogramming. Its enrichment here is concordant with B cell identity.",
+      "summary": "PI3K signaling and its targets regulate survival, proliferation and metabolism of B cells; the signaling is disturbed in B cells of patients with common variable immunodeficiency.",
       "pmid": "35159274",
       "citation": {
         "pmid": "35159274",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Dysregulated PI3K Signaling in B Cells of CVID Patients.",
+        "authors": "Harder I, Münchhalfen M, Andrieux G, Boerries M, Grimbacher B, Eibel H, Maccari ME, Ehl S, et al.",
+        "year": 2022,
+        "quote": "We observed increased basal but disturbed BCR-induced PI3K signaling, especially in T-bethighCD21low B cells from CVID patients, translating into impaired activation of crucial downstream molecules and affecting proliferation, survival and the metabolic profile."
       },
       "verify": false
     },
@@ -771,24 +898,24 @@
       "tier": "enriched",
       "score": 10.598161504374,
       "q_value": 0.0,
-      "panel_hits": 8,
+      "panel_hits": 7,
       "set_size_full": 200,
-      "n_leading_edge": 6,
+      "n_leading_edge": 5,
       "leading_edge": [
         "CXCR4",
         "EGFR",
         "PIM1",
         "SDC4",
-        "STC1",
         "TPD52"
       ],
-      "summary": "Hypoxia can drive CXCR4-mediated homing and dissemination in malignant B cells, making this program biologically plausible for a B cell cluster in a hypoxic tumor microenvironment. It likely reflects genuine hypoxic signaling in these cells, not a cross-lineage artifact.",
+      "summary": "Hypoxia increases the homing of Waldenström macroglobulinemia cells, a non-Hodgkin lymphoma of lymphoplasmacytic B cells, to new bone marrow niches through increased CXCR4/SDF-1-mediated chemotaxis.",
       "pmid": "25232031",
       "citation": {
         "pmid": "25232031",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Hypoxia promotes dissemination and colonization in new bone marrow niches in Waldenström macroglobulinemia.",
+        "authors": "Muz B, de la Puente P, Azab F, Ghobrial IM, Azab AK",
+        "year": 2015,
+        "quote": "hypoxia increased the extravasation and homing of Waldenström macroglobulinemia cells to new bone marrow niches in vivo, by increased CXCR4/SDF-1-mediated chemotaxis"
       },
       "verify": false
     },
@@ -812,33 +939,14 @@
         "SELL",
         "SLAMF1"
       ],
-      "summary": "Inflammatory Response program in B Cells; driving genes CCL5, CCR7, CD14.",
-      "pmid": null,
-      "citation": null,
-      "verify": false
-    },
-    "HALLMARK_GLYCOLYSIS": {
-      "gene_set": "HALLMARK_GLYCOLYSIS",
-      "cluster": "c6",
-      "cell_type": "B_Cells",
-      "tier": "enriched",
-      "score": 7.05076404132667,
-      "q_value": 4.70287301165432e-12,
-      "panel_hits": 5,
-      "set_size_full": 200,
-      "n_leading_edge": 3,
-      "leading_edge": [
-        "CXCR4",
-        "DSC2",
-        "STC1"
-      ],
-      "summary": "Glycolysis supports activated and plasma-cell-stage B cells, fuelling rapid proliferation and antibody production. The driving genes here (CXCR4, DSC2, STC1) are not canonical glycolytic enzymes, so this signal likely reflects shared panel genes rather than a B-cell-intrinsic metabolic program.",
-      "pmid": "38445519",
+      "summary": "B cells that infiltrate breast cancers express activation markers and produce cytokines and immunoglobulins, and they respond when their B cell receptor is stimulated outside the body.",
+      "pmid": "31408436",
       "citation": {
-        "pmid": "38445519",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "31408436",
+        "title": "Tumor infiltrating B-cells signal functional humoral immune responses in breast cancer.",
+        "authors": "Garaud S, Buisseret L, Solinas C, Gu-Trantien C, de Wind A, Van den Eynden G, Naveaux C, Lodewyckx JN, et al.",
+        "year": 2019,
+        "quote": "TIL-B are responsive to BCR stimulation ex vivo, express activation markers and produce cytokines and immunoglobulins"
       },
       "verify": false
     },
@@ -849,11 +957,10 @@
       "tier": "enriched",
       "score": 6.86559041589935,
       "q_value": 1.53124318780229e-11,
-      "panel_hits": 12,
+      "panel_hits": 11,
       "set_size_full": 200,
-      "n_leading_edge": 12,
+      "n_leading_edge": 11,
       "leading_edge": [
-        "ALDH1A3",
         "CXCR4",
         "FCER1G",
         "IL2RG",
@@ -866,13 +973,14 @@
         "SERPINA3",
         "TRIB1"
       ],
-      "summary": "KRAS signaling supports B cell development and BCR-driven proliferation via the Raf-1/MEK/ERK pathway. This program is concordant with B cell identity, reflecting active survival and maturation signaling.",
+      "summary": "In mice, Kras supports early B cell development and late B cell maturation through the Raf-1/MEK/ERK pathway, and its loss reduces B cell proliferation and survival induced by the B cell receptor.",
       "pmid": "26773157",
       "citation": {
         "pmid": "26773157",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Kras Is Critical for B Cell Lymphopoiesis.",
+        "authors": "Chen Y, Zheng Y, You X, Yu M, Fu G, Su X, Zhou F, Zhu W, et al.",
+        "year": 2016,
+        "quote": "Kras is the unique Ras family member that plays a critical role in early B cell development and late B cell maturation through controlling the Raf-1/MEK/ERK pathway"
       },
       "verify": false
     },
@@ -891,13 +999,14 @@
         "SLC25A37",
         "TENT5C"
       ],
-      "summary": "Heme metabolism supports B cell proliferation and plasma cell differentiation via iron-dependent cell cycle regulation. This program is concordant with B cell identity, reflecting active differentiation states in this cluster.",
-      "pmid": "37437310",
+      "summary": "Memory B cells of humans and mice have a stronger heme signature than naive B cells, and added hemin enhanced their differentiation into antibody-secreting plasma cells.",
+      "pmid": "33627377",
       "citation": {
-        "pmid": "37437310",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "33627377",
+        "title": "Conserved Epigenetic Programming and Enhanced Heme Metabolism Drive Memory B Cell Reactivation.",
+        "authors": "Price MJ, Scharer CD, Kania AK, Randall TD, Boss JM",
+        "year": 2021,
+        "quote": "MBCs of both species possessed a heightened heme signature compared with naive cells. Differentiation in the presence of hemin enhanced oxidative phosphorylation metabolism and MBC differentiation into Ab-secreting plasma cells."
       },
       "verify": false
     },
@@ -908,19 +1017,23 @@
       "tier": "enriched",
       "score": 5.52240284949085,
       "q_value": 6.18630200621695e-08,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 36,
-      "n_leading_edge": 5,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "LPL",
         "LUM",
         "POSTN",
-        "S100A4",
-        "STC1"
+        "S100A4"
       ],
-      "summary": "Angiogenesis program in B Cells; driving genes LPL, LUM, POSTN.",
-      "pmid": null,
-      "citation": null,
+      "summary": "Tumor-associated B cells with activated STAT3 promote the growth of tumor blood vessels, as shown in mouse models of melanoma and lung cancer.",
+      "pmid": "23734190",
+      "citation": {
+        "pmid": "23734190",
+        "title": "B cells promote tumor progression via STAT3 regulated-angiogenesis.",
+        "authors": "Yang C, Lee H, Pal S, Jove V, Deng J, Zhang W, Hoon DS, Wakabayashi M, et al.",
+        "year": 2013,
+        "quote": "tumor-associated B cells with activated STAT3 contribute to tumor development by promoting tumor angiogenesis"
+      },
       "verify": false
     }
   },
@@ -932,13 +1045,12 @@
       "tier": "enriched",
       "score": 8.01131813107188,
       "q_value": 2.05391259555654e-14,
-      "panel_hits": 10,
+      "panel_hits": 9,
       "set_size_full": 200,
-      "n_leading_edge": 10,
+      "n_leading_edge": 9,
       "leading_edge": [
         "BANK1",
         "CCL5",
-        "CD274",
         "CD69",
         "CD86",
         "FGL2",
@@ -947,13 +1059,14 @@
         "PIM1",
         "SLAMF7"
       ],
-      "summary": "The driving genes (BANK1, CCL5, CD274, CD69, CD86, FGL2) are predominantly immune-cell markers, not canonical endothelial genes; this signal likely reflects immune cell infiltration or spatial admixture rather than an endothelial-intrinsic interferon-gamma response.",
-      "pmid": "38199298",
+      "summary": "CCL5 (RANTES) is a chemokine that cultured endothelial cells (HUVEC) produced strongly when interferon gamma was combined with TNF-alpha, but hardly at all with either one alone.",
+      "pmid": "7530744",
       "citation": {
-        "pmid": "38199298",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "7530744",
+        "title": "Regulation of the production of the RANTES chemokine by endothelial cells. Synergistic induction by IFN-gamma plus TNF-alpha and inhibition by IL-4 and IL-13.",
+        "authors": "Marfaing-Koka A, Devergne O, Gorgone G, Portier A, Schall TJ, Galanaud P, Emilie D",
+        "year": 1995,
+        "quote": "Little or no RANTES was produced after stimulation of HUVEC with IFN-gamma, IL-1 beta, or TNF-alpha. However, the combination TNF-alpha+IFN-gamma induced a strong RANTES production."
       },
       "verify": false
     },
@@ -972,13 +1085,14 @@
         "MDM2",
         "S100A4"
       ],
-      "summary": "The p53 pathway is a genotoxic/cellular-stress response program not canonical to endothelial identity; its enrichment here likely reflects shared stress-response genes (MDM2, S100A4) with adjacent tumor cells.",
+      "summary": "The p53 pathway can act in endothelial cells: in cultured rat brain microvascular endothelial cells, high doses of beta-synuclein activated p53 and increased apoptosis.",
       "pmid": "29808713",
       "citation": {
         "pmid": "29808713",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Age-related Beta-synuclein Alters the p53/Mdm2 Pathway and Induces the Apoptosis of Brain Microvascular Endothelial Cells In Vitro.",
+        "authors": "Brockhaus K, Böhm MRR, Melkonyan H, Thanos S",
+        "year": 2018,
+        "quote": "the p53-mediated and Akt-independent apoptosis together with the stress-mediated response of BMECs related to exposure of higher SNCB concentrations"
       },
       "verify": false
     },
@@ -989,22 +1103,22 @@
       "tier": "enriched",
       "score": 3.96440742820922,
       "q_value": 0.000340300527346793,
-      "panel_hits": 6,
+      "panel_hits": 5,
       "set_size_full": 144,
-      "n_leading_edge": 4,
+      "n_leading_edge": 3,
       "leading_edge": [
         "CAV1",
         "KIT",
-        "PDGFRB",
-        "PPARG"
+        "PDGFRB"
       ],
-      "summary": "UV Response Down captures genes repressed after UV stress, and its leading drivers here (CAV1, PDGFRB) are canonical endothelial regulators of vascular homeostasis and permeability.",
+      "summary": "CAV1 encodes caveolin-1; in a mouse model of stroke, raising its level in endothelial cells reduced infarct volume, vascular hyper-permeability and thrombo-inflammation, while endothelium lacking it showed barrier disruption.",
       "pmid": "36152520",
       "citation": {
         "pmid": "36152520",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Endothelial caveolin-1 regulates cerebral thrombo-inflammation in acute ischemia/reperfusion injury.",
+        "authors": "Zhang X, Gong P, Zhao Y, Wan T, Yuan K, Xiong Y, Wu M, Zha M, et al.",
+        "year": 2022,
+        "quote": "Specific enhanced expression of endothelial Cav-1 by AAV-Tie1-Cav-1 remarkably reduced infarct volume, attenuated vascular hyper-permeability and alleviated thrombo-inflammation"
       },
       "verify": false
     },
@@ -1015,30 +1129,29 @@
       "tier": "enriched",
       "score": 2.87004224857106,
       "q_value": 0.0147292734543526,
-      "panel_hits": 12,
+      "panel_hits": 10,
       "set_size_full": 161,
-      "n_leading_edge": 12,
+      "n_leading_edge": 10,
       "leading_edge": [
         "AVPR1A",
         "CAV1",
         "CCND1",
         "CD14",
         "CD69",
-        "CTH",
         "ERBB2",
         "LUM",
         "MMP2",
         "PDGFRB",
-        "PRF1",
         "TOP2A"
       ],
-      "summary": "Endothelial cell apoptosis is a recognized feature of vascular remodeling and stress responses. This program is concordant with Endothelial identity, as apoptotic signaling regulates vascular homeostasis and endothelial turnover in tissue.",
+      "summary": "Endothelial cells can die by apoptosis in microvascular disease: in diabetic retinopathy, TNFα and IL-1β induce ceramide-rich platforms on retinal endothelial cells, which leads to apoptotic death.",
       "pmid": "38718792",
       "citation": {
         "pmid": "38718792",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Diabetic retinopathy is a ceramidopathy reversible by anti-ceramide immunotherapy.",
+        "authors": "Dorweiler TF, Singh A, Ganju A, Lydic TA, Glazer LC, Kolesnick RN, Busik JV",
+        "year": 2024,
+        "quote": "retinopathy-producing cytokines TNFα and IL-1β induce ceramide-rich platform formation on retinal endothelial cells within seconds, with volumes increasing 2-logs, yielding apoptotic death"
       },
       "verify": false
     },
@@ -1049,23 +1162,22 @@
       "tier": "enriched",
       "score": 2.82169479126209,
       "q_value": 0.0147292734543526,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 36,
-      "n_leading_edge": 5,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "LPL",
         "LUM",
         "POSTN",
-        "S100A4",
-        "STC1"
+        "S100A4"
       ],
-      "summary": "The driving genes (LPL, LUM, POSTN, S100A4, STC1) are predominantly stromal/CAF markers, suggesting this signal likely reflects shared panel genes or spatial admixture with adjacent stroma, not a core endothelial angiogenic program. Tumor endothelial cells do sustain active angiogenesis.",
+      "summary": "Angiogenesis in breast cancer is promoted by cancer-associated fibroblasts, in which FOSL2 activates Wnt5a; Wnt5a then signals to cultured endothelial cells independently of VEGF.",
       "pmid": "33754039",
       "citation": {
         "pmid": "33754039",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "FOSL2 promotes VEGF-independent angiogenesis by transcriptionnally activating Wnt5a in breast cancer-associated fibroblasts.",
+        "authors": "Wan X, Guan S, Hou Y, Qin Y, Zeng H, Yang L, Qiao Y, Liu S, et al.",
+        "year": 2021,
+        "quote": "FOSL2 promotes VEGF-independent angiogenesis by transcriptionnally activating Wnt5a in breast cancer-associated fibroblasts"
       },
       "verify": false
     }
@@ -1086,13 +1198,14 @@
         "EGFR",
         "IL2RG"
       ],
-      "summary": "PI3K/AKT/mTOR signaling governs dendritic cell metabolism and maturation. Its activity here, driven by CXCR4, EGFR, and IL2RG, is concordant with DC identity and consistent with DC immunoregulatory function in the tumor microenvironment.",
-      "pmid": "39603146",
+      "summary": "The PI3K-mTOR pathway is required by plasmacytoid dendritic cells to produce type I interferon when their Toll-like receptors are triggered.",
+      "pmid": "18758466",
       "citation": {
-        "pmid": "39603146",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "18758466",
+        "title": "Toll-like receptor-mediated induction of type I interferon in plasmacytoid dendritic cells requires the rapamycin-sensitive PI(3)K-mTOR-p70S6K pathway.",
+        "authors": "Cao W, Manicassamy S, Tang H, Kasturi SP, Pirani A, Murthy N, Pulendran B",
+        "year": 2008,
+        "quote": "Toll-like receptor-mediated induction of type I interferon in plasmacytoid dendritic cells requires the rapamycin-sensitive PI(3)K-mTOR-p70S6K pathway."
       },
       "verify": false
     },
@@ -1115,13 +1228,14 @@
         "IL7R",
         "SELL"
       ],
-      "summary": "Inflammatory Response here captures activated, migratory DC biology: CCR7 drives lymph-node homing and CD69/CCL5 mark early activation, programs canonical to mature DCs. This is concordant with Dendritic identity.",
+      "summary": "In mouse models of leptomeningeal metastasis, migratory CCR7+ dendritic cells orchestrate the influx, proliferation and cytotoxic action of natural killer cells, which control cancer cell growth.",
       "pmid": "40369076",
       "citation": {
         "pmid": "40369076",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Interferon-γ orchestrates leptomeningeal anti-tumour response.",
+        "authors": "Remsik J, Tong X, Kunes RZ, Li MJ, Estrera R, Snyder J, Thomson C, Osman AM, et al.",
+        "year": 2025,
+        "quote": "migratory CCR7+ dendritic cells orchestrate the influx, proliferation and cytotoxic action of natural killer cells to control cancer cell growth in the leptomeninges"
       },
       "verify": false
     },
@@ -1132,23 +1246,22 @@
       "tier": "enriched",
       "score": 5.99914544495935,
       "q_value": 6.11605808590691e-09,
-      "panel_hits": 5,
+      "panel_hits": 3,
       "set_size_full": 200,
-      "n_leading_edge": 5,
+      "n_leading_edge": 3,
       "leading_edge": [
-        "CTH",
         "CXCR4",
         "DSC2",
-        "EGFR",
-        "STC1"
+        "EGFR"
       ],
-      "summary": "Glycolysis is a hallmark of activated dendritic cells, fueling antigen presentation and migration. This program is concordant with DC identity, reflecting metabolic activation in the tumor microenvironment.",
+      "summary": "Aerobic glycolysis is a metabolic hallmark of activated dendritic cells; in tumor-infiltrating dendritic cells it is elevated and drives STING signaling, which supports antitumor immune responses.",
       "pmid": "36821379",
       "citation": {
         "pmid": "36821379",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Glycolysis drives STING signaling to facilitate dendritic cell antitumor function.",
+        "authors": "Hu Z, Yu X, Ding R, Liu B, Gu C, Pan XW, Han Q, Zhang Y, et al.",
+        "year": 2023,
+        "quote": "Aerobic glycolysis is a metabolic hallmark of activated DCs, but how the glycolytic pathway intersects with STING signaling in tumor-infiltrating DCs remains elusive. Here, we show that glycolysis drives STING signaling to facilitate DC-mediated antitumor immune responses."
       },
       "verify": false
     },
@@ -1159,13 +1272,12 @@
       "tier": "enriched",
       "score": 5.79980567289389,
       "q_value": 1.75464074698389e-08,
-      "panel_hits": 10,
+      "panel_hits": 9,
       "set_size_full": 200,
-      "n_leading_edge": 10,
+      "n_leading_edge": 9,
       "leading_edge": [
         "BANK1",
         "CCL5",
-        "CD274",
         "CD69",
         "CD86",
         "FGL2",
@@ -1174,13 +1286,14 @@
         "PIM1",
         "SLAMF7"
       ],
-      "summary": "IFN-gamma signaling drives DC maturation, upregulating co-stimulatory (CD86) and checkpoint (CD274) molecules that shape T cell priming. This program is concordant with activated DC identity in the tumor microenvironment.",
-      "pmid": "34710507",
+      "summary": "Interferon gamma signaling supports the maturation of dendritic cells: cultured mouse dendritic cells without its receptor expressed less CD86 and stimulated T cells less well.",
+      "pmid": "15234546",
       "citation": {
-        "pmid": "34710507",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "15234546",
+        "title": "Interferon-gamma is an autocrine mediator for dendritic cell maturation.",
+        "authors": "Pan J, Zhang M, Wang J, Wang Q, Xia D, Sun W, Zhang L, Yu H, et al.",
+        "year": 2004,
+        "quote": "IFN-gammaR-/-DC exhibited decreased expression of CD54, CD86, reduced capacity to secrete IL-1beta and IL-12p70, and impaired capacity to stimulate alloreactive T cells and to drive Th1 differentiation."
       },
       "verify": false
     },
@@ -1191,53 +1304,27 @@
       "tier": "enriched",
       "score": 4.89713625919541,
       "q_value": 2.24875387093426e-06,
-      "panel_hits": 12,
+      "panel_hits": 10,
       "set_size_full": 199,
-      "n_leading_edge": 9,
+      "n_leading_edge": 8,
       "leading_edge": [
         "CD83",
         "CD86",
         "CTLA4",
         "FGL2",
-        "IL2RA",
         "IL3RA",
         "PIM1",
         "RHOH",
         "SELL"
       ],
-      "summary": "IL2-STAT5 signaling drives dendritic cell maturation, with STAT5 directly upregulating CD83 and CD86. This program is concordant with an activated DC identity in the tumor microenvironment.",
-      "pmid": "39381601",
+      "summary": "STAT5, together with JAK1 and STAT3, is involved in regulating the transcription of granzyme B in human plasmacytoid dendritic cells; interleukin-3, a cytokine secreted by activated T cells, plays a central role in inducing granzyme B.",
+      "pmid": "19965634",
       "citation": {
-        "pmid": "39381601",
-        "title": "",
-        "authors": "",
-        "year": 0
-      },
-      "verify": false
-    },
-    "HALLMARK_ANGIOGENESIS": {
-      "gene_set": "HALLMARK_ANGIOGENESIS",
-      "cluster": "c8",
-      "cell_type": "Dendritic",
-      "tier": "enriched",
-      "score": 4.85283646212048,
-      "q_value": 2.50177661561176e-06,
-      "panel_hits": 5,
-      "set_size_full": 36,
-      "n_leading_edge": 4,
-      "leading_edge": [
-        "LPL",
-        "POSTN",
-        "S100A4",
-        "STC1"
-      ],
-      "summary": "The Angiogenesis signal here is driven by stromal genes (LPL, POSTN, S100A4, STC1), not canonical dendritic markers; it likely reflects spatial admixture with adjacent stroma, not a dendritic program.",
-      "pmid": "27223086",
-      "citation": {
-        "pmid": "27223086",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "19965634",
+        "title": "Granzyme B produced by human plasmacytoid dendritic cells suppresses T-cell expansion.",
+        "authors": "Jahrsdörfer B, Vollmer A, Blackwell SE, Maier J, Sontheimer K, Beyer T, Mandel B, Lunov O, et al.",
+        "year": 2010,
+        "quote": "GrB expression is strictly regulated on a transcriptional level involving Janus kinase 1 (JAK1), signal transducer and activator of transcription 3 (STAT3), and STAT5 and that interleukin-3 (IL-3), a cytokine secreted by activated T cells, plays a central role for GrB induction"
       },
       "verify": false
     },
@@ -1257,13 +1344,14 @@
         "S100A4",
         "TRAF4"
       ],
-      "summary": "The p53/MDM2 pathway governs dendritic cell maturation and their capacity to stimulate T cell proliferation. MDM2 activity in DCs is a recognized modulator of antitumor immune responses in the tumor microenvironment.",
+      "summary": "p53 is a transcription factor that causes cell-cycle arrest or apoptosis; in mouse tumor models, MDM2 inhibition raised the percentage of dendritic cells, but not when p53 was knocked out in the tumor cells.",
       "pmid": "33504557",
       "citation": {
         "pmid": "33504557",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Inhibition of MDM2 Promotes Antitumor Responses in p53 Wild-Type Cancer Cells through Their Interaction with the Immune and Stromal Microenvironment.",
+        "authors": "Wang HQ, Mulford IJ, Sharp F, Liang J, Kurtulus S, Trabucco G, Quinn DS, Longmire TA, et al.",
+        "year": 2021,
+        "quote": "In response to HDM201 treatment, the percentage of dendritic cells increased, including the CD103+ antigen cross-presenting subset. Furthermore, HDM201 increased the percentage of Tbet+Eomes+ CD8+ T cells and the CD8+/Treg ratio within the tumor. These immunophenotypic changes were eliminated with the knockout of p53 in tumor cells."
       },
       "verify": false
     }
@@ -1276,7 +1364,7 @@
       "tier": "enriched",
       "score": 3.97832872611499,
       "q_value": 0.000294739450507597,
-      "panel_hits": 6,
+      "panel_hits": 5,
       "set_size_full": 144,
       "n_leading_edge": 3,
       "leading_edge": [
@@ -1284,13 +1372,14 @@
         "KIT",
         "PDGFRB"
       ],
-      "summary": "The UV Response Dn program captures genes repressed after UV stress, including growth factor receptors like KIT that sustain mast cell survival and tissue residency. KIT's presence here is concordant with mast cell identity, reinforcing the c9 call.",
+      "summary": "Mast cells require the KIT receptor and its ligand stem cell factor for differentiation, maturation and survival.",
       "pmid": "35184297",
       "citation": {
         "pmid": "35184297",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "title": "Anti-KIT monoclonal antibody CDX-0159 induces profound and durable mast cell suppression in a healthy volunteer study.",
+        "authors": "Alvarado D, Maurer M, Gedrich R, Seibel SB, Murphy MB, Crew L, Goldstein J, Crocker A, et al.",
+        "year": 2022,
+        "quote": "MCs require the KIT receptor and its ligand stem cell factor (SCF) for differentiation, maturation, and survival"
       },
       "verify": false
     },
@@ -1301,24 +1390,24 @@
       "tier": "enriched",
       "score": 3.94542275062275,
       "q_value": 0.000294739450507597,
-      "panel_hits": 20,
+      "panel_hits": 17,
       "set_size_full": 200,
-      "n_leading_edge": 6,
+      "n_leading_edge": 5,
       "leading_edge": [
         "CD4",
         "CD79A",
         "CD86",
         "EGFR",
-        "GZMA",
-        "PRF1"
+        "GZMA"
       ],
-      "summary": "The Allograft Rejection program's driving genes (CD4, CD79A, GZMA, PRF1) are canonical T cell and B cell markers, not Mast Cell markers, indicating this signal reflects co-infiltrating lymphocytes or shared panel genes rather than a Mast Cell program. Bai et al.",
-      "pmid": "37186041",
+      "summary": "Mast cells are effector cells of the immune response; in liver transplants of children they were more numerous in biopsies with rejection than in control biopsies, though their role in rejection is still unknown.",
+      "pmid": "18435610",
       "citation": {
-        "pmid": "37186041",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "18435610",
+        "title": "Association of mast cells and liver allograft rejection.",
+        "authors": "Arikan C, Nart D, Kilic M, Yuksekkaya HA, Aydogdu S",
+        "year": 2008,
+        "quote": "MCs, percentage of PT containing MCs and the average number of MCs/PT was significantly higher in rejection specimens than in control biopsy samples."
       },
       "verify": false
     },
@@ -1337,13 +1426,14 @@
         "SLC25A37",
         "TENT5C"
       ],
-      "summary": "Heme Metabolism captures iron handling and heme catabolism, which is not a canonical mast cell program; it likely reflects shared panel genes or local tissue context rather than mast cell identity.",
-      "pmid": "7629107",
+      "summary": "Heme oxygenase-1 generates bilirubin, which appears to desensitize mast cells so that they degranulate less; this was seen in rats and in cultured mast cells.",
+      "pmid": "12181112",
       "citation": {
-        "pmid": "7629107",
-        "title": "",
-        "authors": "",
-        "year": 0
+        "pmid": "12181112",
+        "title": "Stabilization of mast cells by heme oxygenase-1: an anti-inflammatory role.",
+        "authors": "Takamiya R, Murakami M, Kajimura M, Goda N, Makino N, Takamiya Y, Yamaguchi T, Ishimura Y, et al.",
+        "year": 2002,
+        "quote": "These results suggest that bilirubin generated through HO-1 serves as an anti-inflammatory substance that desensitizes MCs and ameliorates leukocyte recruitment."
       },
       "verify": false
     }

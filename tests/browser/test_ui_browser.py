@@ -1,37 +1,22 @@
-"""Layer 3: a REAL browser. The only layer that can see the cockpit at all.
+"""What only a real browser can see: script errors, layout, and whether the whole page was drawn.
 
-``test_ui_crawl.py`` drives widgets through ``AppTest``, which renders NO HTML.
-So three things were structurally invisible to every test in this repo:
-
-1. **The review cockpit.** Its table is pure HTML and every action arrives as a
-   query parameter, so ``test_interactive_journey.py`` FAKES the click by setting
-   ``?sign=c1`` directly. That assumes the ``<a>`` exists. Nothing had ever
-   checked. (It does -- but the same read said ``?confirm=`` and ``?accept=`` are
-   dispatched by ``summary._handle_table_actions`` and emitted by nothing, which
-   this now observes rather than argues.)
-2. **JavaScript errors.** The first run of this found one: the chat auto-scroll
-   emitted ``}}`` where it meant ``}`` -- a plain string segment that was never
-   the f-string whose escaping it copied -- so the browser said "missing ) after
-   argument list" and the feature had never once worked. ``except Exception``
-   could not catch it; the failure was in the browser, not in Python.
-3. **Layout.** Horizontal overflow at a narrower viewport.
+``test_ui_crawl.py`` drives widgets through ``AppTest``, which renders no HTML and runs no script.
+The first run of this file found a scroll script with a stray brace, which had never once worked:
+the failure was in the browser, so Python raised nothing.
 
 Marker ``browser``, deselected by default; see tests/browser/conftest.py to run it.
-Each server starts on a free ephemeral port, so it never collides with a server the
-biologist is already running.
+Each server starts on a free port, so it never collides with one the biologist is already running.
 """
 
 from __future__ import annotations
 
-import re
-
 import pytest
 
-from tests.browser.conftest import app_env, seed, serve
-from tests.browser.conftest import settle as _settle
+from tests.browser.conftest import app_env
+from tests.browser.conftest import settle as _settle, unfold
 
 pytestmark = pytest.mark.browser
-PAGES = ("summary", "markers", "pathways", "contrasts")
+PAGES = ("summary", "markers", "pathways", "contrasts", "more")
 
 
 # --------------------------------------------------------------------------- #
@@ -57,62 +42,6 @@ def test_no_javascript_errors_on_any_page(server, browser) -> None:
     assert not real, "JavaScript errors:\n  " + "\n  ".join(real[:8])
 
 
-def test_the_cockpit_emits_the_links_the_dispatcher_handles(server, browser) -> None:
-    """The gap the journey could not close: do the anchors EXIST?
-
-    ``summary._handle_table_actions`` dispatches five actions. Three are emitted
-    as links; ``confirm`` and ``accept`` are reachable only through real
-    ``st.button``s, so their query-param branches are dead. Asserted as it IS,
-    so that a change in either direction shows up here.
-    """
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-    page = ctx.new_page()
-    page.goto(f"{server}/?page=summary")
-    _settle(page)
-
-    hrefs = page.evaluate(
-        """() => Array.from(document.querySelectorAll('a[href]'))
-             .map(a => a.getAttribute('href'))
-             .filter(h => /[?&](sign|undo|drill|confirm|accept)=/.test(h))""")
-    kinds = {m.group(1) for h in hrefs
-             for m in [re.search(r"[?&](sign|undo|drill|confirm|accept)=", h)] if m}
-    ctx.close()
-
-    assert "sign" in kinds, f"no ?sign= link on an unsigned board: {hrefs[:5]}"
-    assert "drill" in kinds, f"no ?drill= link: {hrefs[:5]}"
-    # undo appears only once something IS signed -- see the next test.
-    assert "confirm" not in kinds and "accept" not in kinds, (
-        "confirm/accept are now emitted as links; the dispatcher branches in "
-        "summary._handle_table_actions are no longer dead -- update this.")
-
-
-def test_signing_off_in_a_real_browser_changes_the_board(server, browser) -> None:
-    """Click the anchor for real, then reopen. Never a fabricated query param."""
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-    page = ctx.new_page()
-    page.goto(f"{server}/?page=summary")
-    _settle(page)
-
-    sign = page.query_selector('a[href*="sign="]')
-    assert sign is not None, "no sign-off anchor to click"
-    box = sign.bounding_box()
-    assert box and box["width"] >= 4 and box["height"] >= 4, (
-        f"the sign-off link has no clickable area: {box}")
-
-    before = page.inner_text("body")
-    sign.click()
-    _settle(page)
-    assert page.inner_text("body") != before, "clicking sign-off changed nothing"
-
-    undo = page.query_selector('a[href*="undo="]')
-    assert undo is not None, "signing produced no reopen link"
-    undo.click()
-    _settle(page)
-    assert page.query_selector('a[href*="sign="]') is not None, (
-        "after reopening there is no way to sign off again")
-    ctx.close()
-
-
 @pytest.mark.parametrize("gene", ["CD8B", "NOTAGENE", "ADIPOQ", "ERBB2,CD8B,NOTAGENE"])
 def test_a_gene_in_the_url_never_takes_the_page_down(server, browser, gene: str) -> None:
     """``?m=`` is restored from the URL with no validation, and one bad value used
@@ -122,7 +51,7 @@ def test_a_gene_in_the_url_never_takes_the_page_down(server, browser, gene: str)
     honest fallback re-drew the cluster UMAP with the SAME figure, layout, config
     and conditionality as Row 1. So any gene with no exported expression column
     raised StreamlitDuplicateElementId -- which stops the script, losing the dot
-    plot and the entire chat pane below it. The documented fallback had never once
+    plot and the entire conversation below it. The documented fallback had never once
     been able to execute.
 
     CD8B is off-panel, ADIPOQ is on-panel with no usable signal, NOTAGENE does not
@@ -136,17 +65,15 @@ def test_a_gene_in_the_url_never_takes_the_page_down(server, browser, gene: str)
       exc: [...document.querySelectorAll("[data-testid='stException']")]
              .map(e => e.innerText.split('\\n').slice(0, 2).join(' ')),
       charts: document.querySelectorAll('.js-plotly-plot').length,
-      // The chat pane: its evidence-first hint until the proposal is shown, then
-      // the ask box (conversation.render_conversation renders one or the other).
-      ask: !!document.querySelector(".conv-hint, [class*='st-key-conv_ask']"),
+      ask: !!document.querySelector("[data-testid='stChatInput']"),
     })""")
     ctx.close()
 
     assert not state["exc"], f"?m={gene} raised: {state['exc']}"
     assert state["charts"] > 0, f"?m={gene} rendered no figure at all"
-    # The chat pane sits BELOW the figures, so it is the thing an aborted script
-    # silently removes -- and its absence is how this defect stayed invisible.
-    assert state["ask"], f"?m={gene} lost the chat pane: the script stopped early"
+    # The conversation is drawn last, so it is the thing an aborted script silently
+    # removes -- and its absence is how this defect stayed invisible.
+    assert state["ask"], f"?m={gene} lost the conversation: the script stopped early"
 
 
 @pytest.mark.parametrize("width", [1440, 1024])
@@ -165,15 +92,16 @@ def test_the_column_headings_sit_over_their_columns(server, browser, width: int)
     strings were identical every time; the pixels were not. Only a browser can tell
     the difference, so this asks one.
 
-    Tolerance is 12px. A full-width row matches the header exactly; the pin-button
+    Tolerance is 20px. A row in a fold is indented by the fold's own 17px; the pin-button
     row carries a structural 3-8px offset because ``st.columns`` gaps at 16px while
-    the grid gaps at 10px. 12px admits that and still catches a one-column slip,
+    the grid gaps at 10px. 20px admits both and still catches a one-column slip,
     which is never smaller than a whole track (~50px).
     """
     ctx = browser.new_context(viewport={"width": width, "height": 1000})
     page = ctx.new_page()
     page.goto(f"{server}/?page=markers")
     _settle(page)
+    unfold(page)
     geom = page.evaluate("""() => {
       const head = document.querySelector('.pano-sf-head');
       if (!head) return {err: 'no column header rendered'};
@@ -182,21 +110,23 @@ def test_the_column_headings_sit_over_their_columns(server, browser, width: int)
       const labels = [...head.children].map(c => c.innerText.trim().split('\\n')[0]);
       const heads = [...head.children].map(left);
       const rows = [...document.querySelectorAll('.pano-sf-row')];
-      const full = rows.find(r => r.children.length === n);
-      const inner = rows.find(r => r.children.length === n - 1);
+      // A sentence under a row spans every column, so it is not one of the cells.
+      const cellsOf = r => [...r.children].filter(c => !c.classList.contains('pano-sf-below'));
+      const full = rows.find(r => cellsOf(r).length === n);
+      const inner = rows.find(r => cellsOf(r).length === n - 1);
       // Worst overflow per column, over the header and every full-width row.
       const box = el => ({w: Math.round(el.clientWidth), sw: Math.round(el.scrollWidth)});
       const cells = [...head.children].map(box);
       for (const r of rows) {
-        if (r.children.length !== n) continue;
-        [...r.children].forEach((c, i) => {
+        if (cellsOf(r).length !== n) continue;
+        cellsOf(r).forEach((c, i) => {
           const b = box(c);
           if (b.sw - b.w > cells[i].sw - cells[i].w) cells[i] = b;
         });
       }
       return {labels, heads, cells, nrows: rows.length,
-              full: full ? [...full.children].map(left) : null,
-              inner: inner ? [...inner.children].map(left) : null};
+              full: full ? cellsOf(full).map(left) : null,
+              inner: inner ? cellsOf(inner).map(left) : null};
     }""")
     ctx.close()
 
@@ -206,11 +136,11 @@ def test_the_column_headings_sit_over_their_columns(server, browser, width: int)
     bad: list[str] = []
     if geom["full"]:
         for label, h, c in zip(geom["labels"], geom["heads"], geom["full"]):
-            if abs(c - h) > 12:
+            if abs(c - h) > 20:
                 bad.append(f"{label!r}: heading at {h}, content at {c} ({c - h:+.1f}px)")
     if geom["inner"]:
         for label, h, c in zip(geom["labels"][1:], geom["heads"][1:], geom["inner"]):
-            if abs(c - h) > 12:
+            if abs(c - h) > 20:
                 bad.append(f"{label!r} (pin row): heading {h}, content {c} ({c - h:+.1f}px)")
 
     assert not bad, (
@@ -236,7 +166,7 @@ def test_no_horizontal_overflow(server, browser, width: int, tmp_path) -> None:
     ctx = browser.new_context(viewport={"width": width, "height": 900})
     page = ctx.new_page()
     bad: list[str] = []
-    for p in ("summary", "markers"):
+    for p in PAGES:
         page.goto(f"{server}/?page={p}")
         _settle(page)
         scroll, client = page.evaluate(
@@ -292,63 +222,6 @@ def test_no_inline_element_paints_outside_its_cell(server, browser, width: int) 
         + "\n  ".join(spill))
 
 
-@pytest.fixture(scope="module")
-def server_with_override(tmp_path_factory):
-    """The app, started against a context that ALREADY holds a c2 override.
-
-    The default ``server`` fixture points at an empty context dir, so every
-    browser test so far has exercised the un-overridden path only -- which is
-    exactly the path that was never broken. The composition that reaches the
-    chat pane had no end-to-end proof at all.
-
-    Its OWN copy of the study tree, not the shared one. The app persists as it
-    renders, and a restored ``chat_threads.json`` marks its opening as already
-    posted -- so sharing the tree with the other server made this test pass
-    alone and fail in a full run, reading a transcript written before the
-    override existed.
-    """
-    env = app_env(tmp_path_factory.mktemp("app_override"))
-    seed(env, "from panoscope.agent import memory;"
-              "memory.create_note(claim='c2 is CAF here', scope='cluster',"
-              " basis='own_validation', cluster='c2', subject_cell_type='CAF',"
-              " subject_lineage='Stromal', subject_category='Mesenchymal',"
-              " note_type='celltype_override', dataset='xenium_hbreast_sample1',"
-              " literature_search=lambda q: ())")
-    with serve(env) as base:
-        yield base
-
-
-def test_the_whole_page_agrees_about_an_overridden_call(
-    server_with_override, browser) -> None:
-    """One page, one call. Measured in a real browser, not inferred from units.
-
-    The board, the marker header and the exported overview read the composed
-    verdict; the chat pane and the cross-cluster check read the computed one. So
-    a biologist who overrode c2 Stromal -> CAF saw CAF in the header with
-    Stromal prose underneath it, in the same viewport.
-
-    "Stromal" is not banned from the page: it is c2's lineage, and the rival
-    check legitimately reports the computed call BY NAME. What is banned is the
-    call being stated as Stromal with nothing saying so.
-    """
-    ctx = browser.new_context(viewport={"width": 1440, "height": 1200})
-    page = ctx.new_page()
-    page.goto(f"{server_with_override}/?page=markers&cluster=c2")
-    _settle(page)
-    text = page.inner_text("body")
-    ctx.close()
-
-    assert "CAF" in text, "the override never reached the page at all"
-    assert "your call, replacing the computed Stromal" in text, (
-        "the chat pane adopted the call in silence, or not at all"
-    )
-    assert "reads as Stromal" not in text, (
-        "the opening still states the replaced call as the call"
-    )
-    for stale in ("c2 Stromal:", "c2 is called Stromal"):
-        assert stale not in text, f"a surface still calls c2 Stromal: {stale!r}"
-
-
 def test_a_no_key_server_really_has_no_model_key(tmp_path) -> None:
     """The repo's .env must not hand a "no model key" server the real key."""
     import subprocess
@@ -357,6 +230,7 @@ def test_a_no_key_server_really_has_no_model_key(tmp_path) -> None:
     from tests.conftest import PROJECT_ROOT
 
     out = subprocess.run(
-        [sys.executable, "-c", "from panoscope.agent import loop; print(loop.has_model_key())"],
+        [sys.executable, "-c", "from panoscope.agent import loop; from panoscope.agents.models import Models;"
+                               "print(loop.has_model_key(), Models().why_not()[:12])"],
         env=app_env(tmp_path), cwd=PROJECT_ROOT, capture_output=True, text=True, check=True)
-    assert out.stdout.strip() == "False", out.stdout + out.stderr
+    assert out.stdout.strip() == "False no model key", out.stdout + out.stderr

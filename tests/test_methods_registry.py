@@ -5,7 +5,7 @@ file runs each real entry through the same five questions, and asserts what come
 out, not that it ran:
 
 (a) it joins a registered workflow; (b) its limits reach the biologist, word for word,
-in that workflow's "What produced these numbers" footer; (c) its declared statistic is
+in that workflow's "What produced these numbers" footer, if it did produce them; (c) its declared statistic is
 read off the result table, never recomputed; (d) silence means what the four states
 say it means; (e) only an ASSIGNMENT method's evidence ever ends in a band.
 
@@ -109,6 +109,9 @@ def test_every_limit_and_assumption_reaches_the_method_footer(name):
     assert str(m.does_not_measure).strip() and m.assumptions
     footer = surface.method_limits_html(workflows.get(m.workflow).uispec())
     assert "What produced these numbers" in footer
+    if m != methods.for_workflow(m.workflow)[0]:       # it is compared, and produced none of them
+        assert html.escape(m.does_not_measure.strip(), quote=True) not in footer
+        return
     for text in (m.does_not_measure, *m.assumptions):
         assert html.escape(str(text).strip(), quote=True) in footer, text[:60]
 

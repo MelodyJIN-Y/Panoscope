@@ -1,0 +1,4 @@
+gene,cell_type,contrast,baseMean,log2FoldChange,lfcSE,stat,pvalue,padj
+ISG15,Macrophage,treated vs control,310.5,2.1,0.3,7.0,1e-9,1e-7
+LUM,Fibroblast,treated vs control,120.2,-1.4,0.4,-3.5,0.0005,NA
+CD3E,T cell,treated vs control,0,NA,NA,NA,NA,NA

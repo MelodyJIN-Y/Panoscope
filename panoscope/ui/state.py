@@ -8,6 +8,8 @@ value. Streamlit is imported lazily so the module imports without a server.
 
 from __future__ import annotations
 
+import re
+
 from panoscope.agent import config as cfg
 from typing import Any, Optional
 
@@ -18,11 +20,13 @@ K_SELECTED_CLUSTER = "selected_cluster"
 K_SELECTED_MARKERS = "selected_markers"
 K_SELECTED_PATHWAYS = "selected_pathways"
 K_BIN_UM = "bin_um"
-K_CHAT_THREAD = "chat_thread"
-K_PENDING_DRAFT = "pending_draft"
-K_OPENING_POSTED = "opening_posted"
 K_INITIALIZED = "_ui_initialized"
 K_STUDY = "_study"  # (data root, study id) this session opened; None = the default
+K_LOOKED_AT = "looked_at"  # the results that the person at this window has looked at, by the code of the evidence
+
+#: The keys that belong to the app and not to the open study: which page, the start pages, and the
+#: ones that name their study themselves (``summary._skey`` ends in its hash).
+_NOT_THE_STUDYS = re.compile(r"active_page$|_sel_restored$|ob_|raw_|_conv_seen_|.*__[0-9a-f]{8}$")
 
 # --------------------------------------------------------------------------- #
 # Closed vocabularies for the viewing/interaction controls
@@ -50,9 +54,6 @@ _DEFAULTS: dict[str, Any] = {
     K_SELECTED_MARKERS: dict,   # {cluster: [gene, ...]} — per-cluster multi-select
     K_SELECTED_PATHWAYS: dict,  # {cluster: [gene_set, ...]} — per-cluster multi-select
     K_BIN_UM: DEFAULT_BIN_UM,
-    K_CHAT_THREAD: dict,        # {cluster_id: [msg, ...]} — one thread per cluster
-    K_PENDING_DRAFT: dict,      # {cluster_id: NoteDraft} — note awaiting confirm
-    K_OPENING_POSTED: dict,     # {cluster_id: True} — opening interp posted once
 }
 
 
@@ -74,7 +75,7 @@ def apply_session_study() -> None:
 
     import streamlit as st
 
-    from panoscope.data import layout
+    from panoscope.data import layout, study as study_mod
     from panoscope.data.study import Study
 
     ss, qp = _ss(), st.query_params
@@ -89,14 +90,21 @@ def apply_session_study() -> None:
         elif not value and key in qp:
             del qp[key]
     layout.set_session_root(Path(root) if root else None)
-    cfg.set_study(Study(id=sid, data_root=Path(root)) if sid
-                  else layout.default_study_id() or cfg.BUNDLED_DEMO_ID)
+    if not sid:                                      # the default study, wherever it was loaded to
+        sid = layout.default_study_id() or cfg.BUNDLED_DEMO_ID
+        root = layout.root_of(sid)
+        layout.set_session_root(root)
+    cfg.set_study(Study(id=sid, data_root=Path(root)) if root else sid)
+    if study_mod.changed(cfg.current_study()):
+        st.cache_data.clear()
+        st.cache_resource.clear()                    # a session holds the cells and genes that its tests read: gigabytes for a large slide
 
 
 def open_study(store: Any) -> None:
-    """Make ``store`` (``None``: the default) this session's study; per-study UI state starts over."""
+    """Make ``store`` (``None``: the default) this session's study. Every switch, choice and unsaved
+    word about the last one is forgotten: its c1 is another cluster, and "show it" was said about that."""
     ss = _ss()
-    for key in (*_DEFAULTS, K_INITIALIZED, K_STUDY):
+    for key in [k for k in ss if not _NOT_THE_STUDYS.match(str(k))]:
         ss.pop(key, None)
     ss[K_STUDY] = (str(store.data_root), store.id) if store is not None else None
     apply_session_study()
@@ -110,37 +118,7 @@ def init_state() -> None:
     for key, default in _DEFAULTS.items():
         if key not in ss:
             ss[key] = default() if callable(default) else default
-    _hydrate_threads(ss)  # restore chat transcripts from disk so a refresh keeps them
     ss[K_INITIALIZED] = True
-
-
-def _hydrate_threads(ss: dict) -> None:
-    """Restore persisted chat threads on a fresh session; a restored thread counts
-    as having its opening posted."""
-    try:
-        from panoscope.ui import chat_store
-
-        threads = chat_store.load_all()
-    except Exception:  # noqa: BLE001 - a bad transcript never blocks startup
-        return
-    if not threads:
-        return
-    ss[K_CHAT_THREAD] = threads
-    posted = dict(ss.get(K_OPENING_POSTED, {}))
-    for key, msgs in threads.items():
-        if msgs:
-            posted[key] = True
-    ss[K_OPENING_POSTED] = posted
-
-
-def _persist_threads() -> None:
-    """Best-effort write of all chat threads to disk (so a refresh restores them)."""
-    try:
-        from panoscope.ui import chat_store
-
-        chat_store.save_all(_threads())
-    except Exception:  # noqa: BLE001 - losing the transcript must not break the app
-        pass
 
 
 # --------------------------------------------------------------------------- #
@@ -153,31 +131,10 @@ def get_selected_cluster() -> str:
 
 def set_selected_cluster(cluster: str) -> None:
     """Select a cluster. Ignores an unknown id (fail-closed on bad input)."""
+    apply_session_study()                                 # a button's callback runs before app.py does
     if cluster not in cfg.CLUSTER_ORDER:
         return
     _ss()[K_SELECTED_CLUSTER] = cluster
-
-
-# Mirrors app.py's page key/value (app.py imports this module, not the reverse).
-_K_ACTIVE_PAGE = "active_page"
-_PAGE_WITH_CHAT = "markers"   # the Marker-genes page value (mirrors app.py)
-
-
-def open_cluster_chat(cluster: str) -> None:
-    """Select ``cluster`` and switch to the Marker-genes page (its conversation pane).
-    Ignores an unknown id (fail-closed)."""
-    if cluster not in cfg.CLUSTER_ORDER:
-        return
-    ss = _ss()
-    ss[K_SELECTED_CLUSTER] = cluster
-    ss[_K_ACTIVE_PAGE] = _PAGE_WITH_CHAT
-    try:  # keep the URL in sync so the tab persists across a refresh (best-effort)
-        import streamlit as st
-
-        st.query_params["page"] = _PAGE_WITH_CHAT
-        st.query_params["cluster"] = cluster
-    except Exception:  # noqa: BLE001 - query-param sync is non-essential
-        pass
 
 
 # --------------------------------------------------------------------------- #
@@ -285,97 +242,3 @@ def set_bin_um(bin_um: int) -> None:
     """Set the hex-bin size; values outside the presets are ignored. Never a value change."""
     if int(bin_um) in BIN_SIZES_UM:
         _ss()[K_BIN_UM] = int(bin_um)
-
-
-# --------------------------------------------------------------------------- #
-# Chat thread, per cluster: {cluster_id: [ {role, text, ...}, ... ]}.
-# --------------------------------------------------------------------------- #
-def _threads() -> dict:
-    """Return the {cluster: [msg,...]} store (created lazily; live object)."""
-    ss = _ss()
-    if K_CHAT_THREAD not in ss or not isinstance(ss[K_CHAT_THREAD], dict):
-        ss[K_CHAT_THREAD] = {}
-    return ss[K_CHAT_THREAD]
-
-
-def get_chat_thread(cluster: str) -> list[dict]:
-    """Return ``cluster``'s chat thread (the live list, appended in place)."""
-    return _threads().setdefault(cluster, [])
-
-
-def append_message(cluster: str, message: dict) -> None:
-    """Append one message dict to ``cluster``'s chat thread (persisted to disk)."""
-    get_chat_thread(cluster).append(message)
-    _persist_threads()
-
-
-def clear_chat_thread(cluster: str) -> None:
-    """Reset ``cluster``'s chat thread to empty (other clusters untouched; persisted)."""
-    _threads()[cluster] = []
-    _persist_threads()
-
-
-def opening_was_posted(cluster: str) -> bool:
-    """True if the opening interpretation for ``cluster`` was already posted."""
-    return bool(_ss().get(K_OPENING_POSTED, {}).get(cluster))
-
-
-def mark_opening_posted(cluster: str, call: str = "") -> None:
-    """Record that ``cluster``'s opening interpretation has been posted once.
-
-    ``call`` is the call it was written for, so a later override is noticed;
-    ``True`` means "posted, call unknown" (a restored transcript).
-    """
-    ss = _ss()
-    posted = dict(ss.get(K_OPENING_POSTED, {}))  # new dict (immutable update)
-    posted[cluster] = call or True
-    ss[K_OPENING_POSTED] = posted
-
-
-def opening_posted_call(cluster: str):
-    """The call ``cluster``'s posted opening was written for, or None if unknown
-    (a restored transcript)."""
-    v = _ss().get(K_OPENING_POSTED, {}).get(cluster)
-    return v if isinstance(v, str) else None
-
-
-def opening_needed(key: str, call: str) -> bool:
-    """True unless an opening was already posted for this ``call``. A restored
-    thread (call unknown) is left alone."""
-    if not opening_was_posted(key):
-        return True
-    return opening_posted_call(key) not in (None, call)
-
-
-def reset_opening_posted(cluster: str) -> None:
-    """Forget that ``cluster``'s opening was posted, so it re-posts on next render
-    (used by the conversation's 'clear' control to restart a fresh thread)."""
-    ss = _ss()
-    posted = dict(ss.get(K_OPENING_POSTED, {}))
-    posted.pop(cluster, None)
-    ss[K_OPENING_POSTED] = posted
-
-
-# --------------------------------------------------------------------------- #
-# Pending note draft, per cluster, awaiting the biologist's two-tap confirm.
-# --------------------------------------------------------------------------- #
-def _drafts() -> dict:
-    ss = _ss()
-    if K_PENDING_DRAFT not in ss or not isinstance(ss[K_PENDING_DRAFT], dict):
-        ss[K_PENDING_DRAFT] = {}
-    return ss[K_PENDING_DRAFT]
-
-
-def set_pending_draft(cluster: str, draft: Any) -> None:
-    """Stash a proposed NoteDraft for ``cluster`` (renders the confirm card)."""
-    _drafts()[cluster] = draft
-
-
-def get_pending_draft(cluster: str) -> Any:
-    """The proposed NoteDraft awaiting confirm for ``cluster``, or None."""
-    return _drafts().get(cluster)
-
-
-def clear_pending_draft(cluster: str) -> None:
-    """Drop ``cluster``'s pending draft (after Save or Discard)."""
-    _drafts().pop(cluster, None)

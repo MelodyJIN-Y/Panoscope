@@ -5,8 +5,8 @@ cards (``corpus.cards``), with no model call; the one-PMID harness below runs on
 a study without one.
 
 For each cluster's annotated cell type, asks the agent for one plain-language
-summary WITH a real PubMed citation fetched live; thin literature yields
-``pmid: null``, never a fabricated PMID. Written to ``interp/celltype_notes.json``
+summary WITH a real PubMed citation fetched live. Only the paper that the answer names
+is kept, and only if its title or abstract names the subject; else ``pmid: null``. Written to ``interp/celltype_notes.json``
 so the Summary table reads it with no live call. Resumable per cluster; the only
 LIVE stage, and it never blocks the deterministic tree.
 """
@@ -16,17 +16,20 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from panoscope.agent import config as cfg
 from panoscope.agent import enrichment as agent_enrichment
-from panoscope.agent.enrichment_themes import pretty_gene_set
 from panoscope.agent import loop as agent_loop
+from panoscope.agents.evidence import Book, pretty_set
+from panoscope.agents.words import genes_in, kinds_in
 
 from panoscope.data.study import NOT_YET_CALLED
 from panoscope.pipeline import paths, v1_verdicts
+from panoscope.types.measured import MeasuredState
 
 _MAX_WORDS = 16
+_PMID = re.compile(r"PMID[:\s]*(\d+)", re.IGNORECASE)
 _INLINE_PMID = re.compile(r"\s*[\(\[]?\s*PMID[:\s]*\d+\s*[\)\]]?", re.IGNORECASE)
 # A trailing "..., Surname AB." author fragment the model sometimes appends.
 _TRAIL_AUTHOR = re.compile(r",\s*[A-Z][a-z]+ [A-Z]{1,3}\.?\s*$")
@@ -43,6 +46,8 @@ _META_MARKERS = (
     "let's ",
     "none of the resolved papers",
     "the fetched paper",
+    "live-resolved",
+    "retrieved paper",
     "connector",
     "pubmed",
     "no hits",
@@ -76,7 +81,8 @@ _META_MARKERS = (
 
 def _strip_dashes(text: str) -> str:
     return (
-        text.replace(" — ", ", ")
+        re.sub(r"(?<=\d)\s*[–—]\s*(?=\d)", "-", text)              # a range of numbers: 60-80%
+        .replace(" — ", ", ")
         .replace(" – ", ", ")
         .replace("—", ", ")
         .replace("–", ", ")
@@ -111,10 +117,13 @@ def _shorten(text: str, max_words: int = _MAX_WORDS, max_sentences: int = 1) -> 
     if len(words) > max_words:
         capped = " ".join(words[:max_words])
         ci = capped.rfind(",")
-        t = capped[:ci] if ci > 20 else capped
+        t = capped[:ci] if ci > 20 else capped + "…"        # cut at a clause, or said to be cut
     t = _balance_parens(t)
     t = _TRAIL_AUTHOR.sub("", t.strip()).strip().rstrip(",;:. ")
-    return (t + ".") if t else t
+    return t if not t or t.endswith("…") else t + "."
+
+
+_THIN = re.compile(r"\bliterature\b.*\b(?:thin|no results)\b", re.IGNORECASE)
 
 
 def _looks_meta(summary: str) -> bool:
@@ -136,14 +145,32 @@ _LIFT = re.compile(r"\breinforc\w*|\bstrengthen\w*|\b(?:confirm|support)s? the (
                    re.IGNORECASE)
 
 
-def without_lift(note: dict) -> dict:
-    """A stored pathway note, with prose that lifts the call replaced by the grounded
-    fallback and its citation dropped (notes written before the guard existed)."""
-    if not _LIFT.search(str(note.get("summary") or "")):
-        return note
-    fb = _pathway_fallback(str(note.get("gene_set") or ""), str(note.get("cell_type") or ""),
-                           list(note.get("leading_edge") or []))
-    return {**note, "summary": fb, "pmid": None, "citation": None}
+# How a program stands against the call is for code to say (`Book.against_call`), by whose reference markers drive it.
+_FITS = re.compile(r"\bconcordant\b|\bbona fide\b|\bgenuine (?:\w+ ){0,2}(?:signal|program)\w*|\bcanonical to (?!.*\bnot\b)|"
+                   r"\bconsistent with an?\b", re.IGNORECASE)
+_SAYS_SO = re.compile(r"\bnot\b|\brather than\b|\bcross-lineage\b|\binfiltrat\w*|\badmixture\b", re.IGNORECASE)
+
+
+def checked(note: dict, p: Any, stands: str) -> dict:
+    """A pathway note as its row may show it. {} where the program was not found here. A sentence that finds a fit is cut,
+    because the row says that itself. The grounded fallback, without a citation, where nothing is left, where the prose
+    lifts the call, names driving genes that the row does not have, or says nothing of the tension that the row states.
+    A sentence kept with the passage it rests on says what a paper found, not how the program stands, so it may stay."""
+    if p.measured_state is not MeasuredState.OBSERVED:
+        return {}
+    said = str(note.get("summary") or "")
+    kept = " ".join(x for x in re.split(r"(?<=[.!?])\s+", said) if not _FITS.search(x) or _LIFT.search(x))
+    gone = [g for g in note.get("leading_edge") or () if g not in p.leading_edge and re.search(rf"\b{re.escape(g)}\b", kept)]
+    quoted = (note.get("citation") or {}).get("quote")
+    if not kept or _LIFT.search(kept) or gone or stands == "in tension" and not quoted and not _SAYS_SO.search(kept):
+        kept = _pathway_fallback(p.gene_set, str(note.get("cell_type") or ""), list(p.leading_edge))
+        return {**note, "summary": kept, "pmid": None, "citation": None}
+    return note if kept == said else {**note, "summary": kept}
+
+
+def _tissue() -> str:
+    """The study's tissue as its manifest states it; never a constant."""
+    return cfg.current_study().tissue or "this tissue"
 
 
 def _fallback_summary(cell_type: str, markers: list[str]) -> str:
@@ -154,8 +181,16 @@ def _fallback_summary(cell_type: str, markers: list[str]) -> str:
     """
     ct = cell_type.replace("_", " ")
     drv = ", ".join(markers[:3])
-    return (f"{ct} cells identified in human breast tissue. Key markers: {drv}."
-            if drv else f"{ct} cells identified in human breast tissue.")
+    where = _tissue()
+    return (f"{ct} cells identified in {where}. Key markers: {drv}."
+            if drv else f"{ct} cells identified in {where}.")
+
+
+def _cited(resp: Any, names: Callable[[str], Any]) -> Any:
+    """The paper that the answer itself names, where this run looked it up and its title or abstract names the subject.
+    Never simply the first hit of the search: it may be about something else."""
+    said = _PMID.findall(resp.text)
+    return next((c for c in resp.citations if c.pmid in said and names(f"{c.title} {c.abstract}")), None)
 
 
 def _resolve_note(
@@ -165,7 +200,7 @@ def _resolve_note(
     max_words: int = _MAX_WORDS,
     max_sentences: int = 1,
 ):
-    """Turn the model's answer + its top citation into (summary, pmid, citation, used_fallback).
+    """Turn the model's answer + the paper it cites (``_cited``) into (summary, pmid, citation, used_fallback).
 
     If the model's text is unusable (empty, meta-commentary or a restated statistic), use the
     deterministic fallback AND DROP the citation: a PMID is kept only on the model's
@@ -175,7 +210,8 @@ def _resolve_note(
     used_fallback = (not summary) or _looks_meta(summary) or bool(_STAT.search(summary))
     if used_fallback:
         summary = fallback_summary
-        cite = None
+    if used_fallback or _THIN.search(summary):
+        cite = None                                 # a paper never stands under "the literature is thin"
     citation = (
         {"pmid": cite.pmid, "title": cite.title, "authors": cite.authors, "year": cite.year}
         if cite
@@ -189,12 +225,12 @@ def _query(cell_type: str, markers: list[str]) -> str:
     drv = ", ".join(markers[:3])
     return (
         f"In TWO short sentences (about 34 words total), describe what a {ct} cell is "
-        f"in human breast tissue and its role, and what its key markers such as {drv} "
+        f"in {_tissue()} and its role, and what its key markers such as {drv} "
         f"indicate. Write plain factual prose about the CELL TYPE itself; you MAY name "
         f"marker genes. Do NOT mention glm, pearson, any statistic, the cluster id, the "
         f"confidence, or whether literature exists; never write about the search or the "
-        f"connector. If you find a supporting paper, cite one real PubMed PMID after the "
-        f"sentences; if not, give the sentences anyway with no citation."
+        f"connector. If you find a paper on this cell type, fetch it and cite it after the "
+        f"sentences as PMID:number; if not, give the sentences anyway with no citation."
     )
 
 
@@ -214,11 +250,25 @@ def _save(out_path: Path, notes: dict[str, Any]) -> None:
 
 def _corpus(dataset_id: str) -> Any:
     """The study's built corpus, or None when it has none (the harness then runs)."""
-    from panoscope.corpus.store import CorpusUnavailable, corpus_path, load
+    from panoscope.corpus.store import CorpusUnavailable, held
 
     try:
-        return load(corpus_path(dataset_id))
+        return held(dataset_id)
     except CorpusUnavailable:
+        return None
+
+
+def _ask(what: str, query: str, **on: Any) -> Any:
+    """The model's reply, or None when this one failed, so the rest are still asked. The study's spending limit ends the
+    step: every later call would end there too, and what was written so far is saved."""
+    try:
+        return agent_loop.chat(query, **on)
+    except Exception as exc:  # noqa: BLE001 - keep going; save what we have
+        from panoscope.agents.models import OverBudget
+
+        if isinstance(exc, OverBudget):
+            raise
+        print(f"  ERROR {what}: {exc}", flush=True)
         return None
 
 
@@ -242,20 +292,16 @@ def run_celltype_notes(
                               **cards.note(cards.cell_type_card(corpus, ct), corpus)}
         _save(out_path, notes)
         return notes
-    notes = _load(out_path)
+    notes, book = _load(out_path), Book(cfg.current_study())
 
     for cluster in cfg.CLUSTER_ORDER:
         if cluster in notes and notes[cluster].get("summary"):
             continue
         verdict = v1_verdicts.verdict_for(cluster)
-        try:
-            resp = agent_loop.chat(
-                _query(verdict.cell_type, list(verdict.key_markers)), cluster=cluster
-            )
-        except Exception as exc:  # noqa: BLE001 - keep going; save what we have
-            print(f"  ERROR {cluster}: {exc}", flush=True)
+        resp = _ask(cluster, _query(verdict.cell_type, list(verdict.key_markers)), cluster=cluster)
+        if resp is None:
             continue
-        cite = resp.citations[0] if resp.citations else None
+        cite = _cited(resp, lambda text: verdict.cell_type in kinds_in(text, book))
         fb = _fallback_summary(verdict.cell_type, list(verdict.key_markers))
         summary, pmid, citation, _ = _resolve_note(resp.text, cite, fb,
                                                    max_words=36, max_sentences=2)
@@ -278,10 +324,10 @@ def run_celltype_notes(
 # Per-marker biology notes (Output 4) — the skill reading each gene's evidence.
 # --------------------------------------------------------------------------- #
 def _gene_fallback(gene: str, cell_type: str, is_canonical: bool) -> str:
-    """Clean deterministic note when the model's text is unusable (grounded role only)."""
+    """Clean deterministic note when the model's text is unusable: what the method and the reference say, no more."""
     ct = cell_type.replace("_", " ")
-    role = "a canonical marker" if is_canonical else "a supporting marker"
-    return f"{gene} is {role} for {ct} in this cluster."
+    return f"{gene} marks this cluster and is a reference marker for {ct}." if is_canonical else \
+        f"{gene} marks this cluster. It is not a reference marker for {ct}."
 
 
 def _gene_query(gene: str, cell_type: str, cluster: str, ev: Any) -> str:
@@ -306,7 +352,8 @@ def _gene_query(gene: str, cell_type: str, cluster: str, ev: Any) -> str:
         f"In 16 words or fewer, state {gene}'s core biological role and its relevance "
         f"to {ct} identity.{caveat} Reply with ONLY the biology clause: do not mention "
         f"the literature search, the citation, or your reasoning, no preamble, no "
-        f"statistics, no em dash. Then cite exactly one real PubMed paper."
+        f"statistics, no em dash. Then cite exactly one PubMed paper that you fetched "
+        f"and that names {gene}, as PMID:number."
     )
 
 
@@ -322,7 +369,7 @@ def run_gene_notes(
     dataset_id = dataset_id or cfg.DATASET_ID
     corpus = _corpus(dataset_id)
     out_path = paths.notes_json(dataset_id, "gene_notes.json", root, write=corpus is not None)
-    notes = {} if corpus is not None else _load(out_path)
+    notes, book = {} if corpus is not None else _load(out_path), Book(cfg.current_study())
 
     for cluster in cfg.CLUSTER_ORDER:
         verdict = v1_verdicts.verdict_for(cluster)
@@ -338,14 +385,10 @@ def run_gene_notes(
 
                 lit = cards.note(cards.card(corpus, gene, verdict.cell_type), corpus)
             else:
-                try:
-                    resp = agent_loop.chat(
-                        _gene_query(gene, verdict.cell_type, cluster, ev), cluster=cluster
-                    )
-                except Exception as exc:  # noqa: BLE001 - keep going; save what we have
-                    print(f"  ERROR {cluster}/{gene}: {exc}", flush=True)
+                resp = _ask(f"{cluster}/{gene}", _gene_query(gene, verdict.cell_type, cluster, ev), cluster=cluster)
+                if resp is None:
                     continue
-                cite = resp.citations[0] if resp.citations else None
+                cite = _cited(resp, lambda text: gene in genes_in(text, book).values())
                 fb = _gene_fallback(gene, verdict.cell_type, ev.is_canonical)
                 summary, pmid, citation, _ = _resolve_note(resp.text, cite, fb)
                 lit = {"summary": summary, "pmid": pmid, "citation": citation,
@@ -385,23 +428,25 @@ def run_gene_notes(
 def _pathway_fallback(gene_set: str, cell_type: str, leading_edge: list[str]) -> str:
     """Clean deterministic note when the model's text is unusable (grounded only)."""
     drv = ", ".join(leading_edge[:3])
-    base = f"{pretty_gene_set(gene_set)} program in {cell_type.replace('_', ' ')}"
+    base = f"{pretty_set(gene_set)} program in {cell_type.replace('_', ' ')}"
     return f"{base}; driving genes {drv}." if drv else f"{base}."
 
 
-def _pathway_query(gene_set: str, cell_type: str, leading_edge: list[str]) -> str:
+def _pathway_query(gene_set: str, cell_type: str, leading_edge: list[str], stands: str) -> str:
     """The enrichment Output-1 note for THIS program in THIS cluster, grounded in
     its leading-edge genes. Concise ASK (the enrichment skill is in the system
-    prompt); flags a cross-lineage program as a tension, never a re-typing."""
+    prompt); code says how it ``stands`` against the call, and the note may not say otherwise."""
     ct = cell_type.replace("_", " ")
     le = ", ".join(leading_edge[:6])
     return (
-        f"For the {pretty_gene_set(gene_set)} program enriched in this {ct} cluster "
+        f"For the {pretty_set(gene_set)} program enriched in this {ct} cluster "
         f"(driving genes: {le}), in two short sentences (35 words or fewer total) state "
-        f"what this program is and its relevance to {ct} identity. If this is not a {ct} "
-        f"program, say briefly it likely reflects infiltration or shared genes, not a "
+        f"what this program is and what its driving genes do here. Fixed rules have already compared it "
+        f"with the cell type: {stands} Do not contradict that, and do not say yourself that it fits. If it is "
+        f"in tension, say briefly it likely reflects infiltration or shared genes, not a "
         f"re-typing. Reply with ONLY the biology sentences: no preamble, no statistics, "
-        f"no panel/coverage mention, no em dash. Then cite exactly one real PubMed paper."
+        f"no panel/coverage mention, no em dash. Then cite exactly one PubMed paper that you "
+        f"fetched and that names the program or one of these genes, as PMID:number."
     )
 
 
@@ -418,29 +463,26 @@ def run_pathway_notes(
     dataset_id = dataset_id or cfg.DATASET_ID
     out_path = paths.pathway_notes_json(dataset_id, root)
     notes = _load(out_path)
+    book = Book(cfg.current_study())
 
     for cluster in cfg.CLUSTER_ORDER:
-        ce = agent_enrichment.enrichment_for_cluster(cluster)
+        ce = agent_enrichment.load_or_compute(cluster)
         notes.setdefault(cluster, {})
         for p in (*ce.enriched, *ce.suggestive):
             if p.gene_set in notes[cluster] and notes[cluster][p.gene_set].get("summary"):
                 continue
             le = list(p.leading_edge)
-            try:
-                resp = agent_loop.chat(
-                    _pathway_query(p.gene_set, ce.cell_type, le),
-                    cluster=cluster,
-                    skill="enrichment-interpretation",
-                )
-            except Exception as exc:  # noqa: BLE001 - keep going; save what we have
-                print(f"  ERROR {cluster}/{p.gene_set}: {exc}", flush=True)
+            how, why = book.against_call(ce.cell_type, p)
+            resp = _ask(f"{cluster}/{p.gene_set}", _pathway_query(p.gene_set, ce.cell_type, le, why), cluster=cluster,
+                        skill="enrichment-interpretation")
+            if resp is None:
                 continue
-            cite = resp.citations[0] if resp.citations else None
+            cite = _cited(resp, lambda text: p.gene_set in book.programs_in(text) or {*le} & {*genes_in(text, book).values()})
             fb = _pathway_fallback(p.gene_set, ce.cell_type, le)
             summary, pmid, citation, _ = _resolve_note(
                 resp.text, cite, fb, max_words=42, max_sentences=2
             )
-            notes[cluster][p.gene_set] = note = without_lift({
+            notes[cluster][p.gene_set] = note = checked({
                 "gene_set": p.gene_set,
                 "cluster": cluster,
                 "cell_type": ce.cell_type,
@@ -457,9 +499,9 @@ def run_pathway_notes(
                 "pmid": pmid,
                 "citation": citation,
                 "verify": p.tier == "suggestive",
-            })
+            }, p, how)
             _save(out_path, notes)
-            print(f"  {cluster}/{pretty_gene_set(p.gene_set)}: PMID {note['pmid'] or 'no-cite'}",
+            print(f"  {cluster}/{pretty_set(p.gene_set)}: PMID {note['pmid'] or 'no-cite'}",
                   flush=True)
 
     _save(out_path, notes)

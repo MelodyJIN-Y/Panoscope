@@ -18,6 +18,8 @@ Four are the point of the module:
 from __future__ import annotations
 
 import dataclasses
+import re
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +27,7 @@ import panoscope.types.uispec as U
 from panoscope.types.measured import MeasuredState
 from panoscope.types.outputs import TaskKind
 from panoscope.types.uispec import (
-    _REQUIRED_COND, BlankWhereNoNumber, BlockSpec, CensusHeader, ColumnKind,
+    _NUMERIC_KINDS, _REQUIRED_COND, BlockSpec, CensusHeader, ColumnKind,
     ColumnSpec, Conditionality, ConfoundChecklistHeader, DegradedUpward,
     HeaderKind, LabelBandHeader,
     NowhereToSayNeverMeasured, PlotKind, PlotSpec, ProvenanceOnlyHeader, UISpec,
@@ -54,7 +56,7 @@ def _spec(**kw) -> UISpec:
         unit_kind="cluster", item_kind="gene",
         interpretive_question="Which cell type is this cluster?",
         header=LabelBandHeader(label_space="cluster_key.json (9 cell types)"),
-        columns=(ColumnSpec("gene", "GENE", ColumnKind.TEXT, hatch_when=()),),
+        columns=(ColumnSpec("gene", "GENE", ColumnKind.TEXT),),
         blocks=(SUPPORTING_BLOCK, NEVER_BLOCK),
     )
     return UISpec(**{**base, **kw})
@@ -91,6 +93,7 @@ def test_caption_carries_the_denominator():
     assert COND["denominator"] in line2 and COND["not_this"] in line2
 
 
+@pytest.mark.req("IMPL-4-01")
 def test_plot_cannot_be_declared_without_a_conditionality_builder():
     """R4 at declaration time, which is the cheap place to enforce it.
 
@@ -190,8 +193,7 @@ def test_undeclared_task_kind_declares_no_plots_and_no_pins():
 
 
 def test_task_kind_stays_frozen_at_three():
-    """``docs/interface-design.md`` §3 sketches a fourth, ``"unknown"``. CLAUDE.md
-    freezes the enum at three and ``None`` spells the degraded case, so no
+    """CLAUDE.md freezes the enum at three. ``None`` spells the degraded case, so no
     exhaustive match over TaskKind has to grow a branch meaning "we know nothing".
     """
     assert len(TaskKind) == 3
@@ -225,35 +227,19 @@ def test_coverage_ribbon_orders_every_state():
 # --------------------------------------------------------------------------- #
 # Measurement status is visible, not implied
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("kind", [ColumnKind.NUMBER, ColumnKind.BAND_MICROBAR,
-                                  ColumnKind.COVERAGE_BAR, ColumnKind.SPARKSTRIP])
-def test_a_numeric_column_must_hatch_where_no_number_exists(kind):
-    """"A never-measured item is not a blank row and not a zero."
+@pytest.mark.parametrize("state", [s for s in MeasuredState if s is not MeasuredState.OBSERVED])
+@pytest.mark.parametrize("kind", sorted(_NUMERIC_KINDS))
+def test_no_column_can_be_declared_that_leaves_a_missing_number_blank(kind, state):
+    """"A never-measured item is not a blank row and not a zero." A declaration has no say in it: both renderers put
+    something in the cell for every state that carries no number, whatever the column."""
+    from panoscope.render import text
+    from panoscope.ui import surface
 
-    A blank reads as *we looked and found nothing*; a hatch reads as *we could not
-    look*. That is the difference between evidence and no evidence, and it is the
-    one claim the interface exists to demonstrate.
-    """
-    with pytest.raises(BlankWhereNoNumber):
-        ColumnSpec("glm_coef", "glm_coef", kind, hatch_when=())
-    with pytest.raises(BlankWhereNoNumber):   # a partial list is still a blank cell
-        ColumnSpec("glm_coef", "glm_coef", kind,
-                   hatch_when=(MeasuredState.NEVER_MEASURED,))
-
-
-def test_the_hatch_default_is_derived_from_the_measurement_rule():
-    """Not a second hand-maintained list of states. ``evidence.py`` already decides
-    where a statistic may exist; widening that property must move the hatching with
-    it, and the copy nobody updates is always the one that governs.
-    """
-    default = ColumnSpec("glm_coef", "glm_coef", ColumnKind.NUMBER).hatch_when
-    assert set(default) == set(MeasuredState) - {MeasuredState.OBSERVED}
-
-
-def test_a_text_column_need_not_hatch():
-    """A gene symbol is known whether or not the gene was measured; hatching it
-    would hide the one thing an off-panel row exists to show -- its name."""
-    assert ColumnSpec("gene", "GENE", ColumnKind.TEXT, hatch_when=()).hatch_when == ()
+    row = surface.SurfaceRow("gene|g=X", state)
+    for cell in (surface.cell_html, text.cell_text):
+        said = cell(ColumnSpec("glm_coef", "glm_coef", kind), row)
+        assert said.strip() and "0" not in re.sub(r"<[^>]*>|&#\d+;", "", said)
+        assert ("never measured" in said) == (state is MeasuredState.NEVER_MEASURED)
 
 
 # --------------------------------------------------------------------------- #
@@ -309,20 +295,11 @@ def test_specs_are_frozen_and_hashable():
         s.task_kind = TaskKind.CHARACTERISATION  # type: ignore[misc]
 
 
-@pytest.mark.req("IMPL-4-01", "ARCH-13.3-01", gap=True)
-def test_the_marker_surface_declares_the_plots_it_draws():
-    """interface-design §3.2: the marker surface declares its cell map (primary) and
-    density / feature UMAP / dot plot (detail) as ``PlotSpec``s, each with a
-    conditionality builder that resolves. Today the app draws all four from
-    ``ui/spatial_stage.py`` while the workflow declares none, so no plot passes
-    through the R4 refusal the spec puts on it."""
-    import importlib
-
-    from panoscope import workflows
-
-    spec = workflows.get("marker-interpretation").uispec()
-    plots = ((spec.primary_plot,) if spec.primary_plot else ()) + spec.detail_plots
-    assert {p.key for p in plots} >= {"cell_map", "density", "feature_umap", "dotplot"}
-    for p in plots:
-        mod, _, fn = p.conditionality_builder.rpartition(".")
-        assert callable(getattr(importlib.import_module(mod), fn, None)), p.key
+@pytest.mark.req("IMPL-4-01")
+def test_no_figure_is_drawn_outside_the_conditionality_gate():
+    """IMPLEMENTATION §4: no conditionality record, no plot. ``render_panel`` refuses a
+    figure without one (``test_conditionality.py``), so it must be the only line in the
+    package that draws."""
+    draws = re.compile(r"\.(\w+_chart|pyplot)\(|\bst\.map\(")
+    package = Path(U.__file__).parents[1]
+    assert [p.name for p in package.rglob("*.py") if draws.search(p.read_text())] == ["conditionality.py"]

@@ -108,7 +108,8 @@ one `tissue.blocks` chunk at a time. Log every part.
 
 Paging: page every query to the end or to 200 results. Over 200: narrow once by adding
 `AND (M)`, then by putting C_x in the title only, then to the last 36 months, each step
-keeping the ones before it, logging each step. Still over 200: keep the newest 200 and mark the query `TRUNCATED`. A query line's
+keeping the ones before it, logging each step: the query you narrowed as `NARROWED` with `retrieved` 0, and the narrower one
+after it. Still over 200: keep the newest 200 and mark the query `TRUNCATED`. A query line's
 `total` is the hit count the tool reported, `retrieved` the number you actually screened.
 
 ## Screening and dispositions
@@ -120,8 +121,8 @@ returned id gets exactly one disposition:
 
 `DEDUP_OF:<id>` | `PREFILTER_NO_ALIAS` | `RETRACTED` | `REVIEW_CHASE_ONLY` |
 `P1_EXCLUDED:<reason with a verbatim quote>` | `NON_TISSUE` (serum, plasma, urine, CSF only) |
-`OUT_OF_LADDER` | `NOT_SCREENED_TRUNCATED` | `NOT_READ_BUDGET` | `READ:<n statements>` |
-`SAME_DATASET_READ`.
+`OUT_OF_LADDER` | `NOT_SCREENED_TRUNCATED` | `NOT_READ_BUDGET` | `TITLE_ONLY` (nothing but a
+title to read) | `READ:<n statements>` | `SAME_DATASET_READ`.
 
 Exclude only on a quote saying non-human only or another tissue only. A missing species
 word is not a reason. Reviews give no statements: chase the references in their sentences
@@ -151,6 +152,10 @@ verbatim, into `comparator`, or it reads as `EXPRESSED_IN`) | `SUBSET_MARKER` | 
 alias is followed by status, signaling, pathway, signature, score, program, axis,
 amplification, copy number or mutation) | `FUNCTIONAL`.
 
+A sentence that denies anything ("we found no evidence that ...", "in A but not in B") gives none
+of the first four, wherever the span starts. Record what it says is not there. Panoscope reads the
+whole sentence and refuses the rest.
+
 ## Output: one JSONL file in Panoscope's format
 
 One JSON object per line, valid against `format.schema.json`. The first line is the only
@@ -172,4 +177,4 @@ Before you finish: re-check every span against the saved tool output and drop an
 not found (never edit a span to make it match), and check that every id has a paper line.
 Then tell the biologist where the file is, which queries `FAILED` or were `TRUNCATED`, and
 any cell-state labels worth adding as synonyms. They import it with
-`panoscope corpus import --study <study_id> <file>` or the app's "Import corpus file".
+`panoscope corpus import --study <study_id> <file>` or "Import the file" in the app, on the Summary under Papers.

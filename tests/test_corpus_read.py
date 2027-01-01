@@ -11,7 +11,7 @@ import pytest
 
 from panoscope.corpus import cards
 from panoscope.corpus import read as R
-from panoscope.corpus.retrieve import key_state
+from panoscope.corpus.retrieve import Support, key_state
 from panoscope.corpus.store import (
     Corpus, CorpusUnavailable, CorpusVersion, QueryRun, QueryStatus, SourceRecord, Statement,
     corpus_path, load, save,
@@ -174,6 +174,7 @@ def test_unaccounted_sentences_are_re_asked_once_then_count_as_unextracted(tmp_p
     assert _ledger(corpus)["pmid:1"].endswith(f":{row.total - row.retrieved}")
     ks = key_state(corpus, "POSTN", "Myoepithelial")
     assert "incomplete search" in ks.reads_as and not re.search(r"\bthin\b", ks.reads_as)
+    assert ks.state is Support.NOT_BUILT
 
 
 def test_a_failed_model_call_is_a_gap_not_an_empty_read_and_resumes(tmp_path):
@@ -237,22 +238,56 @@ def test_card_shows_consensus_and_dissent_and_labels_wider_rungs(tmp_path):
 
 @pytest.mark.req("SKC-R6-01")
 def test_absence_reads_thin_only_when_complete_and_never_as_novelty(tmp_path):
+    """Papers found but never read look most like nothing found: both hold no statement and
+    neither logs a failure. Only the second is a finding about the literature."""
     p = _corpus(tmp_path)
-    corpus = load(p)
-    texts = [cards.card(corpus, "POSTN", "Fibroblasts").headline,      # complete, nothing held
-             cards.card(corpus, "ACTA2", "Fibroblasts").headline]      # never queried
-    assert "incomplete search" in texts[0] and "cannot settle" in texts[1]     # no SATURATED stop
-    assert not any(re.search(r"\bthin\b", t) for t in texts)
-    failed, _ = _read(p, Stub(fail=True))
-    texts.append(cards.card(failed, "POSTN", "Fibroblasts").headline)
-    assert "incomplete search" in texts[2]
-    assert not any(re.search(r"novel|not previously reported", t, re.I) for t in texts)
+
+    def card(corpus, gene="POSTN"):
+        return cards.card(corpus, gene, "Fibroblasts")
+
+    unread, never = card(load(p)), card(load(p), "ACTA2")    # stopped before reading; not asked
+    failed = card(_read(p, Stub(fail=True))[0])
+    empty = card(_read(p, Stub())[0])                        # read, and it states nothing
+    assert "1 paper(s) found but not read" in unread.headline
+    assert "cannot settle" in never.headline and "read failed" in failed.headline
+    assert [c.state.state for c in (unread, never, failed)] == [Support.NOT_BUILT] * 3
+    assert empty.state.state is Support.NONE_FOUND and "literature is thin" in empty.headline
+    assert not any(re.search(r"\bthin\b", c.headline) for c in (unread, never, failed))
+    assert not any(re.search(r"novel|not previously reported", c.headline, re.I)
+                   for c in (unread, never, failed, empty))
 
 
-def _verify(ctx, abstract, span, *, full="", more=()):
+def _verify(ctx, abstract, span, *, full="", more=(), said="MARKS"):
     rec = SourceRecord(uri="pmid:1", title="t", abstract=abstract, full_text=full, via="X")
     return R.verified(ctx, Corpus(records=(rec, *more)), rec, "POSTN", R.matcher(POSTN), span,
-                      "Fibroblasts", "MARKS", "", "abstract", 0, None, ("breast",), "stub")
+                      "Fibroblasts", said, "basal cells", "abstract", 0, None, ("breast",), "stub")
+
+
+@pytest.mark.req("PLAN-P3.3-01")
+@pytest.mark.parametrize("before, span, after, there", [
+    ("We found no evidence that ", "POSTN marks fibroblasts more than basal cells", " here.", False),
+    ("", "POSTN is not a specific marker of fibroblasts against basal cells", ".", False),
+    ("", "POSTN marks fibroblasts more than basal cells", " was not confirmed.", False),
+    ("No evidence was found, against Smith et al. (2019), that ", "POSTN marks fibroblasts more than basal cells", ".", False),
+    ("It is a common mistake that ", "POSTN marks fibroblasts more than basal cells", ".", False),
+    ("", "None of the fibroblasts expressed the marker POSTN as basal cells did", ".", False),
+    ("", "Staining for the marker POSTN was negative in fibroblasts and basal cells", ".", False),
+    ("This was not seen in blood vs. ", "POSTN marks fibroblasts more than basal cells", ".", False),
+    ("KRT5 was not seen. ", "POSTN marks fibroblasts more than basal cells", ".", True),      # another sentence
+    ("KRT5 was not seen.12 ", "POSTN marks fibroblasts more than basal cells", ".13,14 No other gene was.", True),      # a full text's references
+    ("In triple-negative and HER2-low tumours ", "POSTN marks fibroblasts more than basal cells", ".", True),
+    ("", "POSTN marks not only fibroblasts but basal cells too", ".", True)])
+def test_a_sentence_that_denies_something_never_says_that_the_gene_is_there(before, span, after, there):
+    """The words around the span count, because the span is what a model chose to copy."""
+    for said in ("MARKS", "EXPRESSED_IN", "ENRICHED_VS", "SUBSET_MARKER"):
+        got = _verify(_ctx(), before + span + after, span, said=said)
+        assert there == (not isinstance(got, str)), (said, got)
+
+
+@pytest.mark.parametrize("span", ["POSTN is not a specific marker of fibroblasts", "POSTN was found in neither fibroblasts nor basal cells",
+                                  "POSTN was never found in fibroblasts"])
+def test_what_a_sentence_says_is_not_there_can_be_recorded(span):
+    assert _verify(_ctx(), span, span, said="NOT_EXPRESSED_IN").stance == "argues_against"
 
 
 def test_disease_matches_the_disease_blocks_mesh_entry_terms(monkeypatch):
@@ -367,7 +402,7 @@ def test_report_reads_the_corpus_version_keyed_by_study():
 
     _demo_corpus()
     status = report._provenance(cfg.DATASET_ID)["corpus_status"]
-    assert status.startswith("B") and "2 statement(s)" in status and "version" in status
+    assert status.startswith("B") and "statements: 2" in status and "version" in status
 
 
 def test_celltype_notes_come_from_cards_when_a_corpus_exists(tmp_tree, monkeypatch):
@@ -410,7 +445,8 @@ def test_reconcile_stamps_a_lookup_only_when_the_search_was_complete():
 
     rows = (QueryRun("q", "C1", "ACTA2", "Fibroblasts", total=0),
             QueryRun("hgnc", "vocab:hgnc", "ACTA2", total=1, retrieved=1),
-            QueryRun("census", "census", "ACTA2", total=0))
+            QueryRun("census", "census", "ACTA2", total=0),
+            QueryRun("prefilter gate for ACTA2", "gate", "ACTA2"))
     note = Note(id="n", claim="x", scope="dataset", scope_ref=ScopeRef(cfg.DATASET_ID, None),
                 basis="paper", status="firm", subject_cell_type="Fibroblasts",
                 subject_markers=("ACTA2",), tension=Tension((), (), True, "", ""), author="",
@@ -451,3 +487,89 @@ def test_a_span_of_301_characters_is_refused_and_300_is_kept():
     assert not isinstance(kept, str) and kept.span == ok
     refused = _verify(_ctx(), ok + " " + long, long)
     assert isinstance(refused, str) and "longer than 300" in refused
+
+
+# --------------------------------------------------------------------------- #
+# What a reading covers
+# --------------------------------------------------------------------------- #
+def _with(p, **changes):
+    """The one paper of the store, changed."""
+    c = load(p)
+    save(replace(c, records=tuple(replace(r, **changes) for r in c.records)), p)
+    return p
+
+
+def test_a_paper_of_which_only_the_title_is_held_was_not_read(tmp_path):
+    stub = Stub([MARK])
+    corpus, _ = _read(_with(_corpus(tmp_path, full=""), abstract=""), stub)
+    assert stub.calls == [] and _ledger(corpus)["pmid:1"] == "TITLE_ONLY"
+    state = key_state(corpus, "POSTN", "Fibroblasts")
+    assert state.state is Support.NOT_BUILT and not re.search(r"\bthin\b", state.reads_as)
+
+
+def test_a_full_text_that_never_names_the_gene_beside_a_cell_type_is_read_without_a_question(tmp_path):
+    stub = Stub([MARK])
+    corpus, _ = _read(_with(_corpus(tmp_path, full="## Results\nTumour size varied."), abstract=""), stub)
+    assert stub.calls == [] and _ledger(corpus)["pmid:1"] == "READ:0:0"
+    assert key_state(corpus, "POSTN", "Fibroblasts").state is Support.NONE_FOUND
+
+
+def _later(p, *rows, **changes):
+    """What a later run finds out about the same paper."""
+    c = load(p)
+    save(replace(c, queries=(*c.queries, *rows), **changes), p)
+    return p
+
+
+def test_a_paper_is_read_again_for_a_new_cell_type_and_for_a_full_text_that_came_later(tmp_path):
+    p = _corpus(tmp_path, full="")
+    _read(p, Stub([MARK]))
+    again = Stub([MARK])
+    _read(p, again)
+    assert again.calls == []                                # nothing is new
+    _later(p, QueryRun("q pericytes", "C1", "POSTN", "Pericytes", total=1, retrieved=1, ids=("pmid:1",)))
+    assert "found but not read" in key_state(load(p), "POSTN", "Pericytes").reads_as
+    corpus, _ = _read(p, again)
+    assert again.calls == ["P2"] and len(corpus.statements) == 1       # its setting is known, and nothing is doubled
+    _later(_with(p, full_text=FULL), QueryRun("PMC1", "fulltext", "POSTN", total=1, retrieved=1, ids=("pmid:1",)))
+    corpus, _ = _read(p, again)
+    assert again.calls == ["P2", "P2"] and not key_state(corpus, "POSTN", "Pericytes").gaps
+
+
+def test_a_paper_a_wider_search_asked_for_is_not_left_out_for_its_species_or_tissue(tmp_path):
+    p = _corpus(tmp_path)
+    mouse = {"exclude": {"reason": "another tissue", "quote": "Tumour size varied."}}
+    corpus, _ = _read(p, Stub(setting=mouse))
+    assert _ledger(corpus)["pmid:1"].startswith("P1_EXCLUDED:")
+    _later(p, QueryRun("q wider", "wide:W3", "POSTN", "Fibroblasts", total=1, retrieved=1, ids=("pmid:1",)))
+    stub = Stub([MARK], setting=mouse)
+    corpus, _ = _read(p, stub)
+    assert stub.calls == ["P2"] and _ledger(corpus)["pmid:1"] == "READ:1:0" and corpus.statements
+
+
+@pytest.mark.req("ARCH-8.3-03")
+def test_the_limit_between_two_questions_keeps_the_first_answer_and_asks_only_for_the_rest(tmp_path):
+    p, asked = _corpus(tmp_path), []
+
+    class Limited(Stub):
+        def __call__(self, system, user):
+            if self.calls.count("P2") == 1:
+                raise R.LimitReached("the limit")
+            text, *cost = super().__call__(system, user)
+            said = json.loads(text)
+            if "accounted" in said:                         # it leaves two of the three sentences out
+                said["accounted"] = said["accounted"][:1]
+            return json.dumps(said), *cost
+    with pytest.raises(R.LimitReached):
+        _read(p, Limited([MARK]))
+    corpus = load(p)
+    assert [s.span for s in corpus.statements] == [MARK["span"]] and key_state(corpus, "POSTN", "Myoepithelial").gaps
+
+    class Rest(Stub):
+        def __call__(self, system, user):
+            asked.append(user.rsplit("SENTENCES TO ACCOUNT FOR: ")[-1])
+            return super().__call__(system, user)
+    rest = Rest()
+    corpus, _ = _read(p, rest)
+    assert rest.calls == ["P2"] and "A.s0" not in asked[0] and "A.s1" in asked[0]       # the first sentence brought the statement
+    assert [s.span for s in corpus.statements] == [MARK["span"]] and not key_state(corpus, "POSTN", "Myoepithelial").gaps

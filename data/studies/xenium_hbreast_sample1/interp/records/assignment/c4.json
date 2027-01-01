@@ -2930,6 +2930,55 @@
       ]
     },
     {
+      "rule": "rival:asked",
+      "outcome": "Mast_Cells",
+      "because": [
+        "KIT is a marker of c4 and a reference marker of Mast_Cells"
+      ],
+      "refs": [
+        "unit|u=unit:c4",
+        "gene|g=gene:KIT"
+      ]
+    },
+    {
+      "rule": "measure:never_measured",
+      "outcome": "never_measured",
+      "because": [
+        "gene:MS4A2 never_measured in panel:xenium_hbreast_sample1"
+      ],
+      "refs": [
+        "gene|g=gene:MS4A2"
+      ]
+    },
+    {
+      "rule": "measure:never_measured",
+      "outcome": "never_measured",
+      "because": [
+        "gene:TPSB2 never_measured in panel:xenium_hbreast_sample1"
+      ],
+      "refs": [
+        "gene|g=gene:TPSB2"
+      ]
+    },
+    {
+      "rule": "rival:ambiguous",
+      "outcome": "Mast_Cells",
+      "because": [
+        "Mast_Cells: canonical_in_frame 4/6 (floor 1)",
+        "KIT observed in c4",
+        "MS4A2, TPSB2 not in frame; they argue nothing"
+      ],
+      "refs": [
+        "unit|u=unit:c4",
+        "gene|g=gene:KIT",
+        "gene|g=gene:CPA3",
+        "gene|g=gene:TPSAB1",
+        "gene|g=gene:CTSG",
+        "gene|g=gene:MS4A2",
+        "gene|g=gene:TPSB2"
+      ]
+    },
+    {
       "rule": "claims:evaluable",
       "outcome": "evaluable",
       "because": [
@@ -2943,7 +2992,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:8430113; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:8430113; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:ACTA2:Myoepithelial"
@@ -2963,7 +3012,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:16842243; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:16842243; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:KRT14:Myoepithelial"
@@ -2983,7 +3032,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:17992394; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:17992394; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:KRT5:Myoepithelial"
@@ -3003,7 +3052,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:21466356; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:21466356; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:MYH11:Myoepithelial"
@@ -3023,7 +3072,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:MYLK:Myoepithelial"
@@ -3043,7 +3092,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:16807802; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:16807802; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:OXTR:Myoepithelial"
@@ -3063,7 +3112,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:11474290; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:11474290; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:TP63:Myoepithelial"
@@ -3101,10 +3150,11 @@
     ]
   ],
   "undecidable": [
-    "replicate concordance (ARCHITECTURE 9.10) does not apply: the study holds one sample (xenium_hbreast_sample1), so there is no second reading for this unit's profile to be compared against"
+    "the study holds one sample, so nothing shows whether another sample would give the same markers"
   ],
   "spec_version": "0.1",
   "failure_modes": [
+    "unit:mixed_profile",
     "marker:nonspecific"
   ],
   "prose": null

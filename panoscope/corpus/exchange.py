@@ -9,7 +9,6 @@ version (earlier versions kept). Format: ``format.schema.json`` beside this file
 from __future__ import annotations
 
 import json
-import shutil
 from collections import Counter
 from dataclasses import replace
 from datetime import date
@@ -19,10 +18,11 @@ from typing import Any, Callable, Final
 from panoscope.corpus import build as B
 from panoscope.corpus import vocab
 from panoscope.corpus.channels import EPMC, _record, _search, full_text, matcher
+from panoscope.corpus.light import not_waiting
 from panoscope.corpus.read import verified, verified_setting
 from panoscope.corpus.store import (
-    Corpus, CorpusUnavailable, Disposition, QueryRun, QueryStatus, SourceRecord, corpus_path,
-    read_version, save,
+    Corpus, CorpusDamaged, CorpusUnavailable, Disposition, QueryRun, QueryStatus, SourceRecord, archive,
+    corpus_path, only_writer, save,
 )
 from panoscope.corpus.window import gene_terms
 from panoscope.reference.sources import SourceUnavailable
@@ -41,7 +41,11 @@ def parse(path: Path | str) -> list[dict[str, Any]]:
     defs = json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]
     rows: list[tuple[int, dict[str, Any]]] = []
     errors: list[str] = []
-    for n, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise CorpusUnavailable(f"import refused, nothing written: {path} is not plain text (UTF-8)") from exc
+    for n, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -78,21 +82,27 @@ def resolve_id(pid: str, retrieved: str) -> SourceRecord | None:
     return next((r for h in hits if (r := _record(h, retrieved)) and same(r)), None)
 
 
-def _archive(p: Path) -> None:
-    """Copy the store at ``p`` to versions/<hash>.sqlite, so no version is overwritten (A12)."""
-    try:
-        v = read_version(p)
-    except CorpusUnavailable:
-        return
-    if v is not None:
-        (p.parent / "versions").mkdir(exist_ok=True)
-        shutil.copy2(p, p.parent / "versions" / f"{v.content_hash}.sqlite")
-
-
 def import_file(study: Any, path: Path | str, *, today: date,
-                resolver: Resolver | None = None) -> tuple[Corpus, list[str]]:
-    """Import a client-built file as the study's new corpus version; (corpus, receipt lines)."""
-    resolver = resolver or resolve_id
+                resolver: Resolver | None = None, replace_held: bool = False) -> tuple[Corpus, list[str]]:
+    """Import a client-built file as the study's new corpus version; (corpus, receipt lines).
+
+    It takes the place of the papers held. When Panoscope collected those itself, somebody has to say so first
+    (``replace_held``); a copy is kept in any case, also of what a stopped build left."""
+    p = corpus_path(study.id)
+    with only_writer(p):
+        not_waiting(p, "import")
+        try:
+            there = "" if replace_held else B.read_here(study)
+        except CorpusDamaged:
+            there = ""                      # nothing to lose: the file is put aside, and the kept versions stay
+        if there:
+            raise CorpusUnavailable(f"import refused, nothing written: it would take the place of {there}. Say that you "
+                                    "want that (--replace on the command line). A copy is kept")
+        return _import(study, path, p, today, resolver or resolve_id)
+
+
+def _import(study: Any, path: Path | str, p: Path, today: date, resolver: Resolver
+            ) -> tuple[Corpus, list[str]]:
     rows = parse(path)
     head = rows[0]
     if head["study_id"] != study.id:
@@ -108,16 +118,20 @@ def import_file(study: Any, path: Path | str, *, today: date,
 
     held: dict[str, SourceRecord] = {}
     unresolved: list[str] = []
+    failed: list[str] = []
     for r in (r for r in rows if r["kind"] == "paper"):
         try:
             rec = resolver(r["id"], stamp)
-            why = "no record has this id"
         except (SourceUnavailable, KeyError, ValueError) as exc:
-            rec, why = None, f"lookup failed ({exc})"
+            failed.append(f"{r['id']}: {exc}")
+            continue
         if rec is None:
-            unresolved.append(f"{r['id']}: {why}")
+            unresolved.append(f"{r['id']}: no record has this id")
         else:
             held[r["id"]] = rec
+    if failed:          # a site that does not answer says nothing about the papers, so nothing is replaced for it
+        raise CorpusUnavailable(f"import refused, nothing written: {len(failed)} paper(s) could not be looked up. Try again later:\n"
+                                + "\n".join(failed[:5]))
     fetches = []                        # full text only for papers something cites
     for pid in dict.fromkeys(r["paper"] for r in rows if r["kind"] in ("statement", "setting")):
         rec = held.get(pid)
@@ -176,10 +190,11 @@ def import_file(study: Any, path: Path | str, *, today: date,
                              g, status=QueryStatus.DEGRADED)
                     for g in dict.fromkeys(q["gene"] for q in logged)
                     if not any(x["gene"] == g and x.get("channel") == "C0" for x in logged)]
-    for q in logged:
+    for i, q in enumerate(logged):
         status = QueryStatus(q["status"].lower())
-        if status is QueryStatus.OK and q["retrieved"] < q["total"]:
-            status = QueryStatus.TRUNCATED          # the client's OK is recomputed too
+        if status is QueryStatus.OK and q["retrieved"] < q["total"] or status is QueryStatus.NARROWED and not any(
+                all(x.get(k, "") == q.get(k, "") for k in ("channel", "gene", "cell_type")) for x in logged[i + 1:]):
+            status = QueryStatus.TRUNCATED          # recomputed: no OK that left papers out, no NARROWED without the narrower one
         ch = q.get("channel")
         channel = ("vocab:hgnc" if ch == "vocab" else         # key_state reads these
                    f"client:{ch}:{q['source']}" if ch else f"client:{q['source']}")
@@ -193,10 +208,9 @@ def import_file(study: Any, path: Path | str, *, today: date,
         study, ctx, corpus, generator, f"{IN_CLIENT}: no Panoscope model calls",
         date.fromisoformat(head["run_date"])))
 
-    p = corpus_path(study.id)
-    _archive(p)
+    B.keep(study, p, today)
     save(corpus, p)
-    _archive(p)
+    archive(p)
     rungs = Counter(s.rung or "beyond the ladder" for s in statements)
     return corpus, [
         f"accepted {len(statements)} statement(s), rejected {len(rejected)}",

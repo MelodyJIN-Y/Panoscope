@@ -143,6 +143,10 @@ def test_panel_lookup_col1a1_off_panel():
     assert env["data"]["annotation"] is None
     # absence must be flagged as "never measured", not "not expressed".
     assert "never measured" in env["sources"][0]["detail"]
+    # The instrument read CD3D. This analysis left it out, which is not the same thing, and its absence says nothing either.
+    left = tools.dispatch("panel_lookup", {"gene": "CD3D"})
+    assert left["data"]["on_panel"] is False and left["sources"][0]["detail"] == (
+        "off-panel — measured by the instrument, but left out of this analysis; absence is not evidence against a cell type")
 
 
 def test_panel_lookup_empty_gene_fails():
@@ -175,6 +179,12 @@ def test_marker_lookup_gene_only():
     assert env["ok"] is True
     assert env["data"]["found"] is True
     assert env["data"]["marker"]["glm_coef"] == pytest.approx(LUM_GLM_COEF, abs=1e-6)
+
+
+def test_marker_lookup_gives_no_number_for_a_gene_without_signal():
+    env = tools.dispatch("marker_lookup", {"gene": "FOXP3"})
+    _assert_envelope(env)
+    assert env["data"]["marker"] is None and "jazzPanda gave it to no cluster" in env["data"]["why"] and not env["sources"]
 
 
 def test_marker_lookup_unknown_cluster_fails():
@@ -327,28 +337,21 @@ def test_literature_search_empty_query_fails():
     assert env["ok"] is False
 
 
-def test_literature_search_live_or_graceful_offline():
-    """One real MCP lookup: ok=True with >=1 PMID if up, else ok=False (never fake).
+def test_literature_search_offline_says_so_and_gives_no_paper():
+    """No stub, and no connection: the tool reports that, and never makes up a PMID. The real lookup is a live test
+    (tests/test_mcp_client.py)."""
+    from panoscope.agent.mcp_client import reset_mcp_client
 
-    This exercises the live path (no injected stub). It must NEVER fabricate a
-    PMID: either the connector resolves >=1 real PMID, or the tool reports the
-    connector is unavailable via ok=False.
-    """
-    tools.set_literature_search(None)  # force the live path
+    tools.set_literature_search(None)
+    reset_mcp_client()
     env = tools.dispatch(
         "literature_search",
         {"query": "lumican LUM fibroblast marker", "max_results": 3},
     )
+    reset_mcp_client()
     _assert_envelope(env)
-    if env["ok"]:
-        # connector up: every returned PMID is a real, numeric id from the server.
-        assert env["data"]["n_results"] >= 1
-        for r in env["data"]["results"]:
-            assert r["pmid"].isdigit()
-    else:
-        # connector down/offline: graceful failure, no fabricated citation.
-        assert env["error"]
-        assert env["data"] in (None, {}, [])
+    assert env["ok"] is False and "PubMed connector unavailable" in env["error"]
+    assert env["data"] in (None, {}, [])
 
 
 def test_literature_fetch_bad_pmids_fails():

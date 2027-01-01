@@ -73,6 +73,7 @@ class Tab:
     question: str                           # Workflow.question, for the tooltip
     render: Callable[[], None] | None = None
     has_data: Callable[[], bool] | None = None
+    kind: str = ""                          # the task kind == its records/ folder
 
     @property
     def key(self) -> str:
@@ -106,6 +107,7 @@ def tabs(wired: Wiring, summary: Callable[[], None]) -> tuple[Tab, ...]:
             page=spec.workflow_id,
             title=spec.title,
             question=wf.question,
+            kind=str(wf.task_kind.value),
             render=entry[0] if entry is not None else None,
             has_data=entry[1] if entry is not None else None,
         ))
@@ -121,6 +123,16 @@ def find(strip: tuple[Tab, ...], page: str) -> Tab | None:
     return next((t for t in strip if t.page == page), None)
 
 
+def _records(kind: str) -> int:
+    """How many records this study has built for a task kind; 0 when unreadable."""
+    from panoscope.agent import config as cfg
+
+    try:
+        return sum(1 for _ in (cfg.current_study().interp / "records" / kind).rglob("*.json"))
+    except Exception:  # noqa: BLE001 - no study open, or no tree: nothing built
+        return 0
+
+
 def render_unavailable(tab: Tab) -> None:
     """The page for a registered workflow with no result in this study, naming the
     question it would have answered."""
@@ -129,13 +141,20 @@ def render_unavailable(tab: Tab) -> None:
     import streamlit as st
 
     question = f"<div>{html.escape(tab.question)}</div>" if tab.question else ""
+    built = _records(tab.kind) if tab.kind and tab.render is None else 0
+    if built:      # a result with no screen is not "no result"
+        first = (f"This study has a {html.escape(tab.title.lower())} result: "
+                 f"{built} record{'s' * (built > 1)} built.")
+        last = ("Its review screen is not built yet; the records are in "
+                f"interp/records/{html.escape(tab.kind)}/.")
+    else:
+        first = f"No {html.escape(tab.title.lower())} result for this study."
+        last = ("Nothing in this study answers it yet. A result made elsewhere can be added on the More page, "
+                "once a person has checked and signed it.")
     st.markdown(
         '<div style="font-family:var(--mono);font-size:12px;color:var(--faint);'
         'padding:16px 4px;margin-top:24px;line-height:1.7">'
-        f"<div>No {html.escape(tab.title.lower())} result for this study.</div>"
-        f"{question}"
-        "<div>The question is registered; nothing in this study answers it yet. "
-        "Add a result for it to build this slice.</div>"
+        f"<div>{first}</div>{question}<div>{last}</div>"
         "</div>",
         unsafe_allow_html=True,
     )

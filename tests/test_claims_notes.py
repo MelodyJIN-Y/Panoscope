@@ -101,7 +101,7 @@ def _note(**over) -> Note:
 # --------------------------------------------------------------------------- #
 # 1. The files already on disk. Read them; do not touch them.
 # --------------------------------------------------------------------------- #
-# A note as the store held it BEFORE docs/note-capture-design.md added `type` and the
+# A note as the store held it BEFORE July 2026, which added `type` and the
 # anchor fields. Written here as raw JSON rather than via create_note, because the
 # point is that the loader tolerates the keys that are missing.
 _LEGACY_NOTE_JSON = {

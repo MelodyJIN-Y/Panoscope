@@ -1,8 +1,8 @@
 """Refused by decision (ARCHITECTURE §15, CLAUDE.md Compliance): each refusal is
 asserted as an absence, so building one turns this file red.
 
-* no novelty verdict ("is this finding new?"), no SVG interpretation workflow, no
-  ensemble vote across methods, no ranking by citation count;
+* no novelty verdict ("is this finding new?"), no ensemble vote across methods, no
+  ranking by citation count;
 * no consumer-subscription auth: no OAuth, session cookie or claude.ai token path.
   ``doctor`` never printing a secret is ``test_cli.py``'s
   ``test_doctor_reports_presence_but_never_the_secret``.
@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from panoscope import methods, workflows
+from panoscope.analyses import ANALYSES
 from panoscope.types.outputs import TaskKind
 
 PKG = Path(__file__).resolve().parents[1] / "panoscope"
@@ -41,10 +42,12 @@ ALL_IDS = {i.lower() for p in SOURCES for i in _identifiers(p)}
 
 
 @pytest.mark.req("ARCH-15-01")
-def test_no_registered_question_is_novelty_svg_or_a_vote():
+def test_no_registered_question_is_novelty_or_a_vote():
     assert set(TaskKind) == {TaskKind.ASSIGNMENT, TaskKind.CHARACTERISATION,
                              TaskKind.COMPARISON}
-    refused = re.compile(r"(?i)novel|\bnew\b|svg|spatially variable|ensemble|vote")
+    refused = re.compile(r"(?i)novel|\bnew\b|ensemble|vote")
+    for name, a in ANALYSES.items():
+        assert not refused.search(f"{name} {a.question}"), name
     for w in workflows.WORKFLOWS.values():
         assert not refused.search(f"{w.name} {w.question}"), w.name
     for m in methods.METHODS.values():
@@ -53,7 +56,7 @@ def test_no_registered_question_is_novelty_svg_or_a_vote():
 
 @pytest.mark.req("ARCH-15-01", "ARCH-8.1-04", "SKC-R6-01")
 def test_no_code_path_names_a_refused_feature():
-    refused = re.compile(r"novel|svg_|spatially_variable|ensemble|vote|citation_count|"
+    refused = re.compile(r"novel|ensemble|vote|citation_count|"
                          r"cited_by|times_cited|relative_citation|icite")
     assert not sorted(i for i in ALL_IDS if refused.search(i))
 

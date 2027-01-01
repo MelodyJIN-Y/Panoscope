@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from panoscope.corpus.store import QueryRun, QueryStatus
-from panoscope.corpus.window import _NON_HUMAN, Term, gene_terms
+from panoscope.corpus.window import _NON_HUMAN, Term, gene_name, gene_terms
 from panoscope.reference.sources import SourceUnavailable, cache_dir
 
 EUTILS: Final = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
@@ -27,6 +27,14 @@ HGNC: Final = "https://rest.genenames.org/fetch/"
 _HEADERS: Final = {"User-Agent": "panoscope (corpus vocabulary)", "Accept": "application/json"}
 _lock = threading.Lock()
 _last = [0.0]
+
+
+class Refused(SourceUnavailable):
+    """The source answered, and will not run this query: it is too long, or more than it can handle."""
+
+
+class NotThere(SourceUnavailable):
+    """The source answered that it holds no such thing, so asking again later changes nothing."""
 
 
 def _get(url: str, params: dict[str, str], *, retries: int = 3, raw: bool = False) -> Any:
@@ -38,7 +46,7 @@ def _get(url: str, params: dict[str, str], *, retries: int = 3, raw: bool = Fals
             if os.getenv(env):
                 params[key] = os.environ[env]
     gap = 0.1 if os.getenv("NCBI_API_KEY") else 0.34
-    post = url.endswith("searchPOST")   # Europe PMC's form endpoint: no URL length limit
+    post = url.endswith(("searchPOST", "esearch.fcgi"))     # both refuse a long search in the address (414)
     full = url if post else url + ("?" + urllib.parse.urlencode(params) if params else "")
     data = urllib.parse.urlencode(params).encode() if post else None
     err: Exception | None = None
@@ -60,11 +68,15 @@ def _get(url: str, params: dict[str, str], *, retries: int = 3, raw: bool = Fals
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             err = exc
         time.sleep(2 ** attempt)
-    raise SourceUnavailable(f"{url}: {err}")
+    code = err.code if isinstance(err, urllib.error.HTTPError) else 0
+    raise (Refused if code in (400, 413, 414, 500) else NotThere if code in (404, 410) else
+           SourceUnavailable)(f"{url}: {err}")
 
 
 def hgnc(symbol: str) -> dict[str, Any] | None:
     """The HGNC record for a symbol (approved, else previous), cached; None if HGNC has none."""
+    if not gene_name(symbol):       # it names a cache file and goes to HGNC
+        raise SourceUnavailable(f"hgnc: {symbol!r} is not a gene symbol")
     path: Path = cache_dir("hgnc", "rest", redistributable=True) / f"{symbol}.json"
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8")) or None
@@ -108,9 +120,10 @@ def count(query: str) -> int:
                                              "rettype": "count"})["esearchresult"]["count"])
 
 
-def vocabulary(symbol: str, tissue_terms: tuple[str, ...]
+def vocabulary(symbol: str, tissue_terms: tuple[str, ...] = ()
                ) -> tuple[tuple[Term, ...], tuple[QueryRun, ...]]:
-    """A gene's aliases plus one census row per alias (alias[tiab] AND tissue block).
+    """A gene's aliases plus one census row per alias (alias[tiab] AND tissue block); without
+    tissue terms no census, which only a full search needs.
 
     A failed HGNC or MeSH lookup and a failed count are FAILED rows, which keep the
     gene's search incomplete (never thin) downstream.
@@ -138,7 +151,7 @@ def vocabulary(symbol: str, tissue_terms: tuple[str, ...]
         failed(f'"{symbol}"', "vocab:mesh")
     terms = gene_terms(symbol, h, mesh)
     block = " OR ".join(f'"{t}"[tiab]' for t in tissue_terms)
-    for t in terms:
+    for t in terms if block else ():
         q = f'"{t.text}"[tiab] AND ({block})'
         try:
             runs.append(QueryRun(query=q, channel="census", gene=symbol, total=count(q)))

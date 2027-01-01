@@ -1,0 +1,4 @@
+gene_set,cluster,n_overlap,geneset_size,weighted_mean_coef,test_statistic,p_value,gc_corr,genes_tested,genes_selected,p_adj_bh
+MADE_UP_SET_A,c1,4,50,0.03,5.1,1e-7,0.6,"EPCAM,KRT8,LUM,CD3E","EPCAM,KRT8",1e-6
+MADE_UP_SET_B,c2,3,40,0.01,1.2,0.12,0.3,"CD3E,LUM,GZMB","CD3E,GZMB",0.2
+MADE_UP_SET_C,c2,2,30,NA,NA,NA,NA,"LUM,EPCAM","LUM",NA

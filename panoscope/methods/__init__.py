@@ -86,7 +86,8 @@ def get(name: str) -> MethodModule:
 
 
 def for_workflow(workflow_id: str) -> tuple[MethodModule, ...]:
-    """Every method answering one question, by name.
+    """Every method answering one question, by name. **The first is the primary one**: the
+    build reads its table, and the others are compared with it.
 
     The inverse lookup lives here and not on the workflow so the import graph stays
     one-way: a method knows its workflow, a workflow knows nothing about methods.
@@ -120,11 +121,21 @@ def recognise(table: Any) -> MethodModule | None:
 _RESULT_SUFFIXES = (".csv", ".tsv", ".txt", ".xlsx")
 
 
-def recognise_inputs(folder: Path) -> dict[Path, MethodModule | None]:
-    """Every top-level result file in ``folder`` -> the method that reads it, or ``None``."""
+def _by_header(path: Path) -> MethodModule | None:
+    """A method goes by the columns, so only they are read: a result, or a raw table, can be gigabytes."""
     import pandas as pd  # local: keeps `import panoscope.methods` free of pandas
 
-    return {p: recognise(pd.read_csv(p)) if p.suffix == ".csv" else None
+    try:
+        head = pd.read_csv(path, nrows=0)
+    except (ValueError, OSError):            # empty, not text, or not a table
+        return None
+    return recognise(head)
+
+
+def recognise_inputs(folder: Path) -> dict[Path, MethodModule | None]:
+    """Every top-level result file in ``folder`` -> the method that reads it, or ``None``. A file
+    that cannot be read is ``None`` too."""
+    return {p: _by_header(p) if p.suffix == ".csv" else None
             for p in sorted(Path(folder).iterdir())
             # A dotfile (macOS ``._x.csv`` from a USB drive) is metadata, not a result.
             if p.is_file() and not p.name.startswith(".")
@@ -141,14 +152,12 @@ from panoscope.methods import jazzpanda_cgst as _jazzpanda_cgst  # noqa: E402
 from panoscope.methods import edger as _edger  # noqa: E402
 from panoscope.methods import seurat_de as _seurat_de  # noqa: E402
 
-register(_jazzpanda.MODULE)
-register(_jazzpanda_cgst.MODULE)
 # TWO methods answering one question, which is what makes §4's extensibility claim
-# checkable rather than asserted: nothing in core/, in workflows/de.py or in the
-# composition root knows either of these exists, and the root picks between them by
-# asking each whether it can read the table
-# (:func:`recognise`). They differ where the METHODS differ --
-# edgeR's unit of replication is the sample, Seurat's is the cell -- and that
-# difference lives in their declared assumptions, not in a branch anywhere.
-register(_edger.MODULE)
+# checkable rather than asserted: nothing in core/ knows either of these exists.
+# They differ where the METHODS differ -- jazzPanda reads where transcripts sit,
+# Seurat how much each cell holds -- and that difference lives in what they declare,
+# not in a branch anywhere.
+register(_jazzpanda.MODULE)
 register(_seurat_de.MODULE)
+register(_jazzpanda_cgst.MODULE)
+register(_edger.MODULE)

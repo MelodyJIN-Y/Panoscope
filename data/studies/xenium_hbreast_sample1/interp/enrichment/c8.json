@@ -21,12 +21,18 @@
       "n_leading_edge": 3,
       "gc_corr": 0.481794800443522,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 105 genes in HALLMARK_PI3K_AKT_MTOR_SIGNALING were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 3 of 105 genes in HALLMARK_PI3K_AKT_MTOR_SIGNALING were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CXCR4",
+        "EGFR",
+        "IL2RG"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_INFLAMMATORY_RESPONSE",
@@ -50,11 +56,21 @@
       "n_leading_edge": 7,
       "gc_corr": 0.599742455187473,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 8 of 200 genes in HALLMARK_INFLAMMATORY_RESPONSE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 8 of 200 genes in HALLMARK_INFLAMMATORY_RESPONSE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CCL5",
+        "CCR7",
+        "CD14",
+        "CD69",
+        "GPR183",
+        "IL7R",
+        "SELL"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_GLYCOLYSIS",
@@ -74,13 +90,24 @@
       "n_leading_edge": 3,
       "gc_corr": 0.151426115751786,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 200 genes in HALLMARK_GLYCOLYSIS were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 5 of 200 genes in HALLMARK_GLYCOLYSIS were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CTH",
+        "CXCR4",
+        "DSC2",
+        "EGFR",
+        "STC1"
+      ],
+      "left_out": [
+        "CTH",
+        "STC1"
+      ]
     },
     {
       "gene_set": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
@@ -106,11 +133,26 @@
       "n_leading_edge": 9,
       "gc_corr": 0.479178802784471,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 9 of 200 genes in HALLMARK_INTERFERON_GAMMA_RESPONSE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 10 of 200 genes in HALLMARK_INTERFERON_GAMMA_RESPONSE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "BANK1",
+        "CCL5",
+        "CD274",
+        "CD69",
+        "CD86",
+        "FGL2",
+        "GZMA",
+        "PELI1",
+        "PIM1",
+        "SLAMF7"
+      ],
+      "left_out": [
+        "CD274"
+      ]
     },
     {
       "gene_set": "HALLMARK_IL2_STAT5_SIGNALING",
@@ -135,9 +177,24 @@
       "n_leading_edge": 8,
       "gc_corr": 0.469735813442002,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 10 of 199 genes in HALLMARK_IL2_STAT5_SIGNALING were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 12 of 199 genes in HALLMARK_IL2_STAT5_SIGNALING were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CD83",
+        "CD86",
+        "CTLA4",
+        "FGL2",
+        "IL2RA",
+        "IL3RA",
+        "PIM1",
+        "RHOH",
+        "SELL"
+      ],
+      "left_out": [
+        "IL2RA",
+        "MAP3K8"
+      ]
     },
     {
       "gene_set": "HALLMARK_P53_PATHWAY",
@@ -158,13 +215,20 @@
       "n_leading_edge": 4,
       "gc_corr": 0.238078806030071,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 4 of 200 genes in HALLMARK_P53_PATHWAY were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 4 of 200 genes in HALLMARK_P53_PATHWAY were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "LDHB",
+        "MDM2",
+        "S100A4",
+        "TRAF4"
+      ],
+      "left_out": []
     }
   ],
   "suggestive": [],
@@ -186,12 +250,17 @@
       "n_leading_edge": 2,
       "gc_corr": 0.447161301912049,
       "tier": "untestable",
-      "panel_scope_caveat": "Panel-scoped: only 2 of 200 genes in HALLMARK_OXIDATIVE_PHOSPHORYLATION were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 2 of 200 genes in HALLMARK_OXIDATIVE_PHOSPHORYLATION were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "LDHB",
+        "PDK4"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_PI3K_AKT_MTOR_SIGNALING",
@@ -211,12 +280,18 @@
       "n_leading_edge": 3,
       "gc_corr": 0.481794800443522,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 105 genes in HALLMARK_PI3K_AKT_MTOR_SIGNALING were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 3 of 105 genes in HALLMARK_PI3K_AKT_MTOR_SIGNALING were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CXCR4",
+        "EGFR",
+        "IL2RG"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_UNFOLDED_PROTEIN_RESPONSE",
@@ -235,13 +310,18 @@
       "n_leading_edge": 2,
       "gc_corr": 0.253220953459998,
       "tier": "untestable",
-      "panel_scope_caveat": "Panel-scoped: only 2 of 113 genes in HALLMARK_UNFOLDED_PROTEIN_RESPONSE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 2 of 113 genes in HALLMARK_UNFOLDED_PROTEIN_RESPONSE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "EIF4EBP1",
+        "ERN1"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_APICAL_SURFACE",
@@ -260,12 +340,17 @@
       "n_leading_edge": 2,
       "gc_corr": 0.272717001976204,
       "tier": "untestable",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 44 genes in HALLMARK_APICAL_SURFACE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 3 of 44 genes in HALLMARK_APICAL_SURFACE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "IL2RG",
+        "LYPD3"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_INFLAMMATORY_RESPONSE",
@@ -289,11 +374,21 @@
       "n_leading_edge": 7,
       "gc_corr": 0.599742455187473,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 8 of 200 genes in HALLMARK_INFLAMMATORY_RESPONSE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 8 of 200 genes in HALLMARK_INFLAMMATORY_RESPONSE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CCL5",
+        "CCR7",
+        "CD14",
+        "CD69",
+        "GPR183",
+        "IL7R",
+        "SELL"
+      ],
+      "left_out": []
     },
     {
       "gene_set": "HALLMARK_GLYCOLYSIS",
@@ -313,13 +408,24 @@
       "n_leading_edge": 3,
       "gc_corr": 0.151426115751786,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 200 genes in HALLMARK_GLYCOLYSIS were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 5 of 200 genes in HALLMARK_GLYCOLYSIS were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CTH",
+        "CXCR4",
+        "DSC2",
+        "EGFR",
+        "STC1"
+      ],
+      "left_out": [
+        "CTH",
+        "STC1"
+      ]
     },
     {
       "gene_set": "HALLMARK_INTERFERON_GAMMA_RESPONSE",
@@ -345,11 +451,26 @@
       "n_leading_edge": 9,
       "gc_corr": 0.479178802784471,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 9 of 200 genes in HALLMARK_INTERFERON_GAMMA_RESPONSE were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 10 of 200 genes in HALLMARK_INTERFERON_GAMMA_RESPONSE were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "BANK1",
+        "CCL5",
+        "CD274",
+        "CD69",
+        "CD86",
+        "FGL2",
+        "GZMA",
+        "PELI1",
+        "PIM1",
+        "SLAMF7"
+      ],
+      "left_out": [
+        "CD274"
+      ]
     },
     {
       "gene_set": "HALLMARK_IL2_STAT5_SIGNALING",
@@ -374,9 +495,24 @@
       "n_leading_edge": 8,
       "gc_corr": 0.469735813442002,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 10 of 199 genes in HALLMARK_IL2_STAT5_SIGNALING were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 12 of 199 genes in HALLMARK_IL2_STAT5_SIGNALING were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "CD83",
+        "CD86",
+        "CTLA4",
+        "FGL2",
+        "IL2RA",
+        "IL3RA",
+        "PIM1",
+        "RHOH",
+        "SELL"
+      ],
+      "left_out": [
+        "IL2RA",
+        "MAP3K8"
+      ]
     },
     {
       "gene_set": "HALLMARK_ANGIOGENESIS",
@@ -395,12 +531,22 @@
       "n_leading_edge": 2,
       "gc_corr": 0.111761400396327,
       "tier": "untestable",
-      "panel_scope_caveat": "Panel-scoped: only 3 of 36 genes in HALLMARK_ANGIOGENESIS were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 5 of 36 genes in HALLMARK_ANGIOGENESIS were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "LPL",
+        "POSTN",
+        "S100A4",
+        "STC1"
+      ],
+      "left_out": [
+        "LPL",
+        "STC1"
+      ]
     },
     {
       "gene_set": "HALLMARK_P53_PATHWAY",
@@ -421,13 +567,20 @@
       "n_leading_edge": 4,
       "gc_corr": 0.238078806030071,
       "tier": "enriched",
-      "panel_scope_caveat": "Panel-scoped: only 4 of 200 genes in HALLMARK_P53_PATHWAY were usably measured on this 280-gene panel (on-panel and producing spatial signal); over-representation among measured genes, not genome-wide.",
+      "panel_scope_caveat": "Panel-scoped: only 4 of 200 genes in HALLMARK_P53_PATHWAY were measured on this 280-gene panel; over-representation among measured genes, not genome-wide.",
       "caveats": [
         "very low panel coverage",
         "tiny leading edge",
         "low spatial specificity"
       ],
-      "source": "jazzpanda:enrichment"
+      "source": "jazzpanda:enrichment",
+      "genes_selected": [
+        "LDHB",
+        "MDM2",
+        "S100A4",
+        "TRAF4"
+      ],
+      "left_out": []
     }
   ],
   "top_theme": "HALLMARK_PI3K_AKT_MTOR_SIGNALING",

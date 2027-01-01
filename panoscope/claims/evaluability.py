@@ -7,8 +7,8 @@ ARCHITECTURE §7.4 found the single conditional-validity check constant (0.000 b
   measured here? A fact about the instrument, not a judgement about the claim.
 * :mod:`panoscope.claims.transfer` -- condition deltas, manifest-sourced claims only.
 
-Off-panel and undetectable are kept apart (49 of 280 demo panel genes yield no usable
-spatial signal): a refusing frame is a detectability frame iff its ``name`` starts
+Off-panel and undetectable are kept apart (jazzPanda gave 49 of the demo's 280 panel genes
+to no cluster): a refusing frame is a detectability frame iff its ``name`` starts
 ``detect:`` (``measured.py``'s naming convention).
 
 Not ``measured.resolve``: a claim rests on more than its subject (``depends_on``), and
@@ -31,7 +31,7 @@ DETECTABILITY = "detect:"
 """Frame-name prefix for a detectability frame (``measured.py``'s stated convention).
 
 A plain membership frame says what the apparatus was *aimed* at; a ``detect:`` frame
-says what it actually returned usable signal for. Both refuse entities, and the two
+says which of those the method gave to a cluster. Both refuse entities, and the two
 refusals mean opposite things to a reader, so the prefix is load-bearing."""
 
 
@@ -45,7 +45,7 @@ class Evaluable(StrEnum):
 
     NO_FRAME = "no_frame"                # nothing declared for that entity kind
     NEVER_MEASURED = "never_measured"    # outside the frame -- panel-absence
-    UNDETECTABLE = "undetectable"        # in frame, no usable signal -- §7.5
+    UNDETECTABLE = "undetectable"        # measured, given to no cluster -- §7.5
     EVALUABLE = "evaluable"
 
 

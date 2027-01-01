@@ -52,7 +52,7 @@ def test_a_path_that_is_not_a_folder_is_named_and_an_unknown_file_is_listed_not_
     assert "markers_top.csv: jazzPanda" in text
 
 
-@pytest.mark.req("PLAN-T5-01", "ARCH-6.3-02", "PLAN-P1.2-01")
+@pytest.mark.req("PLAN-T5-01", "ARCH-6.3-02", "ARCH-6.4-01", "PLAN-P1.2-01")
 def test_intake_says_what_blocks_the_build_and_offers_no_build_until_declared(
         no_model, tmp_path, monkeypatch):
     from panoscope.reference import sources as ref_sources
@@ -60,12 +60,18 @@ def test_intake_says_what_blocks_the_build_and_offers_no_build_until_declared(
     at = open_app("upload")
     run(at.text_input(key="ob_folder").input(str(_folder(tmp_path))))
     run(at.selectbox(key="ob_platform").select("xenium"))
+    # Read from the files, so listed as known and never asked.
+    known = next(x for x in screen_text(at).splitlines() if "nothing to ask" in x)
+    assert "(280)" in known and "(9) (read from the store)" in known            # panel genes, clusters
+    assert not {"ob_f_measured_set", "ob_f_assay", "ob_f_clustering_mode"} & widget_keys(at)
     warning = next(w.value for w in at.warning if w.value.startswith("Blocked until declared"))
     assert "tissue" in warning
     assert "ob_build" not in widget_keys(at)
 
     at.text_input(key="ob_f_tissue").input("human breast cancer")
+    at.text_input(key="ob_f_disease_treatment").input("chemo")
     run(at.button(key="ob_apply").click())
+    assert "'chemo' is not one of naive, treated" in at.error[0].value                   # the other answer was taken, and shows it
     assert not [w for w in at.warning if w.value.startswith("Blocked until declared")]
     assert "ob_build" in widget_keys(at)
     # The optional ontology id: no match keeps the tissue words, and says so.
@@ -77,8 +83,8 @@ def test_intake_says_what_blocks_the_build_and_offers_no_build_until_declared(
 @pytest.mark.req("PLAN-T5-01", "ARCH-13.1-02")
 def test_a_registered_question_with_no_result_says_so_through_the_real_app(app_tree):
     text = screen_text(open_app("contrasts"))
-    assert "No contrasts result for this study." in text
-    assert "The question is registered; nothing in this study answers it yet." in text
+    assert "No contrasts result for this study." in text and "Nothing in this study answers it yet." in text
+    assert "A result made elsewhere can be added on the More page" in text
 
 
 @pytest.mark.req("PLAN-T5-01", "UI-3-02")
@@ -99,6 +105,15 @@ def test_a_view_the_study_never_prepared_names_what_would_produce_it(app_tree):
     assert not at.get("plotly_chart")
 
 
+@pytest.mark.req("UI-3-02")
+def test_a_gene_the_panel_never_measured_says_so_where_its_figures_would_be(app_tree):
+    """COL1A1 is not on this panel. A link can still name it, and can also carry text that is no name at all."""
+    at = open_app("markers", cluster="c8", markers="COL1A1,<b>made up</b>,TCL1A")
+    text = screen_text(at)
+    assert text.count("COL1A1 was never measured: it is not on this study's panel") == 2          # density, and expression
+    assert "TCL1A was never measured" not in text and "made up" not in text
+
+
 @pytest.mark.req("PLAN-T5-01", "CORP-A24", "ARCH-7.3-01")
 def test_a_tissue_with_no_reference_says_there_are_no_candidates_never_borrows_breast(
         app_tree):
@@ -114,20 +129,20 @@ def test_a_tissue_with_no_reference_says_there_are_no_candidates_never_borrows_b
 
 
 @pytest.mark.req("PLAN-T5-01")
-def test_my_notes_with_nothing_saved_says_how_a_note_gets_there(app_tree):
+def test_lab_notes_with_nothing_saved_says_how_a_note_gets_there(app_tree):
     at = open_app("summary")
     run(at.button(key="snav_labnotes").click())
-    assert "No notes yet. Override or confirm a call in the chat" in screen_text(at)
+    assert "No note applies here yet. A note starts in the conversation, or when you give your own call." in screen_text(at)
 
 
 @pytest.mark.req("PLAN-T5-01", "UI-5.3-07")
-def test_the_board_counts_reviewed_clusters_and_says_when_all_are_done(app_tree):
-    from panoscope.pipeline import store
+def test_the_summary_counts_what_the_ledger_holds_and_offers_the_report_when_all_are_decided(app_tree):
+    from panoscope.pipeline import decisions as D
 
-    n = len(json.loads((app_tree / DEMO_ID / "inputs" / "cluster_key.json").read_text()))
-    store.save_review_state({}, DEMO_ID)
-    assert f"0 of {n} reviewed" in screen_text(open_app("summary"))
-    store.save_review_state({f"c{i}": {"at": "t", "note_id": None} for i in range(1, n + 1)},
-                            DEMO_ID)
-    text = screen_text(open_app("summary"))
-    assert "All clusters marked reviewed." in text and f"of {n} reviewed" not in text
+    units = json.loads((app_tree / DEMO_ID / "inputs" / "cluster_key.json").read_text())
+    at = open_app("summary")
+    assert f"0 of {len(units)} clusters decided" in screen_text(at) and "sum_freeze" not in widget_keys(at)
+    for u in units:
+        D.defer(u, by="tester", at="2026-11-09T00:00:00", reason="a stain")
+    at = open_app("summary")
+    assert f"{len(units)} of {len(units)} clusters decided" in screen_text(at) and "sum_freeze" in widget_keys(at)

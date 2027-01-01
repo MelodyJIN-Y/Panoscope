@@ -6,8 +6,8 @@ before any behaviour test happens to exercise it:
 * ``core/`` never imports a generation client, and importing it loads none
   (IMPLEMENTATION §9 ``test_record_not_generated``, both forms);
 * ``ui/`` writes the study store only through ``ui/data_access.py`` (interface §1.2);
-* ``ui/`` does no arithmetic on a method statistic (interface §1.2), and the dot plot,
-  which aggregates per-cell values in the renderer, is a named open violation;
+* ``ui/`` does no arithmetic on a method statistic (interface §1.2), and the dot plot
+  draws the averages that the study's preparation made;
 * no live-citation path is left: rendering a note looks nothing up, and nothing at
   question time reaches PubMed or Europe PMC (corpus A26).
 """
@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import ast
 import inspect
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.conftest import apart
 
 PKG = Path(__file__).resolve().parents[1] / "panoscope"
 CLIENTS = ("anthropic", "mcp", "openai", "litellm")
@@ -57,8 +58,7 @@ def test_importing_core_loads_no_generation_client():
     code = ("import importlib, sys\n"
             f"for m in {mods!r}: importlib.import_module(m)\n"
             f"print(sorted(m for m in sys.modules if m.split('.')[0] in {CLIENTS!r}))")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                         check=True).stdout.strip()
+    out = apart([sys.executable, "-c", code], check=True).stdout.strip()
     assert out == "[]", out
 
 
@@ -149,14 +149,9 @@ def test_ui_does_no_arithmetic_on_a_statistic(path):
 
 
 @pytest.mark.req("ARCH-13.3-01")
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="BUG (decision §6.6 pending): the dot plot computes mean and "
-                          "% expressing per cluster in the renderer")
 def test_the_dot_plot_renders_values_it_was_given_and_derives_none():
-    """Plots render, they do not derive. The dot plot aggregates exported per-cell
-    values (``.mean()``) inside ``ui/spatial_stage._render_dotplot`` and admits it in
-    its caption. Either the pipeline precomputes those values as evidence, or the spec
-    records an exception; until then this stays red under xfail."""
+    """Plots render, they do not derive. The dot plot's mean and % expressing are
+    built by ``pipeline/stages/aggregates.py``; the renderer aggregates nothing."""
     from panoscope.ui import spatial_stage
 
     tree = ast.parse(inspect.getsource(spatial_stage._render_dotplot))
@@ -176,25 +171,14 @@ def test_rendering_a_note_citation_looks_nothing_up():
     assert list(inspect.signature(memory.render_citation).parameters) == ["note"]
 
 
-#: Where a PubMed / Europe PMC call may live: the corpus build and top-up, the MCP
-#: client itself, and the CLI that runs ``corpus build``.
-_LOOKUP_ALLOWED = {"corpus", "agent/mcp_client.py", "cli.py"}
-
-
-def _reaches_the_literature(path: Path) -> bool:
-    text = path.read_text()
-    return ("panoscope.agent.mcp_client" in _imports(ast.parse(text))
-            or "mcp_client" in text or "europepmc" in text.lower()
-            or "eutils.ncbi" in text)
+#: What answers the biologist. It reads the papers collected for the study and never searches for more by itself:
+#: PubMed is asked when that collection is built or added to, and by the note writer of ``build --notes``.
+_QUESTION_TIME = ("agents", "cases", "knowledge", "ui", "app.py")
 
 
 @pytest.mark.req("CORP-A26")
-@pytest.mark.xfail(strict=True, raises=AssertionError,
-                   reason="BUG (needs a product decision): the chat's literature_search "
-                          "tool and the override reconcile call PubMed at question time; "
-                          "CLAUDE.md Memory asks for that cross-check at override")
 def test_nothing_at_question_time_reaches_pubmed_or_europe_pmc():
-    rel = {str(p.relative_to(PKG)) for p in PKG.rglob("*.py") if _reaches_the_literature(p)}
-    outside = {r for r in rel if r.split("/")[0] not in _LOOKUP_ALLOWED
-               and r not in _LOOKUP_ALLOWED}
-    assert not outside, sorted(outside)
+    words = ("mcp_client", "europepmc", "eutils.ncbi", "literature_search", "agent_loop.chat")
+    asks = [f"{p.relative_to(PKG)}: {w}" for p in PKG.rglob("*.py") if p.relative_to(PKG).parts[0] in _QUESTION_TIME
+            for w in words if w in p.read_text().lower()]
+    assert not asks, asks

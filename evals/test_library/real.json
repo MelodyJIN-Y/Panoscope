@@ -1,0 +1,105 @@
+{
+ "study": "xenium_hbreast_sample1",
+ "seed": 7,
+ "mixtures": {
+  "10%": {
+   "alone": {
+    "supports": 24,
+    "cannot_tell": 1
+   },
+   "named": {
+    "supports": 24,
+    "cannot_tell": 1
+   },
+   "no_cluster": {
+    "supports": 12,
+    "argues_against": 9,
+    "cannot_tell": 4
+   }
+  },
+  "25%": {
+   "alone": {
+    "supports": 22
+   },
+   "named": {
+    "supports": 22
+   },
+   "no_cluster": {
+    "supports": 17,
+    "cannot_tell": 3,
+    "argues_against": 2
+   }
+  },
+  "40%": {
+   "alone": {
+    "supports": 22
+   },
+   "named": {
+    "supports": 22
+   },
+   "no_cluster": {
+    "supports": 18,
+    "argues_against": 1,
+    "cannot_tell": 3
+   }
+  }
+ },
+ "alone": {
+  "answers": {
+   "argues_against": 7,
+   "supports": 2
+  },
+  "supports": [
+   "c6",
+   "c8"
+  ]
+ },
+ "named": {
+  "answers": {
+   "argues_against": 72
+  },
+  "supports": []
+ },
+ "own_type": {
+  "answers": {
+   "supports": 9
+  },
+  "supports": [
+   "c1",
+   "c2",
+   "c3",
+   "c4",
+   "c5",
+   "c6",
+   "c7",
+   "c8",
+   "c9"
+  ]
+ },
+ "other_type": {
+  "answers": {
+   "argues_against": 60,
+   "cannot_tell": 10,
+   "supports": 2
+  },
+  "supports": [
+   "c4 Tumor",
+   "c7 Stromal"
+  ]
+ },
+ "own_marker": {
+  "answers": {
+   "argues_against": 45,
+   "cannot_tell": 2
+  },
+  "supports": []
+ },
+ "other_marker": {
+  "answers": {
+   "cannot_tell": 132,
+   "supports": 141,
+   "argues_against": 23
+  },
+  "supports": []
+ }
+}

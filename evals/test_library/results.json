@@ -1,0 +1,422 @@
+{
+ "seed": 2027,
+ "per_level": 20,
+ "tests": {
+  "panel_capability": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 60,
+   "false_alarms": 0,
+   "unable": 0,
+   "unable_planted": 0,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    }
+   }
+  },
+  "neighbour_bleed": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 60,
+   "false_alarms": 0,
+   "unable": 15,
+   "unable_planted": 0,
+   "unable_clean": 15,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 1
+    },
+    "hard": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 14
+    }
+   }
+  },
+  "mixture": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 59,
+   "false_alarms": 0,
+   "unable": 1,
+   "unable_planted": 1,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 1
+    }
+   }
+  },
+  "rival_markers": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 45,
+   "false_alarms": 0,
+   "unable": 13,
+   "unable_planted": 13,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 5,
+     "false_alarms": 0,
+     "unable": 13
+    }
+   }
+  },
+  "same_cell": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 55,
+   "false_alarms": 0,
+   "unable": 10,
+   "unable_planted": 5,
+   "unable_clean": 5,
+   "by_level": {
+    "easy": {
+     "caught": 16,
+     "false_alarms": 0,
+     "unable": 4
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 6
+    }
+   }
+  },
+  "replicate_agreement": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 58,
+   "false_alarms": 0,
+   "unable": 0,
+   "unable_planted": 0,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 18,
+     "false_alarms": 0,
+     "unable": 0
+    }
+   }
+  },
+  "few_genes_drive_it": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 57,
+   "false_alarms": 0,
+   "unable": 3,
+   "unable_planted": 3,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 17,
+     "false_alarms": 0,
+     "unable": 3
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    }
+   }
+  },
+  "set_overlap": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 60,
+   "false_alarms": 0,
+   "unable": 0,
+   "unable_planted": 0,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    }
+   }
+  },
+  "replicate_driven": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 53,
+   "false_alarms": 0,
+   "unable": 6,
+   "unable_planted": 6,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 1
+    },
+    "hard": {
+     "caught": 14,
+     "false_alarms": 0,
+     "unable": 5
+    }
+   }
+  },
+  "composition_shift": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 56,
+   "false_alarms": 1,
+   "unable": 5,
+   "unable_planted": 4,
+   "unable_clean": 1,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 1
+    },
+    "hard": {
+     "caught": 17,
+     "false_alarms": 1,
+     "unable": 4
+    }
+   }
+  },
+  "shared_total": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 52,
+   "false_alarms": 0,
+   "unable": 7,
+   "unable_planted": 7,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 12,
+     "false_alarms": 0,
+     "unable": 7
+    }
+   }
+  },
+  "chance_adjacency": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 52,
+   "false_alarms": 0,
+   "unable": 8,
+   "unable_planted": 8,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 1
+    },
+    "middling": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 1
+    },
+    "hard": {
+     "caught": 14,
+     "false_alarms": 0,
+     "unable": 6
+    }
+   }
+  },
+  "within_reach": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 54,
+   "false_alarms": 0,
+   "unable": 6,
+   "unable_planted": 6,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 14,
+     "false_alarms": 0,
+     "unable": 6
+    }
+   }
+  },
+  "label_sensitivity": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 59,
+   "false_alarms": 0,
+   "unable": 0,
+   "unable_planted": 0,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 19,
+     "false_alarms": 0,
+     "unable": 0
+    }
+   }
+  },
+  "pattern_within_type": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 55,
+   "false_alarms": 0,
+   "unable": 9,
+   "unable_planted": 5,
+   "unable_clean": 4,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 17,
+     "false_alarms": 0,
+     "unable": 3
+    },
+    "hard": {
+     "caught": 18,
+     "false_alarms": 0,
+     "unable": 6
+    }
+   }
+  },
+  "domain_or_cell_type": {
+   "planted": 60,
+   "clean": 60,
+   "caught": 56,
+   "false_alarms": 0,
+   "unable": 4,
+   "unable_planted": 4,
+   "unable_clean": 0,
+   "by_level": {
+    "easy": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "middling": {
+     "caught": 20,
+     "false_alarms": 0,
+     "unable": 0
+    },
+    "hard": {
+     "caught": 16,
+     "false_alarms": 0,
+     "unable": 4
+    }
+   }
+  }
+ }
+}

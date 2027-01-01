@@ -11,6 +11,7 @@ import pytest
 from panoscope.corpus import channels as C
 from panoscope.corpus.retrieve import key_state
 from panoscope.corpus.store import QueryStatus, load
+from panoscope.corpus.vocab import Refused
 from panoscope.corpus.window import CellTypeEntry, StudyContext, Term
 from panoscope.reference.sources import SourceUnavailable
 
@@ -52,8 +53,8 @@ def _c3(q: str) -> bool:
 class World:
     """Recorded responses keyed by what the query asks for; counts every call."""
 
-    def __init__(self, epmc=(), pubmed=(), meta=(), fail=()):
-        self.epmc, self.pubmed, self.fail = list(epmc), list(pubmed), set(fail)
+    def __init__(self, epmc=(), pubmed=(), meta=(), fail=(), refuse=()):
+        self.epmc, self.pubmed, self.fail, self.refuse = list(epmc), list(pubmed), set(fail), set(refuse)
         self.meta = {h["pmid"]: h for h in meta}
         self.calls: list[str] = []
 
@@ -62,6 +63,8 @@ class World:
         self.calls.append(q)
         if any(f in q for f in self.fail):
             raise SourceUnavailable(q)
+        if any(f in q for f in self.refuse):
+            raise Refused(q)
         if raw:
             return JATS
         if url.endswith("esearch.fcgi"):
@@ -115,6 +118,7 @@ def test_every_logged_search_carries_a_tissue_cell_or_cites_anchor(monkeypatch, 
                 or '"fibroblast"' in q.query or '"basal cell"' in q.query)
 
 
+@pytest.mark.req("CORP-A23")
 @pytest.mark.req("SKC-IN-01")
 def test_restricted_aliases_are_proximity_only_in_c1(monkeypatch, tmp_path):
     c = _run(monkeypatch, tmp_path, World(),
@@ -228,12 +232,33 @@ def test_full_text_for_gated_oa_and_the_cooccurrence_index(monkeypatch, tmp_path
     assert all(rec["pmid:20"].text(s.section)[s.start:s.end] == s.text for s in got)
 
 
-def test_a_failed_full_text_is_logged_and_the_abstract_stays(monkeypatch, tmp_path):
-    w = World(epmc=[(_c3, [_hit(pmid="20", abstract="POSTN.", oa="Y", pmcid="PMC20")])],
-              fail={"PMC20"})
-    c = _run(monkeypatch, tmp_path, w)
-    assert [q.status for q in c.queries if q.channel == "fulltext"] == [QueryStatus.FAILED]
+def test_a_failed_full_text_is_logged_for_its_gene_and_tried_again(monkeypatch, tmp_path):
+    hits = [(_c3, [_hit(pmid="20", abstract="POSTN.", oa="Y", pmcid="PMC20")])]
+
+    def rows(c):
+        return [(q.gene, q.status, q.ids) for q in c.queries if q.channel == "fulltext"]
+    c = _run(monkeypatch, tmp_path, World(epmc=hits, fail={"PMC20"}))
+    assert rows(c) == [("POSTN", QueryStatus.FAILED, ("pmid:20",))]
     assert {r.uri: r for r in c.records}["pmid:20"].abstract == "POSTN."
+    assert "fulltext failed" in key_state(c, "POSTN", "Fibroblasts").gaps
+    c = _run(monkeypatch, tmp_path, World(epmc=hits))
+    assert rows(c) == [("POSTN", QueryStatus.OK, ("pmid:20",))] and c.find("pmid:20")[0].full_text
+
+
+def test_a_full_text_the_source_does_not_have_is_a_gap_but_is_not_asked_for_again(monkeypatch, tmp_path):
+    hits = [(_c3, [_hit(pmid="20", abstract="POSTN.", oa="Y", pmcid="PMC20")])]
+
+    class Gone(World):
+        def __call__(self, url, params, raw=False):
+            self.calls.append(url)
+            if raw:
+                raise C.NotThere(url)
+            return super().__call__(url, params)
+    _run(monkeypatch, tmp_path, Gone(epmc=hits))
+    again = Gone(epmc=hits)
+    c = _run(monkeypatch, tmp_path, again)
+    assert not [u for u in again.calls if "fullTextXML" in u]
+    assert "fulltext degraded" in key_state(c, "POSTN", "Fibroblasts").gaps
 
 
 @pytest.mark.req("PLAN-P3.1-01")

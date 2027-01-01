@@ -168,7 +168,7 @@ def path_for(interp: str | Path, record: InterpretationRecord,
     ``group`` separates two results of one task kind (two DE tables) sharing unit ids.
     """
     return Traced(Path(interp) / RECORDS_DIR / record.task_kind.value / group
-                  / f"{record.unit}.json")
+                  / f"{record.unit.replace('/', '%2F')}.json")
 
 
 def write(record: InterpretationRecord, interp: str | Path,

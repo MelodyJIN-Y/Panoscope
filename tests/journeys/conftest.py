@@ -28,14 +28,6 @@ def _repo_tree_untouched():
 
 
 @pytest.fixture
-def no_progress_sleep(monkeypatch):
-    """'Explore the demo' plays a 2.85 s progress animation; it reads, runs nothing."""
-    from panoscope.ui import onboarding
-
-    monkeypatch.setattr(onboarding, "_run_progress", lambda: None)
-
-
-@pytest.fixture
 def offline_user(tmp_path, monkeypatch) -> dict:
     """The ``isolated`` harness without its demo tree, for builder studies: own HOME,
     no model key, Europe PMC ids answered from the returned dict."""
@@ -43,7 +35,6 @@ def offline_user(tmp_path, monkeypatch) -> dict:
     from panoscope.corpus import exchange
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("PANOSCOPE_DATASET", raising=False)
     monkeypatch.setattr(loop, "has_model_key", lambda: False)
     ids: dict = {}

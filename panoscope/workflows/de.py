@@ -20,10 +20,9 @@ the checks and what blocked them.
 Three check states, not two (``types/contracts.CheckState``): every
 ``CANNOT_BE_SETTLED`` carries ``missing``, the named things that would settle it.
 
-Not owned here: the lattice, the join, the effect-size ladder. Two methods register
-into this workflow (``edger``, ``seurat_de``), picked by schema in
-``pipeline/stages/de.py``; their difference is in their declarations and reaches no
-branch here.
+Not owned here: the lattice, the join, the effect-size ladder. A method registers
+into this workflow (``edger``) and is picked by schema in ``pipeline/stages/de.py``;
+what it declares reaches no branch here.
 """
 
 from __future__ import annotations
@@ -237,7 +236,7 @@ def replicate_confound(ev: NormalisedEvidence, audit: DEAudit) -> Traced[CheckRe
         because=(str(cov),),
         missing=("per-sample effect sizes -- the same contrast run within each "
                  "sample; core/concordance.py reads those and reports divergence as "
-                 "a flag (agreement never raises confidence, ARCHITECTURE 9.10)",),
+                 "a flag (agreement never raises confidence)",),
         coverage=(cov,),
     )
     t.note("de:replicate_not_in_result", r.state.value, r.because, anchor)
@@ -404,7 +403,7 @@ class DEInterpretation:
         "Does this differential-expression result make sense, and what about it "
         "cannot be settled?"
     )
-    skill_path: str = "panoscope/skills/de-interpretation/SKILL.md"
+    skill_path: str = "panoscope/skills/differential-expression/SKILL.md"
 
     # ----------------------------------------------------------------------- #
     def interpret(self, ev: NormalisedEvidence, reference: Any) -> Traced[Finding]:
@@ -454,7 +453,7 @@ class DEInterpretation:
             return t.done(RivalResult(
                 alternative=alternative,
                 undecidable=("rivals for a comparison come from the data, not from "
-                             "reference data (ARCHITECTURE 9.6); no confound check "
+                             "reference data; no confound check "
                              f"is registered as {alternative!r}. Registered: "
                              f"{', '.join(c.id for c in CHECKS)}",),
             ))
@@ -524,7 +523,7 @@ class DEInterpretation:
                           empty_text="nothing was tested and found unchanged"),
                 BlockSpec("underpowered", "TOO LITTLE SIGNAL - {count}",
                           statuses=(MeasuredState.UNDERPOWERED,),
-                          empty_text="every on-panel gene cleared the floor"),
+                          empty_text="no gene is below what the test needs"),
                 BlockSpec("never_measured", "NEVER MEASURED - {count} off panel",
                           statuses=(MeasuredState.NEVER_MEASURED,),
                           empty_text="every gene asked about is on the panel"),

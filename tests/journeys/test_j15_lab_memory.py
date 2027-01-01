@@ -6,7 +6,7 @@ import json
 import pytest
 
 from tests.conftest import DEMO_ID, MINI_ID
-from tests.ui.screen import open_app, screen_text
+from tests.ui.screen import evidence_rows, open_app, run, screen_text
 
 
 def _save(study_id: str, **kw):
@@ -47,7 +47,8 @@ def test_a_lab_note_travels_to_the_next_study_and_a_cluster_note_never_does(
     Then the cluster note fires nowhere in B (not even on B's own c-ids), the lab note
     fires on every B cluster and is cited with the study it was formed on and its
     literature state visible; a note with an unrecognised scope fires nowhere; and no
-    note file was rewritten by any of it."""
+    note file was rewritten by any of it. The note names the type of B's own c1, so beside
+    ERBB2 it is held back, and said to be, until somebody asks to see that call."""
     from panoscope.agent import memory, tools
 
     cluster_note, lab_note = two_studies
@@ -67,11 +68,15 @@ def test_a_lab_note_travels_to_the_next_study_and_a_cluster_note_never_does(
     assert "no literature lookup completed" in line          # 'nobody looked', said so
 
     at = open_app("markers", cluster="c1", study=(str(isolated.root.parent), MINI_ID))
-    assert "in our hands" in screen_text(at)                    # shown beside ERBB2 in B
+    assert evidence_rows(at)["gene|g=gene:ERBB2"]["text"].endswith("held back") and "in our hands" not in screen_text(at)
+    at = run(run(at.toggle(key="rv_reveal_c1").set_value(True)))
+    row = evidence_rows(at)["gene|g=gene:ERBB2"]["text"]
+    assert f"{lab_note.claim} · noted in {DEMO_ID}; " in row and f"[note:{lab_note.id[:6]}]" in row
+    assert "panel differs (noted in a 280-gene panel, this study is a 9-gene panel)" in row       # stated, where it is used
     assert {p.name: p.read_bytes() for p in folder.glob("*.json")} == before
 
 
-@pytest.mark.req("ARCH-10.5-02", gap=True)
+@pytest.mark.req("ARCH-10.5-02")
 def test_a_measurement_that_contradicts_a_lab_note_flags_it_and_never_rewrites_it(
         isolated):
     """Given a lab note 'ERBB2 is not expressed by tumour epithelium in our hands',
@@ -81,6 +86,8 @@ def test_a_measurement_that_contradicts_a_lab_note_flags_it_and_never_rewrites_i
     note = _save(DEMO_ID, claim="ERBB2 is not expressed by tumour epithelium in our hands",
                  scope="lab", note_type="marker_convention", subject_markers=["ERBB2"])
     at = open_app("markers", cluster="c1", study=(str(isolated.root.parent), MINI_ID))
+    at = run(run(at.toggle(key="rv_reveal_c1").set_value(True)))     # it names the type of c1, so it waits until then
     text = screen_text(at)
-    assert note.claim in text
-    assert "contradicted" in text.lower(), text[:400]
+    assert note.claim in text and "contradicted by what this study measured" in text, text[:400]
+    from panoscope.agent import memory
+    assert memory.get_note(note.id) == note

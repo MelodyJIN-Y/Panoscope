@@ -17,7 +17,7 @@ from panoscope.ui import data_access as da
 
 def _expr_available() -> bool:
     try:
-        return da.marker_expr_df().shape[1] > 1
+        return len(da.available_expr_markers()) > 0
     except Exception:
         return False
 

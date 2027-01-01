@@ -54,7 +54,7 @@ MODES: dict[str, FailureMode] = _modes(
     FailureMode(
         "unit:transcript_bleed",
         "a marker supporting this unit also localises in a unit interdigitated with "
-        "it -- ARCHITECTURE 9.8's transcript bleed from a neighbour, which only "
+        "it -- transcript bleed from a neighbour, which only "
         "spatial data can tell apart from a genuine specificity problem",
         "look at the segmentation along the boundary between the two units before "
         "reading this marker as this unit's",
@@ -188,7 +188,7 @@ def explain(mode_id: str) -> Traced[FailureMode]:
     if mode is None:
         raise UnregisteredDetector(
             f"no failure mode registered as {mode_id!r}; known: {sorted(MODES)}. "
-            f"Undetected by design: {len(UNDETECTED)} of ARCHITECTURE 9.8's modes"
+            f"Undetected by design: {len(UNDETECTED)} of the known failure modes"
         )
     orphans = tuple(d for d in mode.detected_by if not _known(d))
     if orphans:

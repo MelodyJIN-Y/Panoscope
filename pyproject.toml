@@ -22,11 +22,16 @@ dependencies = [
 [project.optional-dependencies]
 # streamlit 1.63 is the oldest verified with `width="stretch"`.
 app     = ["streamlit>=1.63,<2", "plotly>=5.20,<8"]
-agent   = ["anthropic>=0.40,<2", "mcp>=1.2,<3", "python-dotenv>=1,<2"]
+# Only panoscope/agents/build.py uses deepagents (harness-design §9), so a break in a
+# pre-1.0 release stays in one file.
+agent   = ["anthropic>=1.4,<2", "mcp>=1.2,<3", "python-dotenv>=1,<2", "pydantic>=2.12,<3",
+           "langchain>=1.7.1,<2", "langchain-anthropic>=1.9.3,<2", "deepagents>=0.7.56,<0.8",
+           "langgraph>=1.3.6,<2", "langgraph-checkpoint-sqlite>=3.2,<4"]
 export  = ["python-docx>=1.1,<2", "fpdf2>=2.7,<3"]
-# BUILD-side only: writing a SpatialData store and scverse interop (ARCHITECTURE
-# §5.1). Reading Points needs only pyarrow (panoscope/data/spatial.py).
-spatial = ["spatialdata>=0.8,<1", "zarr>=3,<4"]
+# BUILD-side only: writing a SpatialData store, converting an instrument's folder into
+# one (panoscope/convert/) and scverse interop (ARCHITECTURE §5.1). Reading Points needs
+# only pyarrow (panoscope/data/spatial.py).
+spatial = ["spatialdata>=0.8,<1", "zarr>=3,<4", "scipy>=1.11,<2", "pydantic>=2.12,<3"]
 # Browser E2E (tests/browser, marker `browser`); then `playwright install chromium`.
 browser = ["pytest-playwright>=0.5,<1"]
 dev     = ["pytest>=8,<10", "pytest-cov>=5,<8", "pytest-xdist>=3.5,<4", "hypothesis>=6,<7", "ruff>=0.5,<1", "mypy>=1.10,<2"]
@@ -43,6 +48,11 @@ packages = ["panoscope"]
 # The study store never ships in the wheel.
 exclude = ["studies", "Raw_data_*", "jazzPanda output", "handoff", "context", "tests"]
 
+# What can break at run time, and nothing about style.
+[tool.ruff.lint]
+select = ["F", "E9"]
+per-file-ignores = { "tests/*" = ["F811"] }    # a fixture imported from another test file is named again as a parameter
+
 # --------------------------------------------------------------------------- #
 # No `pythonpath = .`: tests run against the INSTALLED package (pytest still puts
 # the rootdir on sys.path for the `tests` package).
@@ -50,7 +60,7 @@ exclude = ["studies", "Raw_data_*", "jazzPanda output", "handoff", "context", "t
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
-    "live: exercises the network / live PubMed MCP (deselect with -m \"not live\")",
+    "live: uses the network, and one test calls a paid model with your key; deselected unless -m names it",
     "req(*ids, gap=False): spec requirement ids from tests/requirements.toml; gap=True is a strict xfail",
     "journey: a whole biologist journey (Given/When/Then), runs in the default suite",
     "browser: Playwright E2E; deselected unless -m names it",

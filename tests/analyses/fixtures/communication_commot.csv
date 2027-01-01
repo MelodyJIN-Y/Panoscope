@@ -1,0 +1,5 @@
+ligand,receptor,source,target,commot_score,commot_pvalue
+Cxcl12,Cxcr4,Fibroblast,T cell,0.0009,0.04
+Tgfb1,Tgfbr1_Tgfbr2,Fibroblast,Endothelial cell,0.0012,0.01
+Cxcl12,Cxcr4,T cell,Fibroblast,0,1
+Ccl5,Ccr5,T cell,Macrophage,,

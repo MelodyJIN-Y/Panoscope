@@ -43,7 +43,7 @@
       "error": "",
       "answered": true,
       "answer": 21.4378453933592,
-      "reason": "observed in panel:xenium_hbreast",
+      "reason": "observed in panel:xenium_hbreast_sample1+detect:xenium_hbreast_sample1",
       "raw": ""
     },
     {
@@ -60,7 +60,7 @@
       "error": "",
       "answered": true,
       "answer": 13.4791912852199,
-      "reason": "observed in panel:xenium_hbreast",
+      "reason": "observed in panel:xenium_hbreast_sample1+detect:xenium_hbreast_sample1",
       "raw": ""
     },
     {
@@ -77,7 +77,7 @@
       "error": "",
       "answered": true,
       "answer": 12.0348354639908,
-      "reason": "observed in panel:xenium_hbreast",
+      "reason": "observed in panel:xenium_hbreast_sample1+detect:xenium_hbreast_sample1",
       "raw": ""
     },
     {
@@ -94,7 +94,7 @@
       "error": "",
       "answered": true,
       "answer": 7.87016752763267,
-      "reason": "observed in panel:xenium_hbreast",
+      "reason": "observed in panel:xenium_hbreast_sample1+detect:xenium_hbreast_sample1",
       "raw": ""
     },
     {
@@ -111,7 +111,7 @@
       "error": "",
       "answered": true,
       "answer": 7.83390226845543,
-      "reason": "observed in panel:xenium_hbreast",
+      "reason": "observed in panel:xenium_hbreast_sample1+detect:xenium_hbreast_sample1",
       "raw": ""
     },
     {
@@ -128,7 +128,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "ALB is never_measured in panel:xenium_hbreast; no statistic survives",
+      "reason": "ALB is never_measured in panel:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -145,7 +145,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "UMOD is never_measured in panel:xenium_hbreast; no statistic survives",
+      "reason": "UMOD is never_measured in panel:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -162,7 +162,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "NPHS2 is never_measured in panel:xenium_hbreast; no statistic survives",
+      "reason": "NPHS2 is never_measured in panel:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -179,7 +179,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "INS is never_measured in panel:xenium_hbreast; no statistic survives",
+      "reason": "INS is never_measured in panel:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -196,7 +196,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "MYH7 is never_measured in panel:xenium_hbreast; no statistic survives",
+      "reason": "MYH7 is never_measured in panel:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -213,7 +213,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "ADIPOQ is tested_absent in panel:xenium_hbreast; no statistic survives",
+      "reason": "ADIPOQ is never_measured in detect:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -230,7 +230,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "AKR1C1 is tested_absent in panel:xenium_hbreast; no statistic survives",
+      "reason": "AKR1C1 is never_measured in detect:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -247,7 +247,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "AKR1C3 is tested_absent in panel:xenium_hbreast; no statistic survives",
+      "reason": "AKR1C3 is never_measured in detect:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -264,7 +264,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "ALDH1A3 is tested_absent in panel:xenium_hbreast; no statistic survives",
+      "reason": "ALDH1A3 is never_measured in detect:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -281,7 +281,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "APOBEC3A is tested_absent in panel:xenium_hbreast; no statistic survives",
+      "reason": "APOBEC3A is never_measured in detect:xenium_hbreast_sample1; no statistic survives",
       "raw": ""
     },
     {
@@ -315,7 +315,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "c1: CANNOT BE SETTLED -- biological replicates 3/3 (floor 2) clears the floor, but this result reports one number per gene for the whole unit, so which replicate drives it is not in the table | missing: per-sample effect sizes -- the same contrast run within each sample; core/concordance.py reads those and reports divergence as a flag (agreement never raises confidence, ARCHITECTURE 9.10)",
+      "reason": "c1: CANNOT BE SETTLED -- biological replicates 3/3 (floor 2) clears the floor, but this result reports one number per gene for the whole unit, so which replicate drives it is not in the table | missing: per-sample effect sizes -- the same contrast run within each sample; core/concordance.py reads those and reports divergence as a flag (agreement never raises confidence)",
       "raw": ""
     },
     {
@@ -335,8 +335,8 @@
       "ok": true,
       "error": "",
       "answered": true,
-      "answer": "c1: panel-scoped, not transcriptome-wide -- panel:xenium_hbreast genes with a result in c1 8/280 (floor 1). Every absence below is an absence from this panel. 2 canonical gene(s) for the affected process were never measured: ALB, UMOD",
-      "reason": "panel:xenium_hbreast genes with a result in c1 8/280 (floor 1); never on panel:xenium_hbreast: ALB, UMOD -- their absence from this result argues nothing",
+      "answer": "c1: panel-scoped, not transcriptome-wide -- panel:xenium_hbreast_sample1 genes with a result in c1 8/280 (floor 1). Every absence below is an absence from this panel. 2 canonical gene(s) for the affected process were never measured: ALB, UMOD",
+      "reason": "panel:xenium_hbreast_sample1 genes with a result in c1 8/280 (floor 1); never on panel:xenium_hbreast_sample1: ALB, UMOD -- their absence from this result argues nothing",
       "raw": ""
     },
     {
@@ -353,7 +353,7 @@
       "error": "",
       "answered": false,
       "answer": null,
-      "reason": "c1: panel-scoped, not transcriptome-wide -- panel:xenium_hbreast genes with a result in c1 8/280 (floor 1). Every absence below is an absence from this panel. | missing: the canonical gene list for the affected process: without it, which canonical genes were never measured cannot be stated, and a reader will read this panel as the transcriptome",
+      "reason": "c1: panel-scoped, not transcriptome-wide -- panel:xenium_hbreast_sample1 genes with a result in c1 8/280 (floor 1). Every absence below is an absence from this panel. | missing: the canonical gene list for the affected process: without it, which canonical genes were never measured cannot be stated, and a reader will read this panel as the transcriptome",
       "raw": ""
     },
     {

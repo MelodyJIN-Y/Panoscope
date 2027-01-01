@@ -1,11 +1,9 @@
 """``panel_hits`` is a capability-frame count, not the result's word for itself.
 
 The enrichment engine used to read ``n_overlap`` — jazzPanda's own count of a set's
-genes on the panel. That credits a set with genes the measurement never usably saw:
-49 of the demo's 280 panel genes (17.5%) yield no usable spatial signal, and a set
-whose footprint includes them was never measurable to that depth however the panel
-was designed. It is the panel-absence rule broken in the arithmetic rather than in a
-sentence, which is worse, because every number downstream still looks well formed.
+genes on the panel. jazzPanda gave 49 of the demo's 280 panel genes (17.5%) to no
+cluster, and a set must not pass a floor on genes that mark nothing here. That would
+be worse than a wrong sentence, because every number downstream still looks well formed.
 
 ``agent/enrichment._load_jazzpanda_rows`` now recounts every row's ``genes_tested``
 against EVERY gene frame the study declares, through the same
@@ -15,11 +13,10 @@ against EVERY gene frame the study declares, through the same
   ``n_overlap`` on 35 of 70 rows — the second half matters, because a test that only
   checked "panel_hits == the frame count" would also pass if the frame count happened
   to equal ``n_overlap`` everywhere, and would then be proving nothing;
-* the LEADING EDGE goes through the same frames, which the first version of this
-  change forgot: ``panel_hits`` was recounted and ``genes_selected`` was not, so a
-  record could say "3 of 36 genes usably measured" and then name four drivers, two
-  of them rejected by the detectability frame. Those genes are also what
-  ``ui/enrichment_spatial`` plots;
+* the LEADING EDGE goes through the same frames, so both floors count the same genes.
+  Those are also what ``ui/enrichment_spatial`` plots;
+* what the method scored and selected stays on the record beside those two, because
+  that is what made the score;
 * the loud failures: a result with no ``genes_tested``, and a study with no gene
   frame, both raise rather than quietly counting zero;
 * the committed artifacts carry no band — on every unit, in the JSON and in the CSV.
@@ -117,7 +114,8 @@ def test_the_built_evidence_carries_the_frame_count_through_to_every_pathway():
             row = by_key[(ce.cluster, p.gene_set)]
             assert p.panel_hits == _in_frame(_split(row["genes_tested"]), world)
             assert p.panel_coverage == p.panel_hits / p.set_size_full
-            assert f"{p.panel_hits} of {p.set_size_full}" in p.panel_scope_caveat
+            assert f"{p.genes_scored} of {p.set_size_full}" in p.panel_scope_caveat
+            assert p.genes_scored == len(_split(row["genes_tested"])) and p.drivers == _split(row["genes_selected"])
 
 
 @_needs_result
@@ -248,13 +246,8 @@ def test_the_leading_edge_names_only_genes_the_frames_admit_on_every_unit():
 
 @_needs_result
 def test_the_build_says_out_loud_how_many_drivers_the_frames_rejected(tmp_path, capsys):
-    """The rejected count exists in exactly one place, and the build prints it.
-
-    It cannot live on ``PathwayEvidence``: a record rebuilt from disk carries the
-    admitted genes only, so a field derived from the raw selection would come back
-    as zero and read as "nothing was rejected". The build still has the raw rows, so
-    this is where the number is said -- and silence here would mean "nobody looked",
-    which is the same failure the panel-hit line exists to prevent.
+    """Each record names the genes that its floors leave out, and the build says how many there are in all. Silence
+    here would mean "nobody looked", which is the same failure the panel-hit line exists to prevent.
     """
     from panoscope.pipeline.stages.enrichment import run_enrichment
 
@@ -271,6 +264,36 @@ def test_the_build_says_out_loud_how_many_drivers_the_frames_rejected(tmp_path, 
     assert (f"leading edge, capability frames: {expected_genes} of ") in out, out
     assert f"rejected across {expected_rows} of " in out, out
     assert expected_genes and expected_rows, "nothing rejected: the check is vacuous"
+
+
+def test_a_record_keeps_what_the_method_scored_beside_what_the_floors_count():
+    """Ungated, on the invented study. Its gene SYNG10 is on the panel and was given to no cluster: the floors leave it
+    out, and the record still says that the score came from it."""
+    from panoscope.pipeline.serialize import enrichment_from_dict, enrichment_to_dict
+
+    with cfg.use_study("synthetic_multisample_fixture"):
+        ce = E.enrichment_for_cluster("c1")
+    assert enrichment_from_dict(json.loads(json.dumps(enrichment_to_dict(ce)))) == ce       # a record from disk says the same
+    alpha, gamma = (next(p for p in ce.all_tested if p.gene_set == s) for s in ("SYNSET_ALPHA", "SYNSET_GAMMA"))
+    assert (alpha.panel_hits, alpha.genes_scored, alpha.left_out) == (3, 4, ("SYNG10",))
+    assert (gamma.panel_hits, gamma.leading_edge, gamma.tier) == (0, (), "untestable")
+    assert gamma.genes_scored == 3 and gamma.drivers == ("SYNG10", "SYNG11", "SYNG12")
+    assert "only 3 of 60 genes" in gamma.panel_scope_caveat
+
+
+def test_a_comparison_of_two_builds_names_the_genes_that_the_page_names(tmp_path):
+    from panoscope.cli import _differences
+    from panoscope.pipeline.serialize import enrichment_to_dict
+
+    with cfg.use_study("synthetic_multisample_fixture"):
+        now = enrichment_to_dict(E.enrichment_for_cluster("c1"))
+    before = now | {"all_tested": [{k: v for k, v in p.items() if k not in ("genes_selected", "left_out")} for p in now["all_tested"]]}
+    for name, build in (("before", before), ("now", now)):
+        (tmp_path / name / "interp" / "enrichment").mkdir(parents=True)
+        (tmp_path / name / "interp" / "enrichment" / "c1.json").write_text(json.dumps(build))
+        (tmp_path / name / "manifest.json").write_text("{}")
+    [gamma] = [x for x in _differences(tmp_path / "before", tmp_path / "now")[0] if "SYNSET_GAMMA" in x]
+    assert gamma.endswith("through SYNG10, SYNG11, SYNG12")
 
 
 # --------------------------------------------------------------------------- #

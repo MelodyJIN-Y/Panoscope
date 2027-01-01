@@ -1,0 +1,4 @@
+smoothie_module,hub_gene,members,n_genes,rescaled_weighted_degree,weighted_degree,degree,margin_score
+1,COL1A1,COL1A1;COL1A2;DCN;LUM,4,2.31,3.9,6,0.82
+2,EPCAM,EPCAM;KRT8;KRT19,3,1.42,2.2,3,0.64
+3,CD3E,CD3E;TRAC,2,,0.7,1,0.31

@@ -211,7 +211,7 @@ def test_the_missing_and_the_empty_detectability_frame_are_different_blockers(
     empty = _store(tmp_path, "nosig", manifest=manifest, panel=["AAA"],
                    markers=[("AAA", NO_SIGNAL, 0.0, 0.0)])
     problems = ADAPTER.validate(empty)
-    assert any("the detectability frame is empty" in p for p in problems)
+    assert any("the detectability frame is empty" in p and "gives no gene to a cluster -- 1 of 1 row(s) name no cluster." in p for p in problems)
     assert not any("no method result" in p for p in problems)
 
 

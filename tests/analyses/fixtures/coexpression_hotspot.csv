@@ -1,0 +1,4 @@
+hotspot_module,top_gene,C,Z,Pval,FDR,members,n_genes
+1,PECAM1,0.11,46.2,0,0,PECAM1;VWF;KDR,3
+2,MS4A1,0.06,30.7,1e-200,2e-199,MS4A1;CD79A,2
+3,KIT,,,,,KIT;TPSAB1,2

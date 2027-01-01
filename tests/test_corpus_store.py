@@ -6,11 +6,13 @@ All records here are SYNTHETIC ("1000000x" is not a PubMed id); nothing is fetch
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
+import sqlite3
 
 import pytest
 
-from panoscope.corpus.retrieve import Support, key_state
+from panoscope.corpus.retrieve import Support, coverage, key_state, search
 from panoscope.corpus.store import (
     Corpus, CorpusVersion, Disposition, QueryRun, QueryStatus, SourceRecord,
     Statement, UnboundSpan, load, log_hash, save,
@@ -31,6 +33,7 @@ HGNC = QueryRun(query="hgnc symbol GENEX", channel="vocab:hgnc", gene="GENEX",
                 total=1, retrieved=1)
 CENSUS = QueryRun(query='"GENEX"[tiab] AND ("breast"[tiab])', channel="census",
                   gene="GENEX", total=12)
+GATE = QueryRun(query="prefilter gate for GENEX", channel="gate", gene="GENEX")
 VERSION = CorpusVersion(study="s1", conditions=(("tissue", "breast"),),
                         reference=(("lab", "abc"),), generator="model/route",
                         query_log_hash=log_hash((RUN,)), built_at="2026-11-08")
@@ -41,6 +44,17 @@ def test_the_store_round_trips_every_table_through_sqlite(tmp_path):
     c = Corpus(records=(REC,), statements=(STMT,), queries=(CENSUS, RUN),
                ledger=(Disposition(REC.uri, "READ:1:0"),), version=VERSION, built="x")
     assert load(save(c, tmp_path / "corpus.sqlite")) == c
+
+
+def test_a_corpus_written_before_there_were_two_depths_reads_as_full(tmp_path):
+    c = Corpus(records=(REC,), statements=(STMT,))
+    p = save(c, tmp_path / "corpus.sqlite")
+    with sqlite3.connect(p) as db:
+        ((row,),) = db.execute("SELECT data FROM statements").fetchall()
+        old = json.loads(row)
+        assert old.pop("depth") == "full"
+        db.execute("UPDATE statements SET data = ?", (json.dumps(old),))
+    assert load(p) == c
 
 
 def test_a_statement_not_verbatim_at_its_offsets_is_refused():
@@ -70,7 +84,8 @@ def test_a_partial_retrieval_must_say_truncated_and_a_query_must_be_exact():
 
 
 def test_built_at_is_outside_the_version_content_hash():
-    assert dataclasses.replace(VERSION, built_at="later").content_hash == VERSION.content_hash
+    assert dataclasses.replace(VERSION, built_at="later",
+                               genes=(("full", 3),)).content_hash == VERSION.content_hash
     assert dataclasses.replace(VERSION, generator="other").content_hash != VERSION.content_hash
 
 
@@ -88,21 +103,21 @@ def test_each_key_resolves_to_one_of_three_states_and_reads_without_novelty():
     assert found.state is Support.FOUND and found.statements == (STMT,)
 
     rival = dataclasses.replace(RUN, cell_type="T cells", ids=())
-    thin = key_state(Corpus(queries=(HGNC, CENSUS, rival)), "GENEX", "T cells")
-    assert thin.state is Support.NONE_FOUND and "incomplete search" in thin.reads_as
-    assert not re.search(r"\bthin\b", thin.reads_as)      # no SATURATED stop exists yet
+    thin = key_state(Corpus(queries=(HGNC, CENSUS, rival, GATE)), "GENEX", "T cells")
+    assert key_state(Corpus(queries=(HGNC, CENSUS, rival, GATE)), "GENEX", "T_Cells").state is thin.state     # one type, two spellings
+    assert thin.state is Support.NONE_FOUND and "literature is thin" in thin.reads_as
 
     failed = dataclasses.replace(CENSUS, status=QueryStatus.FAILED)
-    partial = key_state(Corpus(queries=(HGNC, failed, rival)), "GENEX", "T cells")
-    assert partial.state is Support.NONE_FOUND and partial.gaps == ("census failed",)
+    partial = key_state(Corpus(queries=(HGNC, failed, rival, GATE)), "GENEX", "T cells")
+    assert partial.state is Support.NOT_BUILT and partial.gaps == ("census failed",)
     assert "incomplete search" in partial.reads_as
     assert not re.search(r"\bthin\b", partial.reads_as)
 
     cut = dataclasses.replace(rival, total=300, retrieved=200, status=QueryStatus.TRUNCATED)
-    assert key_state(Corpus(queries=(HGNC, CENSUS, cut)), "GENEX", "T cells"
+    assert key_state(Corpus(queries=(HGNC, CENSUS, cut, GATE)), "GENEX", "T cells"
                      ).gaps == ("C1 truncated",)
     assert key_state(Corpus(queries=(rival,)), "GENEX", "T cells"
-                     ).gaps == ("vocab:hgnc not run", "census not run")
+                     ).gaps == ("vocab:hgnc not run", "census not run", "gate not run")
 
     unbuilt = key_state(Corpus(queries=(CENSUS,)), "GENEX", "B cells")
     assert unbuilt.state is Support.NOT_BUILT and "cannot settle" in unbuilt.reads_as
@@ -147,3 +162,25 @@ def test_notes_from_a_corpus_build_of_a_study_in_the_checkout_go_to_the_user_roo
     assert paths.notes_json(cfg.DATASET_ID, "gene_notes.json", repo) == mine
     assert paths.notes_json("s", "gene_notes.json", tmp_path / "other").parent == \
         tmp_path / "other" / "s" / "interp"                  # outside the checkout: unchanged
+
+
+def test_a_paper_is_found_by_what_was_read_in_it_under_any_name_of_the_gene():
+    """KRT14 stands only in the full text, and KARS is what an older panel calls KARS1. Neither is thin literature."""
+    body = "K14 marks basal cells. Lysyl-tRNA synthetase was high in basal cells."
+    paper = SourceRecord(uri="pmid:10000003", title="The epithelium", abstract="Breast samples were profiled.", full_text=body,
+                         via="FakeConnector", open_access=True)
+    other = SourceRecord(uri="pmid:10000004", title="KRT14 in skin", abstract="KRT14 and KRT14.", via="FakeConnector")
+
+    def said(gene, span):
+        a = body.index(span)
+        return Statement(uri=paper.uri, gene=gene, cell_type="Myoepithelial", tissue="breast", predicate="MARKS", stance="supports",
+                         span=span, start=a, end=a + len(span), section="full_text")
+    rows = [QueryRun(f"{ch} {g}", ch, g, cell, total=n, retrieved=n, ids=(paper.uri,) * n) for g in ("KRT14", "KARS") for ch, cell, n in (
+        ("vocab:hgnc", "", 0), ("census", "", 0), ("C1", "Myoepithelial", 1), ("gate", "", 1), ("read", "", 1))]
+    held = Corpus(records=(other, paper), queries=tuple(rows), statements=(
+        said("KRT14", "K14 marks basal cells."), said("KARS", "Lysyl-tRNA synthetase was high in basal cells.")))
+    for asked in (["KRT14"], ["KARS"], ["KARS1"]):
+        got = search(held, asked).value
+        assert got.state is Support.FOUND and got.hits[0].record is paper, asked       # what was read in it comes first
+        assert key_state(held, asked[0], "Myoepithelial").state is Support.FOUND and coverage(held, asked)[asked[0]] == "full"
+    assert "never searched for" in search(held, ["KRT5"]).value.reads_as

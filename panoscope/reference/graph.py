@@ -308,14 +308,17 @@ class Lookup:
     @property
     def reads_as(self) -> str:
         """The sentence a reviewer sees. Never "does not exist"."""
+        name = self.entity.id.replace("_", " ")
         if self.presence is Presence.IN_REFERENCE:
-            return (f"{self.entity} is in reference data "
+            return (f"{name} is in reference data "
                     f"({', '.join(self.consulted)})")
         if self.presence is Presence.NOT_IN_REFERENCE:
-            return (f"{self.entity} is not in reference data "
+            return (f"{name} is not in reference data "
                     f"({', '.join(self.consulted)}) -- this says nothing about "
                     "whether it exists or occurs here")
-        return (f"no reference source could be read for {self.entity} "
+        if self.consulted:                       # some were read, so it is not true that none was
+            return f"{name} may be in reference data that could not be read here ({', '.join(self.unavailable)})"
+        return (f"no reference source could be read for {name} "
                 f"({', '.join(self.unavailable) or 'none registered'}) -- "
                 "reference data was not consulted")
 

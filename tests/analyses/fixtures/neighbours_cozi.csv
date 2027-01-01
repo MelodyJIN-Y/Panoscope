@@ -1,0 +1,5 @@
+index_cell_type,neighbor_cell_type,n_index_cells,n_neighbor_cells,n_index_cells_with_neighbor,n_index_neighbor_edges,zscore,cond_ratio
+T cell,B cell,400,250,180,520,6.3,0.45
+T cell,Tumour cell,400,2100,90,110,-8.7,0.225
+B cell,T cell,250,400,140,430,5.1,0.56
+Mast cell,Mast cell,2,2,0,0,,0

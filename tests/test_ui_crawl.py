@@ -1,8 +1,7 @@
 """The interactive surface, crawled and fuzzed -- what nobody thought to assert.
 
-``test_interactive_journey.py`` clicks the widgets I chose and asserts the 31
-things I thought of. By construction it cannot find breakage I did not predict.
-This file does the complement: drive EVERY widget, and after each interaction
+The journeys click the widgets I chose and assert the things I thought of. By
+construction they cannot find breakage I did not predict. This file does the complement: drive EVERY widget, and after each interaction
 check a handful of rules that must hold no matter what was clicked.
 
 **The invariants are the artifact, not the crawler.** The first version of this
@@ -21,10 +20,8 @@ Two layers, because each sees what the other cannot:
   Finds order-dependent breakage (pin -> switch unit -> pin again) that no
   single-click test can reach.
 
-Neither renders HTML, so neither can see layout, CSS, or whether the review
-cockpit's ``?sign=cN`` links exist at all -- that table is pure HTML and the
-journey fakes the click with a query param. That gap needs a browser and is
-not covered here.
+Neither renders HTML, so neither can see layout, CSS, or whether a link in the
+Summary's table leads anywhere. That needs a browser: ``tests/browser``.
 """
 
 from __future__ import annotations
@@ -35,16 +32,18 @@ import re
 
 import pytest
 
+from tests.conftest import DEMO_ID
+
 APP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "panoscope", "app.py")
 
 KINDS = ("button", "checkbox", "selectbox", "radio", "slider", "multiselect",
-         "toggle", "text_input", "text_area", "number_input", "select_slider")
+         "toggle", "text_input", "text_area", "number_input", "select_slider", "chat_input")
 
 #: One widget per control FAMILY in the default suite. The marker pane carries ~100
 #: widgets, ~90 of them homogeneous ``sfsel_gene|...`` evidence rows; the first 10
 #: in tree order were all nav and rail buttons, so the crawl never touched a review
-#: control, a pin row, the bin radio or the chat form. A family is the key with its
+#: control, a pin row, the bin radio or the conversation. A family is the key with its
 #: per-instance suffix removed (the gene after ``|``, the ``_cN`` cluster, a nonce).
 #: The sample is REPORTED rather than silent -- a bounded sweep that reads as
 #: exhaustive is how a gap hides. Set PANOSCOPE_UI_CRAWL_FULL=1 for every widget.
@@ -65,8 +64,8 @@ CONTROL = re.compile(r"NegControl|Blank ?Codeword|Unassigned ?Codeword", re.I)
 VIEW_CONTROL = re.compile(r"bin|view|toggle|sample|scale|zoom|size|mode|layer")
 NUM = re.compile(r"-?\d+\.\d{2,4}")
 BIN_SCALE = re.compile(r"max -?\d+\.\d+ tx/um2")
-#: "None of the resolved papers support..." is English, not a leaked value.
-PROSE_NONE = re.compile(r"\bNone of\b")
+#: "None of the resolved papers support...", "None found among..." is English, not a leaked value.
+PROSE_NONE = re.compile(r"\bNone (?:of|found among)\b")
 
 
 @pytest.fixture(autouse=True)
@@ -83,8 +82,8 @@ def _isolated_context(tmp_path_factory, monkeypatch):
                        str(tmp_path_factory.mktemp("context")))
 
 
-#: Page states a clean load cannot reach: the Summary drill-down (with its sign-off
-#: and editor widgets) and the Markers stage after a pin (the bin radio).
+#: Page states a clean load cannot reach: one cluster's own page on the Summary, and
+#: the Markers stage after a pin (the bin radio).
 _VARIANTS = {"drill": {"sum_active_section": "c9"}, "pinned": {}}
 
 
@@ -170,9 +169,22 @@ def _drive(kind: str, w) -> bool:
             w.set_value((w.value or 0) + 1); return True
         except Exception:  # noqa: BLE001
             return False
-    if kind in ("text_input", "text_area"):
+    if kind in ("text_input", "text_area", "chat_input"):
         w.set_value("which markers support this call?"); return True
     return False
+
+
+def _redraw(at, kind: str) -> None:
+    """Draw the page after the interaction. A question is answered in the background, so wait for the answer."""
+    at.run()
+    if kind == "chat_input":
+        from panoscope.agent import config as cfg
+        from panoscope.data.study import Study
+        from panoscope.ui import data_access as da
+
+        with cfg.use_study(Study.open(DEMO_ID)):       # this test's copy, never the one a test before it left open
+            da.session().wait(60)
+        at.run()
 
 
 def _violations(at, key: str, before: str) -> list[str]:
@@ -222,16 +234,18 @@ def _pages() -> list[str]:
 
     return (list(nav.ONBOARDING_PAGES) + [nav.SUMMARY_PAGE, f"{nav.SUMMARY_PAGE}#drill"]
             + sorted(w.uispec().workflow_id for w in workflows.WORKFLOWS.values())
-            + ["markers#pinned"])
+            + ["more", "markers#pinned"])
 
 
 def _reset(studies) -> None:
-    """A fresh copy of the study tree, so one crawled click cannot hide the next widget."""
+    """A fresh copy of the study tree and no case, so one crawled click cannot hide the next widget."""
     import shutil
 
+    from panoscope.cases.store import context_dir
     from tests.conftest import clear_all_caches, copy_studies
 
     shutil.rmtree(studies)
+    shutil.rmtree(context_dir() / "cases", ignore_errors=True)
     copy_studies(studies)
     clear_all_caches()
 
@@ -260,7 +274,7 @@ def test_every_widget_holds_the_invariants(page: str, app_tree, capsys) -> None:
     for kind, w in chosen:
         key = getattr(w, "key", None) or f"<{kind}>"
         fam = _family(kind, getattr(w, "key", None))
-        _reset(app_tree)        # a Defer or a sign-off persists; the next click starts clean
+        _reset(app_tree)        # a decision persists; the next click starts clean
         at = _at(page)
         # By family, not key: a nonce-keyed widget (a draft card) gets a new key per load.
         target = next((x for k2, x in _widgets(at)
@@ -271,7 +285,7 @@ def test_every_widget_holds_the_invariants(page: str, app_tree, capsys) -> None:
         try:
             if not _drive(kind, target):
                 continue
-            at.run()
+            _redraw(at, kind)
         except Exception as e:  # noqa: BLE001 - an interaction that throws IS the finding
             broken.append(f"{key}: {type(e).__name__}: {e}")
             continue
@@ -303,7 +317,7 @@ def test_click_sequences_hold_the_invariants(page: str, app_tree) -> None:
             try:
                 if not _drive(kind, w):
                     continue
-                at.run()
+                _redraw(at, kind)
             except Exception as e:  # noqa: BLE001
                 broken.append(f"seed={seed} {path + [key]}: {type(e).__name__}: {e}")
                 break
@@ -321,7 +335,7 @@ def test_a_repeated_gene_in_the_url_does_not_abort_the_page(app_tree):
     ``?m=ERBB2,ERBB2`` was stored verbatim, the small-multiples emitted two
     charts with the same element key, and Streamlit raised
     ``StreamlitDuplicateElementKey`` -- which aborts the script, so everything
-    below it, the chat pane included, silently disappeared. Reproduced:
+    below it, the conversation included, silently disappeared. Reproduced:
     ``key='pano_density_gene_ERBB2_25'``.
     """
     from streamlit.testing.v1 import AppTest
@@ -333,5 +347,5 @@ def test_a_repeated_gene_in_the_url_does_not_abort_the_page(app_tree):
     at.run()
 
     assert not at.exception, [str(e.value)[:160] for e in at.exception]
-    # ...and the page is whole, not truncated at the abort point.
-    assert len(at.markdown) > 300, len(at.markdown)
+    # ...and the page is whole, not truncated at the abort point: the last figure is there, and so is the conversation.
+    assert any("Expression across clusters" in m.value for m in at.markdown) and at.chat_input(key="ask")

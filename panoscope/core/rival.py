@@ -20,11 +20,12 @@ Reference data selects; it never supplies a value. ``canonical_call`` and
 ``ev.items``. A canonical marker this unit did not report becomes an ``EvidenceItem``
 with no statistic.
 
-Not here: deriving the rival (the workflow's question) and prose (rendering).
+Not here: prose (rendering).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from panoscope.core.measure import resolve
@@ -92,6 +93,22 @@ def _unreported(symbol: str, statistic_name: str, world: MeasuredWorld,
                                statistic_name=statistic_name, measured=m))
 
 
+def competitor(ev: NormalisedEvidence, call: str, canonical: Mapping[str, Iterable[str]]) -> Traced[str | None]:
+    """The other cell type to test the call against: the first one that a marker of this unit, strongest first, is a
+    reference marker of. ``None`` when they all point at the call. It picks the question, never the answer."""
+    t, here = Trace(), ref(ev.unit_subject)
+    marks = {name: frozenset(map(_norm, genes)) for name, genes in canonical.items() if name != call}
+    for i in ev.items:
+        if i.measured.carries_number:
+            for name, genes in marks.items():
+                if _norm(i.subject.display()) in genes:
+                    t.note("rival:asked", name, (f"{i.subject.display()} is a marker of {ev.unit} and a reference marker of {name}",),
+                           (here, ref(i.subject)))
+                    return t.done(name)
+    t.note("rival:none", "none", (f"no marker of {ev.unit} is a reference marker of a cell type other than {call}",), (here,))
+    return t.done(None)
+
+
 def rival_test(ev: NormalisedEvidence, call: str, alternative: str,
                canonical_call: tuple[str, ...], canonical_rival: tuple[str, ...],
                world: MeasuredWorld, floor: int = 1) -> Traced[Rivalry]:
@@ -151,7 +168,7 @@ def rival_test(ev: NormalisedEvidence, call: str, alternative: str,
     )
     because = (f"{alternative}: {cov}",)
     # The out-of-frame markers are named on EVERY verdict, not only when they decide
-    # it. ``agent/skeptic.py``'s elif chain reached its off-panel branch only when
+    # it. An earlier elif chain reached its off-panel branch only when
     # nothing localised elsewhere, so a rival that was ruled out on four panel markers
     # never mentioned the fifth that was never measured. WHICH frame refused each one
     # is already in the ``measure:*`` decision that adjudicated it, and is not

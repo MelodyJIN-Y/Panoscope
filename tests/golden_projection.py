@@ -130,9 +130,9 @@ def normalise(value: Any) -> Any:
 # The raw numbers ARE committed though: ``interp/enrichment/c*.json`` persists
 # every ``PathwayEvidence`` in ``all_tested``, including the untestable ones, and
 # carries each row's untouched source fields (score, p, q, panel_hits,
-# set_size_full, leading_edge, gc_corr). Those fields are copied verbatim from the
-# CSV and never derived, so reversing them back into raw-row shape yields exactly
-# the rows the adapter would have read.
+# set_size_full, genes_selected, left_out, gc_corr). Those fields are copied verbatim
+# from the CSV and never derived, so reversing them back into raw-row shape yields
+# exactly the rows the adapter would have read.
 #
 # Everything DERIVED is then recomputed live: tier, caveats, panel_coverage, the
 # panel-scoped caveat, the census, verify, the source trace and the cross-cluster
@@ -181,7 +181,9 @@ def _raw_rows_from_committed() -> dict[str, list[dict[str, Any]]]:
                 # deliberately refuses. ``panel_hits`` in a committed record is
                 # already the frame count, so this round-trips exactly.
                 E.PANEL_HITS_IN_FRAME: p.panel_hits,
-                "genes_selected": ",".join(p.leading_edge),
+                "genes_selected": ",".join(p.genes_selected),
+                # Of the tested genes a record names only those that the frames refuse.
+                "genes_tested": ",".join(p.left_out),
                 "test_statistic": p.score,
                 "p_value": p.p_value,
                 "p_adj_bh": p.q_value,
@@ -221,6 +223,14 @@ def pinned_enrichment():
         E.all_enrichments = original
 
 
+def enrichment_view(e: Any) -> dict[str, Any]:
+    """One cluster's gene sets as they are pinned. The two lists that the method itself wrote stay out: they are copied
+    input. What is worked out from them is in: the leading edge, the tier, the sentence."""
+    d = serialize.enrichment_to_dict(e)
+    return d | {part: [{k: v for k, v in p.items() if k not in ("genes_selected", "left_out")} for p in d[part]]
+                for part in ("enriched", "suggestive", "all_tested")}
+
+
 # --------------------------------------------------------------------------- #
 # Projection
 # --------------------------------------------------------------------------- #
@@ -256,9 +266,7 @@ def build_projection() -> dict[str, Any]:
         "calibration_table": calibration_mod.calibration_markdown(verdicts).splitlines(),
         # --- the enrichment workflow (CHARACTERISATION) ------------------- #
         "enrichment_csv_columns": list(export.PROFILES[TaskKind.CHARACTERISATION].names),
-        "enrichment": normalise(
-            {e.cluster: serialize.enrichment_to_dict(e) for e in enrichments}
-        ),
+        "enrichment": normalise({e.cluster: enrichment_view(e) for e in enrichments}),
         "enrichment_csv": enrichment_csv,
         "pathway_themes": normalise(serialize.pathway_themes_to_dict(themes)),
     }

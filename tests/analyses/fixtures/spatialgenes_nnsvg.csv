@@ -1,0 +1,4 @@
+gene_id,gene_name,feature_type,sigma.sq,tau.sq,phi,loglik,runtime,mean,var,spcov,prop_sv,loglik_lm,LR_stat,rank,pval,padj
+id1,EPCAM,Gene Expression,0.6,0.4,2.1,-300.1,0.4,1.5,1,0.516,0.6,-420.3,240.4,1,0,0
+id2,ACTB,Gene Expression,0.02,0.98,30.2,-610.4,0.3,3.1,1,0.046,0.02,-611,1.2,2,0.549,0.549
+id3,LUM,Gene Expression,NA,NA,NA,NA,NA,0.2,NA,NA,NA,-200.8,NA,NA,NA,NA

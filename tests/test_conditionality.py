@@ -41,7 +41,7 @@ def _hb():
 # 1. The gate
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("cond", [None, "", {}, 0, ("drawn", "denominator")])
-@pytest.mark.req("ARCH-13.2-01")
+@pytest.mark.req("ARCH-13.2-01", "IMPL-4-01")
 def test_a_figure_with_no_conditionality_refuses_to_draw(cond):
     """The headline claim. Nothing that is not a Conditionality gets drawn."""
     with pytest.raises(UndrawableFigure):
@@ -135,7 +135,7 @@ def _records() -> dict[str, Conditionality]:
             n_bg_drawn=45_000, n_bg_total=153_567,
         ),
         "cluster_umap": cnd.cluster_umap_cond(
-            cluster="c1", n_total=166_363, n_selected=4_812,
+            cluster="c1", n_total=166_363, n_selected=4_812, n_in_none=7_984,
             n_bg_drawn=45_000, n_bg_total=161_551,
         ),
         "feature_umap": cnd.feature_umap_cond(
@@ -185,6 +185,8 @@ def test_panel_denominator_follows_the_file_not_a_constant(monkeypatch):
 
     monkeypatch.setattr(da, "panel_names", lambda: ["A", "B", "C", "D", "E", "F", "G"])
     assert "a 7-gene targeted panel" in cnd._panel_scope()
+    monkeypatch.setattr(da, "panel_names", lambda: list(map(str, range(18_000))))       # a whole-transcriptome study
+    assert "the 18,000 genes that were measured" == cnd._panel_scope()
     assert "280" not in cnd.gene_density_cond(gene="X", hb=_hb(), bin_um=50).denominator
 
 
@@ -243,11 +245,10 @@ def test_the_enrichment_panels_disclaim_the_enrichment_statistic():
         assert "not the enrichment score" in _records()[key].not_this
 
 
-def test_the_dotplot_admits_it_derives():
-    """The one figure on the stage that computes rather than renders. R5 says
-    plots do not derive; this one does, and the caption says so out loud."""
+def test_the_dotplot_says_when_its_mean_and_percentage_were_counted():
+    """R5: plots do not derive. The build counted both, and the figure only reads them."""
     rec = _records()["dotplot"]
-    assert "computed in the renderer" in rec.transform
+    assert "when the study was built" in rec.transform and "renderer" not in rec.transform
     assert "no glm_coef" in rec.not_this
 
 
@@ -292,7 +293,7 @@ def test_the_caption_is_rendered_under_the_panel():
     assert "title=" in md  # the full record hover-expands
 
 
-def test_the_set_density_count_comes_from_the_frames_that_were_summed(tmp_path):
+def test_the_set_density_count_comes_from_the_frames_that_were_summed(tmp_path, monkeypatch):
     """The count in the caption is a DERIVED statistic, so it comes from what was drawn.
 
     ``_n_with_density`` counted against ``available_density_markers()`` — the density
@@ -340,11 +341,15 @@ def test_the_set_density_count_comes_from_the_frames_that_were_summed(tmp_path):
          "density": [0.0012, 0.0004]}
     ).to_parquet(hexbin / "SYNG01_50um.parquet")
 
+    from panoscope.pipeline.stages import aggregates
+
     genes = ("SYNG01", "SYNG02", "SYNG03")
+    monkeypatch.setattr(aggregates, "_sets", lambda: [("u1", "EMT", genes)])
     with cfg.use_study(Study(id="partprepped", data_root=tmp_path)):
+        aggregates.run_aggregates("partprepped", tmp_path / "studies")   # the build's sum
         # ground truth: what the sum actually summed
-        hb = da.leading_edge_density(genes, 50)
-        assert hb is not None and not hb.empty  # the figure really draws
+        hb = da.leading_edge_density("u1", "EMT", 50)
+        assert hb is not None and hb["count"].tolist() == [3, 1]  # one frame, drawn as is
         on_disk = [g for g in genes if (hexbin / f"{g}_50um.parquet").exists()]
         assert len(on_disk) == 1
 
@@ -357,5 +362,5 @@ def test_the_set_density_count_comes_from_the_frames_that_were_summed(tmp_path):
 
         # a frame exists per (gene, bin), so the count is read at the bin that was
         # drawn: at 100 µm nothing was precomputed and the two stay in step.
-        assert da.leading_edge_density(genes, 100) is None
+        assert da.leading_edge_density("u1", "EMT", 100) is None
         assert es._n_with_density(genes, 100) == 0

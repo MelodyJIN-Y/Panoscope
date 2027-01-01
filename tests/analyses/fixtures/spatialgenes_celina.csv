@@ -1,0 +1,4 @@
+gene,cell_type,celina_pvalue
+CXCL13,T cell,1e-12
+GZMB,T cell,0.4
+CD8A,T cell,NA

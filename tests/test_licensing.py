@@ -12,12 +12,13 @@ from __future__ import annotations
 
 import io
 import re
-import subprocess
 import zipfile
 from pathlib import Path
 
 import pandas as pd
 import pytest
+
+from tests.conftest import apart
 
 REPO = Path(__file__).resolve().parents[1]
 #: CellMarker 2.0's and PanglaoDB's release files, by the names their sites serve.
@@ -26,8 +27,7 @@ MARKER_DB = re.compile(r"(?i)(panglao.*\.(tsv|csv|txt|gz)$|cell_?marker.*\.(xlsx
 
 @pytest.mark.req("ARCH-12-01", "CORP-A9")
 def test_no_marker_database_file_is_tracked_or_packaged():
-    tracked = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True,
-                             check=True).stdout.splitlines()
+    tracked = apart(["git", "ls-files"], cwd=REPO, check=True).stdout.splitlines()
     packaged = [str(p.relative_to(REPO)) for p in (REPO / "panoscope").rglob("*") if p.is_file()]
     hits = [p for p in tracked + packaged if MARKER_DB.search(Path(p).name)]
     assert not hits, hits

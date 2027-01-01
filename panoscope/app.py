@@ -7,11 +7,21 @@ surface id, and whether this study has a result for it).
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import re
 
+import pandas as pd
 import streamlit as st
 
+from panoscope.agent import config as cfg
+from panoscope.cases.store import cases_dir
+from panoscope.data import files, layout
+from panoscope.data.study import seen
+from panoscope.methods.jazzpanda import REQUIRED_COLUMNS
+from panoscope.types.uispec import degraded_spec
 from panoscope.ui import (
+    case_panel,
     cluster_rail,
     conversation,
     data_access as da,
@@ -19,10 +29,12 @@ from panoscope.ui import (
     evidence_table,
     nav,
     onboarding,
+    results_page,
     review,
     spatial_stage,
     state,
     summary,
+    surface,
     theme,
 )
 
@@ -44,12 +56,12 @@ def _resolve_page(strip: tuple[nav.Tab, ...]) -> str:
         url_page = st.query_params.get("page")
         if url_page in valid:
             default = url_page
-        elif any(k in st.query_params for k in ("sign", "undo", "drill", "confirm", "accept")):
-            # A Summary-table action link (?drill=cN etc.) drops the page param; the
+        elif "drill" in st.query_params:
+            # A Summary-table link (?drill=cN) drops the page param; the
             # user is on the Summary dashboard, not making a fresh visit -> not welcome.
             default = nav.SUMMARY_PAGE
         else:
-            default = _PAGE_WELCOME
+            default = nav.SUMMARY_PAGE if layout.default_study_id() else _PAGE_WELCOME    # started on a named study
         st.session_state[_K_PAGE] = default
     page = st.session_state[_K_PAGE]
     if page not in valid:
@@ -71,11 +83,11 @@ def _restore_selection_from_url() -> None:
         state.set_selected_cluster(c)  # ignores an unknown id (fail-closed)
     cluster = state.get_selected_cluster()
     markers = qp.get("m")
-    if markers:
-        state.set_selected_markers(cluster, [g for g in markers.split(",") if g])
+    if markers:                                            # a link is anyone's text, and these names go into the page
+        state.set_selected_markers(cluster, [g for g in markers.split(",") if re.fullmatch(r"[\w.:/()+-]{1,40}", g)])
     pathways = qp.get("pw")
     if pathways:
-        state.set_selected_pathways(cluster, [s for s in pathways.split(",") if s])
+        state.set_selected_pathways(cluster, [s for s in pathways.split(",") if re.fullmatch(r"[\w .:/()+-]{1,120}", s)])
 
 
 def _sync_selection_to_url(page: str) -> None:
@@ -103,29 +115,22 @@ def _sync_selection_to_url(page: str) -> None:
 def _study_chip() -> tuple[str, str]:
     """The top-bar context chip, derived from the open study (panel size from the
     file, never a constant). A field that cannot be read is omitted, never guessed."""
-    from panoscope import methods as _methods
     from panoscope.agent import config as _cfg
-    from panoscope.workflows.marker import WORKFLOW_ID as _MARKER_ID
 
     study = _cfg.current_study()
     bits = [b for b in (study.platform, study.tissue) if b]
-    samples = study.manifest.get("samples") or []
-    if len(samples) > 1:
-        bits.append(f"{len(samples)} samples")
-    elif len(samples) == 1:
-        bits.append(str(samples[0]))
+    samples = s if isinstance(s := study.manifest.get("samples"), list) else []
+    if samples:                                           # never by name: a sample can be named after a person
+        bits.append(f"{len(samples)} sample{'' if len(samples) == 1 else 's'}")
 
-    try:
-        panel_n = len(da.panel_names())
-    except Exception:  # noqa: BLE001 - a study with no panel file still gets a chip
-        panel_n = 0
     facts = []
-    if panel_n:
-        facts.append(f"{panel_n} genes")
-    facts.append(f"{len(study.units)} clusters")
-    reg = _methods.for_workflow(_MARKER_ID)
-    if reg:
-        facts.append(f"{getattr(reg[0], 'display_name', reg[0].name)} markers")
+    for these, what in ((da.panel_names, "genes"), (lambda: _cfg.CLUSTER_ORDER, "clusters")):    # from the files, not a stored count
+        try:
+            facts += [f"{n} {what}"] if (n := len(these())) else []
+        except Exception:  # noqa: BLE001 - a study without the file still gets a chip
+            pass
+    if by := _marker_methods():
+        facts.append(f"{', '.join(by)} markers")
     from panoscope.corpus.build import header as _corpus_header
 
     facts.append(_corpus_header(study.id))
@@ -176,13 +181,6 @@ def _top_bar(page: str, strip: tuple[nav.Tab, ...]) -> None:
             )
 
 
-@st.fragment
-def _chat_pane_fragment(cluster: str) -> None:
-    """The marker chat as a fragment, so a chat turn re-renders only this pane."""
-    state.apply_session_study()  # a fragment rerun skips the top of this file
-    conversation.render_conversation(cluster)
-
-
 def _kill_cross_page_bleed() -> None:
     """Hide the previous page's stale leftover DOM after a tab switch.
 
@@ -190,8 +188,6 @@ def _kill_cross_page_bleed() -> None:
     changes; the CSS hides ``data-stale`` elements inside a page body until none
     remain (4s hard cap).
     """
-    import streamlit.components.v1 as components
-
     st.markdown(
         "<style>"
         '.pano-killbleed [class*="st-key-page_body_"] [data-stale="true"]'
@@ -199,9 +195,7 @@ def _kill_cross_page_bleed() -> None:
         "</style>",
         unsafe_allow_html=True,
     )
-    # Not migrated to st.iframe: it takes a src URL, and a data: URL would be
-    # cross-origin and blocked from window.parent.document.
-    components.html(
+    st.iframe(
         """
 <script>
 (function() {
@@ -236,12 +230,12 @@ def _kill_cross_page_bleed() -> None:
 })();
 </script>
 """,
-        height=0,
+        height=1,
     )
 
 
 def _examine_body() -> None:
-    """The 3-pane review surface: rail | verdict + evidence + spatial | chat."""
+    """The 3-pane review surface: rail | evidence, tests, decision, tissue | conversation."""
     rail_col, center_col, chat_col = st.columns([216, 664, 474], gap="small")
     with rail_col:
         cluster_rail.render_rail()
@@ -250,21 +244,69 @@ def _examine_body() -> None:
         # Evidence first; the proposal's header is one tap away (ui/review.py).
         evidence_table.render_evidence_table(cluster)
         review.render_review(cluster)
+        results_page.render_compared(cluster, "marker-analysis")
+        case_panel.render(cluster, "marker-analysis")
+        review.render_decision(cluster)
         spatial_stage.render_spatial_stage(cluster)
     with chat_col:
-        _chat_pane_fragment(cluster)
+        conversation.render("marker-analysis")
+
+
+def _cannot_open() -> str:
+    """Why this study cannot be worked on and what helps, or nothing. A broken file is a message, never a crash."""
+    study = cfg.current_study().id
+    for read, else_ in (
+            (da.session, "add the study again from the start page"),
+            (da.decisions, "move it out of that folder. What was signed is safe, and the Summary will name each cluster to decide again"),
+            (lambda: da.summary_edits(study), "move it out of that folder. Only the wording typed for the report is lost"),
+            (lambda: files.rows(cases_dir(study) / "signed.jsonl"), "take that line out. The decision it belongs to then no longer "
+                                                                    "counts, and the Summary will name the cluster to decide again")):
+        try:
+            read()
+        except Exception as exc:  # noqa: BLE001 - whatever is wrong, the person needs to read it
+            return f"{str(exc).rstrip('.')}. Nothing was changed. Put the file right and reload this page, or {else_}."
+    return ""
+
+
+def _as_it_is() -> None:
+    """A marker table that jazzPanda did not write, shown as the file has it (interface-design §3.1): no status, no
+    number rounded, nothing to decide."""
+    path = cfg.current_study().inputs / "markers_top.csv"
+    try:
+        rows = pd.read_csv(path, dtype=str, keep_default_na=False)
+    except (OSError, ValueError):
+        return                                          # the warning above says why
+    if set(REQUIRED_COLUMNS) <= set(rows.columns):
+        return                                          # this file reads well; what is wrong is elsewhere
+    about = f"sha256 {hashlib.sha256(path.read_bytes()).hexdigest()[:8]}", f"{len(rows)} rows"
+    st.markdown(surface.header_html(degraded_spec(path.name, tuple(rows.columns)), {"provenance": about}), unsafe_allow_html=True)
+    st.dataframe(rows, hide_index=True)
+
+
+def _marker_methods() -> list[str]:
+    """The packages whose markers this study holds, jazzPanda first."""
+    try:
+        return list(dict.fromkeys(["jazzPanda"] * _markers_available() + [
+            p.spec.package for p in da.session().book.packages if p.spec.analysis == "marker-analysis"]))
+    except Exception:  # noqa: BLE001 - a study that cannot be read still gets a header, and the page says why
+        return []
 
 
 def _markers_available() -> bool:
-    """Does this study have a marker result to draw?"""
-    return not da.markers_df().empty
+    """Does this study have jazzPanda's marker table, which the calls are made from?"""
+    try:
+        return not da.markers_df().empty
+    except FileNotFoundError:
+        return False
 
 
 # ``UISpec.workflow_id`` -> (renderer, has-a-result check). A registered workflow
 # with no entry keeps its tab and renders nav's stated-absence page.
 _SURFACES: nav.Wiring = {
-    "markers": (_examine_body, _markers_available),
+    "markers": (lambda: _examine_body() if _markers_available() else results_page.render(("marker-analysis",)),
+                lambda: bool(_marker_methods())),
     "pathways": (enrichment_table.render_pathways_page, da.enrichment_available),
+    "contrasts": (lambda: results_page.render(results_page.CONTRASTS), lambda: bool(results_page.held(results_page.CONTRASTS))),
 }
 
 
@@ -279,7 +321,8 @@ theme.inject_css()
 state.init_state()
 
 # Page routing: onboarding, summary, then one ?page= name per registered workflow.
-TABS = nav.tabs(_SURFACES, summary.render_summary_page)
+TABS = (*nav.tabs(_SURFACES, summary.render_summary_page),
+        nav.Tab("more", "More", "", lambda: results_page.render(results_page.OTHERS), lambda: True))
 page = _resolve_page(TABS)
 
 if page == _PAGE_WELCOME:
@@ -302,12 +345,26 @@ with st.container(key=f"page_body_{page}"):
     if active is None:
         # Only reachable under a bare import (no ScriptRunContext). Nothing to draw.
         pass
-    elif active.render is None or not active.available():
-        nav.render_unavailable(active)
+    elif why := _cannot_open():
+        st.warning(f"This study cannot be reviewed or decided yet. Something it needs is missing or could not be read: {why}")
+        _as_it_is()
     else:
-        active.render()
+        with st.container():                             # there also when it is empty, so that nothing below it moves
+            conversation.new_results(st, da.session(), "page")
+        if active.render is not None and active.available():
+            active.render()
+        else:
+            empty, chat = st.columns([880, 474], gap="small")
+            with empty:
+                nav.render_unavailable(active)
+            with chat:
+                conversation.render("", seen=results_page.nothing_here(active.title))
 
 _kill_cross_page_bleed()
 
 # Mirror the current cluster + its selections to the URL so a refresh restores them.
 _sync_selection_to_url(page)
+
+# A build that ended while this page was drawn. All fields are drawn by now, so the next drawing keeps what was typed in them.
+if (study := cfg.current_study()).stamp != seen(study):
+    st.rerun()

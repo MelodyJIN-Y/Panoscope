@@ -15,6 +15,7 @@ Run just the live check with:  pytest tests/test_mcp_client.py -m live -q
 
 from __future__ import annotations
 
+import re
 import shutil
 import warnings
 
@@ -119,6 +120,28 @@ def test_unstarted_client_returns_empty_never_raises():
     assert client.fetch_articles(["37692065"]) == []
     assert client.verify_pmid("37692065") is False
     assert client.last_error is not None
+
+
+def test_the_program_is_one_version_and_never_gets_the_model_key(monkeypatch):
+    """It comes from npm and runs on this computer. It needs the PubMed key and the way out, and nothing else of ours."""
+    from panoscope.agent import mcp_client
+
+    for name, value in {"ANTHROPIC_API_KEY": "model", "OPENAI_API_KEY": "other", "NCBI_API_KEY": "pubmed",
+                        "NCBI_ADMIN_EMAIL": "lab@example.org", "https_proxy": "http://proxy:1"}.items():
+        monkeypatch.setenv(name, value)
+    given = []
+
+    def refuse(params):
+        given.append(params)
+        raise OSError("not started in a test")
+
+    monkeypatch.setattr(mcp_client, "stdio_client", refuse)
+    client = PubMedMCP()
+    assert client.start() is False and "not started in a test" in client.last_error
+    [params] = given
+    assert {"NCBI_API_KEY", "NCBI_ADMIN_EMAIL", "https_proxy"} <= set(params.env)
+    assert not {"model", "other"} & set(params.env.values())
+    assert re.fullmatch(r"@cyanheads/pubmed-mcp-server@\d+\.\d+\.\d+", params.args[-1])
 
 
 def test_verify_rejects_non_numeric_without_touching_server():

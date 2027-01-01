@@ -74,7 +74,7 @@ def test_the_build_opens_both_per_sample_tables_and_carries_the_divergence() -> 
     # is undecided -- batch effect, section quality or real biology.
     why = " ".join(built["c1"].record.undecidable)
     assert "SYNG03" in why and "sampleA, sampleB" in why
-    assert "does not claim which" in why
+    assert "nothing here says which" in why
 
 
 def test_the_unit_the_samples_agree_about_carries_no_divergence_caveat() -> None:
@@ -230,7 +230,7 @@ def test_a_single_sample_study_says_concordance_does_not_apply() -> None:
     for unit, b in built.items():
         assert _concordance_rules(b.record) == {}, unit
         why = " ".join(b.record.undecidable)
-        assert "9.10" in why and "one sample" in why, (unit, why)
+        assert "one sample" in why and "nothing shows" in why, (unit, why)
         # And the band engine must have been told *not assessed* rather than
         # *assessed and empty*. This is the golden's discriminator: the demo is
         # the study tests/test_golden.py pins, so a replicate demote firing on
@@ -271,7 +271,7 @@ def test_a_declared_sample_with_no_table_is_named_not_quietly_dropped() -> None:
     traced, because, _unc = records._concordance(
         Study.open(FIXTURE), _Adapter(), _method(), "joint", ("c1",))
     assert traced == {}
-    assert "sampleB, sampleC" in because["c1"][0]
+    assert "declares 3 samples, and the per-sample marker tables that can be read number 1" in because["c1"][0]
     assert "Only the pooled table is readable" in because["c1"][0]
 
 
@@ -317,17 +317,19 @@ _SECTION_DROPOUT: tuple[str, ...] = (
 )
 
 
-def _one_unit_built_two_ways(tmp_path: Path, name: str, *, dropout: bool) -> Study:
+def _one_unit_built_two_ways(tmp_path: Path, name: str, *, dropout: bool,
+                             canonical: tuple[int, ...] = (1, 2)) -> Study:
     """The fixture with c1's canonical list ON PANEL, and sampleB optionally blind.
 
     Two edits, and the first is what makes the test discriminate rather than merely
     pass. The shipped fixture gives c1 five off-panel canonical markers, so every
     build of it is already demoted by ``band:demote_canonical_coverage`` and already
     carries ``verify`` -- a replicate rule asserted against that baseline would be
-    asserted against a band and a flag it did not move. Putting SYNG01-03 on panel
+    asserted against a band and a flag it did not move. Naming SYNG01 and SYNG02 instead
     makes c1 a clean Very High with ``verify`` false, which is exactly the shape the
     defect report measured: *9 of 12 comparable -> Very High, verify False* and
-    *1 of 12 comparable -> Very High, verify False*, byte-identical.
+    *1 of 12 comparable -> Very High, verify False*, byte-identical. SYNG03 is left out of
+    ``canonical`` because the two samples disagree on it, which asks for a re-check by itself.
 
     The second edit is the only difference between the two studies this builds.
     ``dropout`` NoSigs six genes in sampleB's own table, so sampleB never tested
@@ -342,7 +344,7 @@ def _one_unit_built_two_ways(tmp_path: Path, name: str, *, dropout: bool) -> Stu
             if not r.startswith("Synthetic Type A,")]
     tissue = rows[1].split(",", 2)[2]
     lab.write_text("\n".join(rows + [f"Synthetic Type A,SYNG0{i},{tissue}"
-                                     for i in (1, 2, 3)]) + "\n", encoding="utf-8")
+                                     for i in canonical]) + "\n", encoding="utf-8")
 
     if dropout:
         p = dst / "inputs" / "samples" / "sampleB" / "markers_top.csv"
@@ -421,6 +423,41 @@ def test_the_thin_sentence_does_not_read_like_the_rich_one(tmp_path: Path) -> No
         "replicate concordance compared 3 of 12 subject(s) across sampleA, sampleB:")
     assert "fewer than the floor of 6" in thin_line
     assert "demoted one rung and flagged for re-check" in thin_line
+
+
+def test_a_cluster_without_a_call_has_no_band_to_lower(tmp_path: Path) -> None:
+    """How thin the comparison is says something about the measurement, so it is still said. That it lowered the band is
+    not: without a call there is none, and while a call is hidden nobody is told about its band."""
+    for study in (_one_unit_built_two_ways(tmp_path, "thin", dropout=True), _no_second_section_speaks(tmp_path, "none")):
+        called, uncalled = (" ".join(records.build(study, "c1", uncalled=u).record.undecidable) for u in (False, True))
+        assert "The band is demoted one rung" in called
+        assert uncalled == called.replace(". The band is demoted one rung and flagged for re-check", "")
+
+
+@pytest.mark.req("ARCH-18-04")
+def test_the_page_and_the_report_do_not_speak_of_the_band_of_a_hidden_call(tmp_path: Path, isolated, monkeypatch) -> None:
+    """Both print the stored sentence. It said that the band was lowered of a cluster whose call nobody had asked to see."""
+    from panoscope import cli
+    from panoscope.agent import config as cfg
+    from panoscope.cases.session import Session
+    from panoscope.data import layout
+    from panoscope.ui import report
+    from tests.ui.screen import open_app, screen_text
+
+    study = _one_unit_built_two_ways(tmp_path, "thin", dropout=True)
+    monkeypatch.setenv(layout.ENV_DATA_ROOT, str(tmp_path))
+    layout.clear_cache()
+    assert cli.main(["build", "--study", "thin"]) == 0
+
+    def told() -> list[tuple[bool, bool]]:
+        page = screen_text(open_app("markers", cluster="c1", study=(str(tmp_path), "thin")))
+        [part] = [x for x in report.build_report_from_sources().sections if x.cluster == "c1"]
+        return [("compared 3 of 12" in x, "The band is demoted" in x) for x in (page, " ".join(part.undecidable))]
+
+    with cfg.use_study(study):
+        assert told() == [(True, False), (True, False)]
+        Session(study, by="Ana").reveal("c1")
+        assert told() == [(True, True), (True, True)]
 
 
 def test_a_sample_dropped_from_a_comparison_that_still_ran_is_named(tmp_path: Path) -> None:

@@ -21,7 +21,13 @@ which would be a fine way to make the guard it is testing fire.
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
+
+import pytest
+
+from tests.conftest import DATASETS_ROOT, DEMO_ID, PROJECT_ROOT, _refuse_to_write
 
 
 def _tree(root: Path) -> Path:
@@ -31,6 +37,34 @@ def _tree(root: Path) -> Path:
     (root / "demo" / "manifest.json").write_text('{"dataset_id": "demo"}')
     (interp / "summary_edits.json").write_text('{"c1": "aaaa"}')
     return root
+
+
+DEMO = DATASETS_ROOT / DEMO_ID
+
+
+@pytest.mark.parametrize("event, args", [
+    ("open", (DEMO / "x", "w", os.O_WRONLY | os.O_CREAT)), ("os.remove", (DEMO / "inputs" / "markers_top.csv", -1)),
+    ("os.rename", (DEMO / "viz", "/tmp/viz", -1, -1)), ("os.rename", ("/tmp/viz", str(DEMO / "viz"), -1, -1)),
+    ("os.mkdir", (PROJECT_ROOT / "context" / "x", 0o777, -1))])
+def test_a_change_to_a_committed_study_or_to_somebodys_own_files_is_refused(event, args):
+    """Asked as Python asks it and never done, so nothing is at risk if the answer is ever wrong."""
+    with pytest.raises(PermissionError, match="a test tried to change"):
+        _refuse_to_write(event, args)
+
+
+def test_a_test_that_is_not_live_cannot_start_the_program_that_searches_pubmed():
+    """The network guard sees this process only. The search path is empty, so nothing starts if this guard is ever wrong."""
+    with pytest.raises(PermissionError, match="tried to start npx"):
+        subprocess.Popen(["npx", "--version"], env={"PATH": "/nowhere"})
+
+
+def test_the_guard_is_asked_before_a_file_is_opened_also_through_a_link(tmp_path):
+    (link := tmp_path / "link").symlink_to(DEMO)
+    for way in (DEMO, link):
+        with pytest.raises(PermissionError, match="a test tried to change"):
+            (way / "manifest.json").open("a")                    # which would change nothing
+    link.unlink()                                                # the link is the test's own
+    assert (DEMO / "manifest.json").read_text()
 
 
 def test_an_untouched_tree_reports_nothing(tree_guard, tmp_path):
@@ -69,8 +103,7 @@ def test_a_deleted_file_is_named(tree_guard, tmp_path):
 def test_a_directory_left_behind_with_no_file_in_it_is_named(tree_guard, tmp_path):
     """The shape a FAIL-SOFT writer leaves, and the one a file-only snapshot misses.
 
-    ``ui/chat_store.save_all`` mkdir -p's ``<study>/interp/`` and then swallows any
-    write error, deliberately -- losing a chat transcript must never break the app.
+    Such a writer makes ``<study>/interp/`` first and then swallows its write error.
     When that write fails it leaves a directory under a study id that exists nowhere
     and not one file to notice it by, which the next ``panoscope build`` still reads
     as a study. A snapshot that records only ``p.is_file()`` reports that tree clean.

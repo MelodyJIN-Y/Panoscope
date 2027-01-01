@@ -23,6 +23,7 @@ def _listed(at) -> dict[str, str]:
 
 @pytest.mark.req("PLAN-P1.1-01", "PLAN-P1.5-01", "ARCH-13.1-02", "PLAN-P4.4-01",
                  "CLAUDE-TK-04", "PLAN-T5-01")
+@pytest.mark.skipif(not HALLMARK.exists(), reason="the demo's raw gene-set table is not in the repository")
 def test_an_enrichment_only_folder_builds_from_any_name_and_opens_summary_and_pathways(
         isolated, tmp_path):
     """Given a folder with only jazzPanda CGST hallmark output saved as hallmark.csv,

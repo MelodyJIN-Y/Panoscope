@@ -69,13 +69,24 @@ def test_the_demo_context_reads_its_frame_and_refuses_without_a_tissue_id():
     labels = {v["cell_type"] for v in demo.unit_labels.values()}
     assert labels <= {c.label for c in ctx.cell_types}
     assert ctx.platform == "Xenium" and ctx.w0_star
-    assert ctx.release_status == "unresolved"
+    # Looked up in PubMed on 2026-12-24: its panel (280 genes and 33 add-ons) and its accession are this dataset's.
+    assert (ctx.release_status, ctx.release_pmid, ctx.dataset_keys) == ("confirmed", "38114474", ("GSE243280",))
 
 
 # --------------------------------------------------------------------------- #
 # §3 vocabulary
 # --------------------------------------------------------------------------- #
 @pytest.mark.req("SKC-IN-01")
+@pytest.mark.parametrize("text, plain", [
+    ("CD8+ T cells", True), ("T_Cells", True), ("NK/T cells", True), ("breast", True),
+    ("non-small cell lung cancer", True), ("ask Anna, second biopsy", False),
+    ("seen on 3/4/2024", False), ("patient 12", False), ("BC-0417 cells", False),
+    ("the one we were not sure about", False), ("anna@lab.org", False), ("", False),
+    ("Lab_7 cells", False), ("my study", False)])
+def test_only_a_plain_name_goes_into_a_search(text, plain):
+    assert W.plain_name(text, own=("my_study", "Lab 7")) is plain
+
+
 def test_the_restriction_rule():
     for t in ("AR", "CD4", "cd105", "REST", "SARS"):
         assert W.restricted(t), t
@@ -170,6 +181,13 @@ def test_modality_match(text, want):
     assert W.modality_match(text, "Xenium") == want
 
 
+@pytest.mark.parametrize("said", ["Xenium", "XeniumPrime", "Xenium_Prime_5K", "10x Xenium Prime 5K"])
+def test_a_paper_is_matched_to_the_platform_and_not_to_the_words_for_it(said):
+    """In a study that said XeniumPrime, no paper on Xenium counted as read by the same kind of method."""
+    assert W.modality_match("we profiled the tissue with Xenium", said) == "SAME_PLATFORM"
+    assert (W.modality_match("CosMx data", said), W.modality_match("imaging mass cytometry", said)) == ("SAME", "OTHER_ANALYTE")
+
+
 # --------------------------------------------------------------------------- #
 # Vocabulary fetch, network stubbed
 # --------------------------------------------------------------------------- #
@@ -216,8 +234,9 @@ def test_a_failed_hgnc_lookup_keeps_the_gene_incomplete_never_thin(monkeypatch):
     assert [r.channel for r in runs if r.status is QueryStatus.FAILED] == ["vocab:hgnc"]
     searched = QueryRun(query='"GENEX"[tiab]', channel="C1", gene="GENEX",
                         cell_type="Fibroblasts")
-    s = key_state(Corpus(queries=(*runs, searched)), "GENEX", "Fibroblasts")
-    assert s.state is Support.NONE_FOUND and s.gaps == ("vocab:hgnc failed",)
+    gate = QueryRun(query="prefilter gate for GENEX", channel="gate", gene="GENEX")
+    s = key_state(Corpus(queries=(*runs, searched, gate)), "GENEX", "Fibroblasts")
+    assert s.state is Support.NOT_BUILT and s.gaps == ("vocab:hgnc failed",)
 
 
 def test_eutils_requests_name_the_tool_and_send_email_only_from_env(monkeypatch):
@@ -234,7 +253,7 @@ def test_eutils_requests_name_the_tool_and_send_email_only_from_env(monkeypatch)
             return json.dumps({"esearchresult": {"count": "3"}}).encode()
 
     def fake_open(req, timeout=0):
-        seen.append(req.full_url)
+        seen.append(f"{req.full_url}?{(req.data or b'').decode()}")      # a search travels in the body
         return Resp()
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_open)

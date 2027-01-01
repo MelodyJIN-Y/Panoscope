@@ -26,6 +26,9 @@ Clock-free: ``retrieved`` is an ISO string the caller minted.
 bound to verbatim spans, the query log, the disposition ledger and the corpus
 version. Rows are JSON; a first save replaces the file atomically, a checkpoint
 (``since``) rewrites only the changed tail of each table in one transaction.
+
+**A build changes the store; everybody else reads the last finished version** (:func:`held`),
+from the copy that carries its name, so a quote always stands in the version it is cited from.
 """
 
 from __future__ import annotations
@@ -33,12 +36,16 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import shutil
 import sqlite3
-from contextlib import closing
-from dataclasses import asdict, dataclass, fields
+from contextlib import closing, contextmanager
+from dataclasses import asdict, dataclass, fields, replace
 from enum import StrEnum
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Final, Iterable, Protocol
+from textwrap import shorten
+from typing import Any, Final, Iterable, Iterator, Protocol
 
 from panoscope.reference.sources import cache_dir
 from panoscope.types.claim import SOURCE_SCHEMES
@@ -79,6 +86,11 @@ class CorpusUnavailable(RuntimeError):
     claims. Returning an empty :class:`Corpus` here would turn "nobody has built this
     study's corpus" into "the literature says nothing about this study".
     """
+
+
+class CorpusDamaged(CorpusUnavailable):
+    """A papers file that is there and cannot be used: cut off, not a store, or changed after it was finished. Never the same
+    as having none: a build that took it for none would pay for everything again."""
 
 
 class HollowRecord(ValueError):
@@ -157,6 +169,13 @@ class SourceRecord:
         if section not in SECTIONS:
             raise UnboundSpan(f"{section!r} is not a section ({sorted(SECTIONS)})")
         return getattr(self, section)
+
+    @property
+    def label(self) -> str:
+        """The paper in a few words, such as "Smith et al. 2020", or "" when its authors are not held."""
+        first, *others = [a.strip(" .") for a in self.authors.split(",")]
+        family = re.sub(r"\s+[A-Z][A-Z-]{0,3}$", "", first)          # Europe PMC writes "van der Berg JK"
+        return f"{family}{' et al.' if others else ''}{f' {self.year}' if self.year else ''}" if family else ""
 
     @property
     def citation(self) -> str:
@@ -252,6 +271,7 @@ class Statement:
     species: str = "UNSTATED"
     flags: tuple[str, ...] = ()
     written_by: str = ""
+    depth: str = "full"         # light: read from the title and abstract in a batch
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,9 +327,21 @@ class QueryRun:
 
 DISPOSITIONS: Final[tuple[str, ...]] = (
     "DEDUP_OF:", "PREFILTER_NO_ALIAS", "RETRACTED", "REVIEW_CHASE_ONLY", "P1_EXCLUDED:",
-    "NON_TISSUE", "OUT_OF_LADDER", "NOT_SCREENED_TRUNCATED", "NOT_READ_BUDGET", "READ:",
-    "SAME_DATASET_READ",
+    "NON_TISSUE", "OUT_OF_LADDER", "NOT_SCREENED_TRUNCATED", "NOT_READ_BUDGET", "TITLE_ONLY",
+    "READ:", "SAME_DATASET_READ",
 )
+CLOSED: Final = ("DEDUP_OF:", "RETRACTED", "REVIEW_CHASE_ONLY", "P1_EXCLUDED:", "NON_TISSUE",
+                 "PREFILTER_NO_ALIAS")
+"""Dispositions that settle a paper without reading it for a gene. Any other is unread."""
+
+LIGHT: Final = "light:"
+"""Every log row that only the light depth writes has a channel starting with this, so a
+full search never inherits a light row's gaps and a light one never passes for full."""
+LIGHT_PAPERS: Final = 10
+"""Light depth: the newest hits taken per gene and cell type, and the papers read per gene."""
+WIDE: Final = "wide:"
+"""A search outside the study's own setting has this and its rung as channel. It takes the newest few papers, so that it
+stopped early says nothing about the search of the study's own setting."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,7 +360,9 @@ class Disposition:
 
 @dataclass(frozen=True, slots=True)
 class CorpusVersion:
-    """What one build was made from (§8.3). ``built_at`` and ``stale_after`` are outside the content hash."""
+    """What one build was made from (§8.3). ``built_at``, ``stale_after`` and ``genes`` (a count
+    of what the hashed log and evidence hold) are outside the content hash, so a version keeps
+    the hash it was reported under."""
 
     study: str
     conditions: tuple[tuple[str, str], ...]     # Conditions snapshot, (field, value)
@@ -336,19 +370,25 @@ class CorpusVersion:
     generator: str                              # model + route
     query_log_hash: str
     background_hash: str = ""
-    evidence_hash: str = ""                     # statements, settings and ledger: two reads differ
+    evidence_hash: str = ""                     # every row the file holds (``evidence_hash``): the file is checked against it
     cost: str = ""                              # the build's receipt, as written
-    retrieval: str = "BM25+aliases"
+    retrieval: str = "lexical+aliases"         # what retrieve.search runs; no BM25 exists
     embedding: str = "none"
     spec_version: str = SPEC_VERSION
     built_at: str = ""
     stale_after: str = ""                       # ISO date the header starts flagging it
+    genes: tuple[tuple[str, int], ...] = ()     # (full | light | not searched, how many)
 
     @property
     def content_hash(self) -> str:
         d = {f.name: getattr(self, f.name) for f in fields(self)
-             if f.name not in ("built_at", "stale_after")}
+             if f.name not in ("built_at", "stale_after", "genes")}
         return hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()[:16]
+
+    @property
+    def known_as(self) -> str:
+        """How a record names these papers: the version, and the day they were collected."""
+        return f"{self.content_hash}, collected {self.built_at}"
 
 
 def log_hash(queries: Iterable[QueryRun]) -> str:
@@ -379,10 +419,14 @@ class Corpus:
     ledger: tuple[Disposition, ...] = ()
     version: CorpusVersion | None = None
     settings: tuple[Setting, ...] = ()
+    moved: bool = False               # a build has changed the store since ``version`` was finished
 
     def __post_init__(self) -> None:
+        by_uri: dict[str, list[SourceRecord]] = {}      # every checkpoint runs this check
+        for r in self.records:
+            by_uri.setdefault(r.uri, []).append(r)
         for st in (*self.statements, *self.settings):
-            held = self.find(st.uri)
+            held = by_uri.get(st.uri, ())
             if not any(r.text(st.section)[st.start:st.end] == _span(st) for r in held):
                 raise UnboundSpan(
                     f"{st.uri} {st.section}[{st.start}:{st.end}] is not {_span(st)!r}"
@@ -401,6 +445,16 @@ class Corpus:
         # ponytail: linear scan. A per-study corpus is hundreds of records, not
         # millions; index by uri if a study ever makes that false.
         return tuple(r for r in self.records if r.uri == uri)
+
+    def setting(self, uri: str, field: str) -> str:
+        """What the paper itself says of its tissue, species or assay: its own words, "" when none were found."""
+        return "; ".join(dict.fromkeys(s.quote for s in self.settings if (s.uri, s.field) == (uri, field)))
+
+    def about(self, uri: str) -> str:
+        """Whose paper it is and where its work was done, for beside a quote."""
+        rec = next(iter(self.find(uri)), None)
+        where = ", ".join(shorten(w, 60, placeholder="…") for f in ("tissue", "assay") if (w := self.setting(uri, f)))
+        return "; ".join(x for x in (rec.label if rec else "", where) if x)
 
     @property
     def licensed_records(self) -> tuple[SourceRecord, ...]:
@@ -590,7 +644,41 @@ def _row(r: Any) -> tuple[str]:
 
 def _meta(corpus: Corpus) -> list[tuple[str, str]]:
     version = json.dumps(asdict(corpus.version), sort_keys=True) if corpus.version else ""
-    return [("spec_version", corpus.spec_version), ("built", corpus.built), ("version", version)]
+    return [("spec_version", corpus.spec_version), ("built", corpus.built), ("version", version),
+            ("moved", "1" if corpus.moved else "")]
+
+
+@contextmanager
+def _reading(p: Path) -> Iterator[sqlite3.Connection]:
+    """The file at ``p`` opened to read. No file is one error, and a file that cannot be used is another."""
+    if not p.is_file():
+        raise CorpusUnavailable(
+            f"{p} has no corpus. It is fetched, never bundled -- build it with "
+            "`panoscope corpus build`, or point PANOSCOPE_REFERENCE_DIR at a cache "
+            "that has one. Until then the corpus is unread, not empty."
+        )
+    try:
+        with closing(sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            yield db
+    except (sqlite3.Error, KeyError, TypeError, ValueError) as exc:     # a cut file, a row of another shape, a quote not in its text
+        raise CorpusDamaged(f"the papers file {p} is not a corpus store that can be read ({exc})") from exc
+
+
+def evidence_hash(of: Corpus | Path) -> str:
+    """The digest of every row, as the file holds it. A version carries it, so a file can be checked against its name."""
+    h = hashlib.sha256()
+
+    def add(table: str, rows: Iterable[tuple[str]]) -> None:
+        for (row,) in rows:
+            h.update(f"{table}\n{row}\n".encode())
+    if isinstance(of, Corpus):
+        for t in _TABLES:
+            add(t, map(_row, getattr(of, t)))
+    else:
+        with _reading(of) as db:
+            for t in _TABLES:
+                add(t, db.execute(f"SELECT data FROM {t} ORDER BY n"))
+    return h.hexdigest()[:16]
 
 
 def save(corpus: Corpus, path: Path | str, since: Corpus | None = None) -> Path:
@@ -627,53 +715,161 @@ def save(corpus: Corpus, path: Path | str, since: Corpus | None = None) -> Path:
     return p
 
 
+def _version(meta: dict[str, str]) -> CorpusVersion | None:
+    v = json.loads(meta["version"]) if meta.get("version") else None
+    return CorpusVersion(**{k: _tup(x) for k, x in v.items()}) if v else None
+
+
 def load(path: Path | str) -> Corpus:
-    """Read a corpus back. Raises :class:`CorpusUnavailable` when there is none.
+    """Read a store back, as a build does. Raises :class:`CorpusUnavailable` when there is none
+    and :class:`CorpusDamaged` when it cannot be used.
 
     Not "return an empty corpus": a caller that catches this records the corpus as
     unbuilt; a caller handed ``Corpus()`` would report the literature as silent.
     """
-    p = Path(path)
-    if not p.is_file():
-        raise CorpusUnavailable(
-            f"{p} has no corpus. It is fetched, never bundled -- build it with "
-            "`panoscope corpus build`, or point PANOSCOPE_REFERENCE_DIR at a cache "
-            "that has one. Until then the corpus is unread, not empty."
+    with _reading(Path(path)) as db:
+        meta = dict(db.execute("SELECT k, v FROM meta"))
+        rows = {t: _rows(db, t) for t in _TABLES}
+        return Corpus(
+            records=tuple(SourceRecord(**d) for d in rows["records"]),
+            misses=tuple(Miss(**d) for d in rows["misses"]),
+            built=meta.get("built", ""),
+            spec_version=meta.get("spec_version", SPEC_VERSION),
+            statements=tuple(Statement(**d) for d in rows["statements"]),
+            queries=tuple(QueryRun(**d) for d in rows["queries"]),
+            ledger=tuple(Disposition(**d) for d in rows["ledger"]),
+            version=_version(meta),
+            settings=tuple(Setting(**d) for d in rows["settings"]),
+            moved=bool(meta.get("moved")),
         )
+
+
+def checked(path: Path) -> Corpus:
+    """One file, read once for as long as it does not change, and compared with the version it says it is. What a build has
+    changed since carries no version."""
+    if not path.is_file():
+        return load(path)                                # which says so
+    return _checked(path, path.stat().st_mtime_ns, path.stat().st_size)
+
+
+@lru_cache(maxsize=4)
+def _checked(path: Path, _mtime: int, _size: int) -> Corpus:
+    got = load(path)
+    if got.moved:
+        return replace(got, version=None)                # what it holds is not what that name stands for
+    if got.version and got.version.evidence_hash and got.version.evidence_hash != evidence_hash(path):
+        raise CorpusDamaged(f"the papers file {path} was changed after version {got.version.content_hash} was finished")
+    return got
+
+
+def versions(path: Path) -> list[Path]:
+    """The finished versions kept beside this store, newest first."""
+    return sorted((path.parent / "versions").glob("*.sqlite"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+
+
+def held(study: Any) -> Corpus:
+    """The papers that everything outside a build reads: the study's last finished version, from the copy that carries its
+    name. While a first build has finished none, what it has read so far, without a name. When a file is damaged, the
+    newest copy that is not. Papers that were collected for another tissue are not this study's papers."""
+    from panoscope.data.study import Study
+
+    study = Study.open(study) if isinstance(study, str) else study
+    store = corpus_path(study.id)
+    first: CorpusUnavailable | None = None
     try:
-        with closing(sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            meta = dict(db.execute("SELECT k, v FROM meta"))
-            rows = {t: _rows(db, t) for t in _TABLES}
-    except sqlite3.Error as exc:
-        raise CorpusUnavailable(
-            f"{p} is not a corpus store ({exc}). Refusing rather than guessing -- a "
-            "half-read corpus reads as thin literature."
-        ) from exc
-    v = json.loads(meta["version"]) if meta.get("version") else None
-    return Corpus(
-        records=tuple(SourceRecord(**d) for d in rows["records"]),
-        misses=tuple(Miss(**d) for d in rows["misses"]),
-        built=meta.get("built", ""),
-        spec_version=meta.get("spec_version", SPEC_VERSION),
-        statements=tuple(Statement(**d) for d in rows["statements"]),
-        queries=tuple(QueryRun(**d) for d in rows["queries"]),
-        ledger=tuple(Disposition(**d) for d in rows["ledger"]),
-        version=CorpusVersion(**{k: _tup(x) for k, x in v.items()}) if v else None,
-        settings=tuple(Setting(**d) for d in rows["settings"]),
-    )
+        v = read_version(store)
+        tries = [*([_copy(store, v)] if v else []), store, *versions(store)]
+    except CorpusDamaged as exc:
+        first, tries = exc, versions(store)
+    for p in dict.fromkeys(tries):
+        if p.is_file():
+            try:
+                got = checked(p)
+            except CorpusDamaged as exc:
+                first = first or exc
+                continue
+            if why := other_tissue(got.version, study):
+                raise CorpusUnavailable(why)
+            return got
+    raise first
+
+
+def other_tissue(v: CorpusVersion | None, study: Any) -> str:
+    """Why these papers are not this study's any more, or "": its tissue was corrected after they were collected."""
+    # ponytail: a first build that was cut off before it finished one version does not say which tissue it was for
+    was, now = dict(v.conditions if v else ()), study.manifest
+    if not was.get("tissue_id") or was["tissue_id"] == str(now.get("tissue_id") or ""):
+        return ""
+    return (f"the papers held were collected for {was.get('tissue') or was['tissue_id']}, and this study now says "
+            f"{now.get('tissue_label') or now.get('tissue') or 'another tissue'}")
+
+
+NONE_COLLECTED: Final = "No papers have been collected for this study"
+
+
+def none_held(study: Any) -> str:
+    """Why there are no papers to read, in words for a person, or "" when there are."""
+    try:
+        held(study)
+    except CorpusDamaged:
+        return "The file with this study's papers is damaged"
+    except CorpusUnavailable as exc:
+        why = str(exc)
+        return why[0].upper() + why[1:] if "now says" in why else NONE_COLLECTED
+    return ""
+
+
+@contextmanager
+def only_writer(path: Path) -> Iterator[None]:
+    """Hold this corpus for one build or import: two at once would delete each other's rows and
+    pay twice. The lock is SQLite's own, so it ends with the process, however that ends."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = sqlite3.connect(path.parent / "writing.lock", timeout=0, isolation_level=None)
+    with closing(lock):
+        try:
+            lock.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError as exc:
+            raise CorpusUnavailable(
+                f"another build or import of this study's papers is running ({exc}). Wait for it, or stop "
+                "it and resume: what it has read, and any batch it sent, are kept") from exc
+        yield
+
+
+def _copy(path: Path, v: CorpusVersion) -> Path:
+    return path.parent / "versions" / f"{v.content_hash}.sqlite"
+
+
+def archive(path: Path | str) -> None:
+    """Keep the store's finished version as versions/<hash>.sqlite. One already kept is never
+    rewritten, and a store that a build has moved on is not that version any more."""
+    p = Path(path)
+    try:
+        v = read_version(p)
+    except CorpusUnavailable:
+        return
+    if v is not None and not unfinished(p) and not (kept := _copy(p, v)).exists():
+        put(p, kept)
+
+
+def put(source: Path, target: Path) -> None:
+    """Copy one store over another place in one step, so nobody ever reads half of it."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, tmp := target.with_suffix(".tmp"))
+    os.replace(tmp, target)
 
 
 def read_version(path: Path | str) -> CorpusVersion | None:
     """Only the version row, for headers (no records read); CorpusUnavailable when unbuilt."""
-    p = Path(path)
-    if not p.is_file():
-        raise CorpusUnavailable(f"{p} has no corpus")
-    try:
-        with closing(sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            v = dict(db.execute("SELECT k, v FROM meta")).get("version")
-    except sqlite3.Error as exc:
-        raise CorpusUnavailable(f"{p} is not a corpus store ({exc})") from exc
-    return CorpusVersion(**{k: _tup(x) for k, x in json.loads(v).items()}) if v else None
+    with _reading(Path(path)) as db:
+        return _version(dict(db.execute("SELECT k, v FROM meta")))
+
+
+def unfinished(path: Path | str) -> bool:
+    """Whether a build changed this store and did not finish: it runs, or it was stopped."""
+    with _reading(Path(path)) as db:
+        meta = dict(db.execute("SELECT k, v FROM meta"))
+        return bool(meta.get("moved")) or not meta.get("version") and any(
+            db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in _TABLES)
 
 
 # A scheme citable by a Claim but unknown here would render as a citation and resolve

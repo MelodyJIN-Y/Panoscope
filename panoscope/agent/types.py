@@ -6,8 +6,13 @@ grounding tests and the UI agree on what a marker, verdict, note and response ar
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Literal, Optional
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, Optional
+
+from panoscope.types.conditions import UNKNOWN, Condition
+
+if TYPE_CHECKING:
+    from panoscope.types.measured import MeasuredState
 
 # --------------------------------------------------------------------------- #
 # Closed vocabularies
@@ -17,8 +22,10 @@ MarkerRole = Literal["supports", "expected_absent", "off_panel"]
 Scope = Literal["cluster", "dataset", "lab"]
 Basis = Literal["paper", "own_validation", "convention"]
 Status = Literal["firm", "tentative"]
-# The kind of lab-knowledge a note captures (see docs/note-capture-design.md). The
-# type routes a note to render next to its anchor and never mutates a grounded number.
+Level = Literal["", "study", "project", "lab", "shared"]  # "": read off the scope
+# The kind of lab knowledge a note holds (docs/memory-design.md §5). The type routes a note
+# to render next to its anchor and never mutates a grounded number. The app writes the first
+# four and ``validation``; the other three are read from notes made before version 3.
 NoteType = Literal[
     "celltype_override",        # the cell-type call is rejected/replaced
     "marker_reinterpretation",  # what ONE marker means here (call unchanged); anchor = gene
@@ -143,6 +150,23 @@ class Tension:
     thin: bool
     query: str
     looked_up_at: str
+    papers: str = ""                       # which version of the study's papers it was compared with
+
+
+@dataclass(frozen=True)
+class NoteConditions:
+    """What a note was formed under (docs/memory-design.md §5): each value with how it is
+    known. ``panel.value`` is the digest of the measured gene set, never the study's name."""
+    tissue: Condition = UNKNOWN
+    species: Condition = UNKNOWN
+    assay: Condition = UNKNOWN
+    disease: Condition = UNKNOWN
+    panel: Condition = UNKNOWN
+    fixation: Condition = UNKNOWN
+    segmentation: Condition = UNKNOWN
+    method: Condition = UNKNOWN
+    panel_name: str = ""
+    panel_size: int = 0
 
 
 @dataclass(frozen=True)
@@ -160,7 +184,7 @@ class Note:
     created_at: str
     trigger: Literal["override", "manual_add", "holistic_review"]
     supersedes: Optional[str]
-    # Typed/anchored capture (docs/note-capture-design.md). All optional-with-defaults,
+    # What the note is about (docs/memory-design.md §5). All optional-with-defaults,
     # so every existing note JSON still parses. NONE may carry a grounded number.
     type: NoteType = "celltype_override"
     subject_gene_sets: tuple[str, ...] = ()   # enrichment anchor (HALLMARK_*), the marker analog
@@ -169,6 +193,16 @@ class Note:
     # mutating the deterministic verdict). subject_cell_type holds the new cell type.
     subject_lineage: str = ""                 # new lineage for the override (agent-inferred)
     subject_category: str = ""                # new category for the override (agent-inferred)
+    # Moving between studies (docs/memory-design.md §4-§6). None: an older file, whose
+    # conditions are read from the study it names.
+    conditions: Optional[NoteConditions] = None
+    requires: tuple[str, ...] = ()            # conditions that must match, beyond the usual ones
+    level: Level = ""
+    project: str = ""                         # set iff level == "project"
+    origin: str = ""                          # the first claim this came from; "": itself
+    derived_from: tuple[str, ...] = ()        # the claims it was written from
+    relation: str = ""                        # promote | link | generalise | narrow | conflict | retire | adopt
+    lab: str = ""                             # the other lab it came from, when adopted
 
 
 @dataclass(frozen=True)
@@ -197,6 +231,7 @@ class NoteDraft:
     subject_clusters: tuple[str, ...] = ()
     subject_lineage: str = ""
     subject_category: str = ""
+    conditions: Optional[NoteConditions] = None   # filled from the study at draft time
 
 
 # --------------------------------------------------------------------------- #
@@ -230,7 +265,6 @@ class AgentResponse:
     note_written: Optional[Note] = None
     note_draft: Optional[NoteDraft] = None   # proposed note awaiting biologist confirm
     used_fallback: bool = False
-    opening: bool = False
     tools_used: tuple[str, ...] = ()         # tool names the turn actually ran (UI badges)
 
 
@@ -255,7 +289,7 @@ class PathwayEvidence:                      # mirrors MarkerEvidence (per gene s
     q_value: Optional[float]               # BH-adjusted (jazzPanda p_adj_bh)
     # panel-coverage grounding spine
     set_size_full: int                     # |set| in the source collection (~200)
-    # Set genes EVERY gene capability frame admits (on-panel AND usable signal).
+    # Set genes EVERY gene capability frame admits (on the panel AND given to a cluster).
     # NOT the result's own ``n_overlap``; see ``agent/enrichment._load_jazzpanda_rows``.
     panel_hits: int
     panel_coverage: float                  # panel_hits / set_size_full (0..1)
@@ -266,6 +300,20 @@ class PathwayEvidence:                      # mirrors MarkerEvidence (per gene s
     panel_scope_caveat: str                # deterministic "panel-scoped, not genome-wide"
     caveats: tuple[str, ...] = ()
     source: str = "jazzpanda:enrichment"
+    # What the score was made of. ``panel_hits`` and ``leading_edge`` are stricter, for the floors: they
+    # leave out the genes that jazzPanda gave to no cluster.
+    genes_selected: tuple[str, ...] = ()   # the driving genes, as the method wrote them
+    left_out: tuple[str, ...] = ()         # genes of the set that the method scored and the floors leave out
+
+    @property
+    def genes_scored(self) -> int:
+        """How many genes of the set the method scored."""
+        return self.panel_hits + len(self.left_out)
+
+    @property
+    def drivers(self) -> tuple[str, ...]:
+        """The genes the method selected. An older record holds only those that the floors count."""
+        return self.genes_selected or self.leading_edge
 
     @property
     def measured_state(self) -> "MeasuredState":

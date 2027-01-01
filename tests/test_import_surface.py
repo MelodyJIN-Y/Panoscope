@@ -20,12 +20,13 @@ import importlib.util
 import json
 import os
 import pkgutil
-import subprocess
 import sys
 import traceback
 from pathlib import Path
 
 import pytest
+
+from tests.conftest import apart
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -146,12 +147,10 @@ def test_streamlit_entrypoint_imports_headless() -> None:
     Run in a subprocess because importing it executes the full page render; the
     point is only that the import graph is intact, not that the render is silent.
     """
-    proc = subprocess.run(
+    proc = apart(
         [sys.executable, "-c", f"import sys; sys.path.insert(0, sys.argv[1]); import {_APP_MODULE}",
          str(PROJECT_ROOT)],
-        cwd=str(PROJECT_ROOT),
-        capture_output=True,
-        text=True,
+        cwd=PROJECT_ROOT,
         timeout=180,
     )
     assert proc.returncode == 0, (
@@ -229,12 +228,10 @@ def test_import_does_not_read_dataset_files(tmp_path: Path) -> None:
     env["PANOSCOPE_DATASET"] = _ABSENT_DATASET
     env["PANOSCOPE_CONTEXT_DIR"] = str(tmp_path / "context")  # keep writes out of the repo
 
-    proc = subprocess.run(
+    proc = apart(
         [sys.executable, "-c", _NO_IO_CHILD, str(PROJECT_ROOT)],
-        cwd=str(tmp_path),  # not the repo root: importing must not depend on cwd either
+        cwd=tmp_path,  # not the repo root: importing must not depend on cwd either
         env=env,
-        capture_output=True,
-        text=True,
         timeout=180,
     )
 

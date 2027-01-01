@@ -6,13 +6,14 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import tomllib
 from pathlib import Path
 
 import pandas as pd
 import pytest
+
+from tests.conftest import DATASETS_ROOT, apart
 
 HARNESS = "IMPL-7-01"  # test isolation infrastructure (IMPLEMENTATION §7 Phase A)
 
@@ -35,7 +36,8 @@ def test_is_not_seen_by_the_next_test(app_tree) -> None:
     from panoscope.ui import data_access as da
 
     assert da.decisions() == {}
-    assert (app_tree / "xenium_hbreast_sample1" / "viz").is_symlink()
+    viz = app_tree / "xenium_hbreast_sample1" / "viz"
+    assert viz.is_symlink() and not viz.resolve().is_relative_to(DATASETS_ROOT), "a write through it reaches the repo"
     assert not (app_tree / "xenium_hbreast_sample1" / "interp").is_symlink()
 
 
@@ -69,10 +71,10 @@ def _child(tmp_path: Path, suite: str, *args: str, env: dict | None = None):
     (tmp_path / "conftest.py").write_text((Path(__file__).parent / "conftest.py").read_text())
     (tmp_path / "requirements.toml").write_text(_REG)
     (tmp_path / "test_child.py").write_text(suite)
-    return subprocess.run(
+    return apart(
         [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-v",
          "--rootdir", str(tmp_path), str(tmp_path), *args],
-        capture_output=True, text=True, cwd=tmp_path, timeout=300,
+        cwd=tmp_path, timeout=300,
         env={**{k: v for k, v in os.environ.items() if k != "PANOSCOPE_TEST_ORDER"},
              **(env or {})})
 
@@ -124,18 +126,43 @@ def test_reverse_order_reverses_the_run(tmp_path) -> None:
 
 
 @pytest.mark.req(HARNESS)
-def test_browser_and_budget_run_only_when_the_marker_expression_names_them(tmp_path) -> None:
+def test_live_browser_and_budget_run_only_when_the_marker_expression_names_them(tmp_path) -> None:
+    """A live test can call a paid model with the key in .env: a plain run must never reach one."""
     suite = ("import pytest\n\ndef test_plain():\n    pass\n\n"
              "@pytest.mark.browser\ndef test_click():\n    pass\n\n"
-             "@pytest.mark.budget\ndef test_fast():\n    pass\n")
+             "@pytest.mark.budget\ndef test_fast():\n    pass\n\n"
+             "@pytest.mark.live\ndef test_paid():\n    pass\n")
 
     def ran(*args):
         out = _child(tmp_path, suite, "--collect-only", "-q", "-q", *args).stdout
         return sorted(ln.split("::")[1] for ln in out.splitlines() if "::" in ln)
 
-    assert ran("-m", "not live") == ["test_plain"]
+    for plain in ((), ("-m", "not live"), ("-m", "not browser")):
+        assert ran(*plain) == ["test_plain"]
+    assert ran("-m", "live") == ["test_paid"]
     assert ran("-m", "browser") == ["test_click"]
     assert ran("-m", "budget") == ["test_fast"]
+
+
+@pytest.mark.req(HARNESS)
+def test_a_copy_without_the_design_documents_skips_only_what_reads_them(monkeypatch, tmp_path) -> None:
+    """The public copy has none of them. Anything else that is missing there, or one document among the others, is a failure."""
+    from tests import conftest
+
+    def outcome(missing: str) -> type:
+        test = conftest.pytest_pyfunc_call(None)
+        next(test)
+        with pytest.raises(BaseException) as end:
+            test.throw(FileNotFoundError(2, "No such file or directory", str(tmp_path / missing)))
+        return end.type
+
+    monkeypatch.setattr(conftest, "PROJECT_ROOT", tmp_path)
+    for document in ("docs/project-plan.md", "ARCHITECTURE.md", "evals/README.md", "evals/refusal/README.md"):
+        assert outcome(document) is pytest.skip.Exception
+    for needed in ("README.md", "panoscope/agents/case_lead/AGENT.md", "data/studies/demo_mini/manifest.json"):
+        assert outcome(needed) is FileNotFoundError
+    (tmp_path / "docs").mkdir()
+    assert outcome("docs/project-plan.md") is FileNotFoundError
 
 
 @pytest.mark.req(HARNESS)

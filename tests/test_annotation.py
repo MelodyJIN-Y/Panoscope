@@ -48,6 +48,7 @@ def test_the_cache_keys_on_the_data_root_as_well_as_the_study_id(tmp_path):
         p = tmp_path / root / "studies" / "same" / "interp"
         p.mkdir(parents=True)
         (p / "annotation.json").write_text(json.dumps({"c1": {"cell_type": label}}))
+    cfg.current_study()                       # the open study names the clusters; only the labels come from the two roots
     try:
         layout.set_session_root(tmp_path / "a")
         assert annotation.load_annotation("same")["c1"]["cell_type"] == "Tumor"

@@ -243,8 +243,8 @@ class JazzPandaSpatialGLM:
         missing = [c for c in REQUIRED_COLUMNS if c not in cols]
         if missing:
             raise UnrecognisedResult(
-                f"{self.name}: not a jazzPanda top_result -- missing column(s) "
-                f"{missing}; saw {list(cols)}"
+                f"it is not a table of jazzPanda markers, because it has no column "
+                f"{', '.join(missing)}. Its columns are {', '.join(cols)}"
             )
         seen = {str(r["top_cluster"]).strip() for r in _rows(table)
                 if not is_no_signal(r["top_cluster"])}

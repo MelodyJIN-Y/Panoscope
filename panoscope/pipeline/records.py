@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from panoscope.data.study import NOT_YET_CALLED, Study
+from panoscope.data.study import NOT_YET_CALLED, Study, per_build
 
 #: The interpretive question this root answers: *what IS this unit?* A registry key,
 #: resolved through ``workflows.get`` rather than assumed -- the workflow says which
@@ -30,6 +30,10 @@ WORKFLOW_ID = "marker-interpretation"
 #: one schema fact the caller still supplies. It belongs on ``UnitSpec``, which is
 #: frozen; named here so the gap stays visible.
 ENTITY_COLUMN = "gene"
+
+#: Ends a sentence about too thin a comparison between samples. Only a call has a band to lower, and while the call is
+#: hidden nobody is told about its band, so whoever shows the sentence then leaves this out.
+LOWERED = ". The band is demoted one rung and flagged for re-check"
 
 
 class UnitBuild(NamedTuple):
@@ -91,24 +95,21 @@ def _concordance(study: Study, adapter: Any, method: Any, clustering_mode: str,
     # concordant with; a multi-sample store whose per-sample tables are missing has
     # replicates that nothing here can read, and the fix is to put the files there.
     if len(declared) < 2:
-        # The empty case says "no samples at all", not "one sample (unnamed)". It is
-        # unreachable through ``XeniumAdapter.samples``, which raises
-        # ``UndeclaredSamples`` or returns ``[store.id]`` -- but the old sentence
-        # asserted a sample count of one for a store that declared none, which is a
-        # fact nobody supplied, and an adapter added later would inherit it silently.
-        held = f"one sample ({declared[0]})" if declared else "no samples at all"
+        # The empty case says "no sample at all", never "one sample": an adapter that
+        # declares none has not said how many there are. The sample is not named,
+        # because this sentence goes into reports that leave the lab.
+        held = "one sample" if declared else "no sample at all"
         why = (
-            f"replicate concordance (ARCHITECTURE 9.10) does not apply: the study "
-            f"holds {held}, so there is no second reading for this unit's profile "
-            "to be compared against"
+            f"the study holds {held}, so nothing shows whether another sample "
+            "would give the same markers"
         )
         return {}, {u: (why,) for u in units}, set()
 
     if len(readable) < 2:
         why = (
-            f"replicate concordance (ARCHITECTURE 9.10) was not assessed: the study "
-            f"declares {len(declared)} samples and {len(readable)} have a per-sample "
-            f"marker table (none for {', '.join(unreadable)}). Only the pooled "
+            f"agreement between the samples was not assessed: the study "
+            f"declares {len(declared)} samples, and the per-sample marker tables that "
+            f"can be read number {len(readable)}. Only the pooled "
             "table is readable, so a divergence between samples was not looked for "
             "here and "
             "has not been ruled out"
@@ -117,7 +118,7 @@ def _concordance(study: Study, adapter: Any, method: Any, clustering_mode: str,
 
     if clustering_mode != "joint":
         why = (
-            f"replicate concordance (ARCHITECTURE 9.10) was not assessed: this study "
+            f"agreement between the samples was not assessed: this study "
             f"declares {clustering_mode!r} clustering, so one unit id in "
             f"{', '.join(readable)} names units that were never joined; comparing "
             "their profiles would be a join on a key that means nothing"
@@ -135,13 +136,12 @@ def _concordance(study: Study, adapter: Any, method: Any, clustering_mode: str,
         silent = [s for s in readable if s not in speaking]
         if len(speaking) < 2:
             because[unit] = (
-                f"replicate concordance (ARCHITECTURE 9.10) could not be assessed "
+                f"agreement between the samples could not be assessed "
                 f"for this unit: {', '.join(silent)} reported no row under it, "
                 f"leaving {len(speaking)} sample(s) to compare, so NONE of this "
                 "unit's profile has a second reading behind it. Whether the method "
                 "found nothing there or the unit is absent from that section is "
-                "not in the table. The band is demoted one rung and flagged for "
-                "re-check",
+                "not in the table" + LOWERED,
             )
             # Not ``continue`` alone: the question WAS asked here (multi-sample,
             # joint) and compared nothing, which is K=0 and must demote, not
@@ -159,7 +159,7 @@ def _concordance(study: Study, adapter: Any, method: Any, clustering_mode: str,
                 f"{', '.join(s.display() for s in c.diverging_subjects)} "
                 f"read differently across {', '.join(c.samples)} "
                 f"(reference {c.reference}): batch effect, section quality or real "
-                "biology, and 9.10 does not claim which. Compare the diverging "
+                "biology, and nothing here says which. Compare the diverging "
                 "subject across sections before reading the pooled number -- "
                 "agreement would not have raised confidence either"
             )
@@ -172,8 +172,7 @@ def _concordance(study: Study, adapter: Any, method: Any, clustering_mode: str,
             + ("" if c.coverage.ok else
                f": fewer than the floor of {c.coverage.floor}, so most of this "
                "unit's profile has no second reading behind it and the samples "
-               "not diverging is not a finding about this unit. The band is "
-               "demoted one rung and flagged for re-check")
+               "not diverging is not a finding about this unit" + LOWERED)
         )
         # What was NOT compared, named -- in the same sentence block, because a
         # dropped sample is invisible exactly where the comparison looks complete.
@@ -242,7 +241,8 @@ def _claim_store(study: Study) -> Any:
     try:
         return claims_store.load_canonical_markers(path), ""
     except claims_store.BadSeed as exc:
-        return claims_store.ClaimStore(), str(exc)
+        # Named from the data root: a full path is this computer's, and would differ in every copy of the study.
+        return claims_store.ClaimStore(), str(exc).replace(str(path), claims_store.SEED_RELPATH)
 
 
 def _claims_used(store: Any, label: str, world: Any, conditions: Any,
@@ -302,8 +302,11 @@ def _claims_used(store: Any, label: str, world: Any, conditions: Any,
     return t.done(tuple(used))
 
 
-def build_all(study: Study) -> dict[str, UnitBuild]:
+def build_all(study: Study, uncalled: frozenset[str] = frozenset()) -> dict[str, UnitBuild]:
     """Every unit the method found, built once off one read of its table.
+
+    ``uncalled`` names units to build as if nobody had called them: nothing in their record then rests on
+    the call, so it can be shown to someone who has not asked for it.
 
     One read keeps the file's sha256 and ``method.load``'s statistic-descending row
     order identical across units. Heavy imports are local so ``panoscope doctor``
@@ -316,6 +319,7 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
     from panoscope import methods, platforms, workflows
     from panoscope.core import compat, interpret as core_interpret, measure
     from panoscope.core import record as core_record
+    from panoscope.core import rival as core_rival
     from panoscope.core import verdict as core_verdict
     from panoscope.platforms.tidy import read_tidy
     from panoscope.reference import view as reference_view
@@ -325,13 +329,9 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
     from panoscope.workflows import marker as wf_marker
 
     registered = methods.for_workflow(WORKFLOW_ID)
-    if len(registered) != 1:
-        raise SystemExit(
-            f"{len(registered)} methods answer {WORKFLOW_ID!r} "
-            f"({', '.join(m.name for m in registered) or 'none'}); the build cannot "
-            "pick one for you. The record names its method."
-        )
-    method = registered[0]
+    if not registered:
+        raise SystemExit(f"no method answers {WORKFLOW_ID!r}, so there is nothing to build")
+    method = registered[0]      # the primary one: its rules set the band, and the others are compared with it
     # The shape guard on the declaration, before any IO: this root writes a
     # unit-level band, so a workflow without a label space must not reach it.
     # ``core/interpret.py`` guards the returned object (the ``interpret`` call
@@ -359,9 +359,13 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
     clustering_mode = adapter.clustering_mode(study)
     path = study.inputs / "markers_top.csv"
     if not path.is_file():
-        raise SystemExit(f"Study {study.id!r} has no method output at {path}.")
+        raise FileNotFoundError(f"Study {study.id!r} has no method output at {path}.")
 
     table = pd.read_csv(path)
+    try:
+        method.detect_unit(table)          # says which column is missing, before any of them is read
+    except ValueError as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
     # Same filter as ``method.load`` applies to each per-sample table, for the same
     # reason: a control probe is not a subject of interpretation, and a reading that
     # carries one hands it to every consumer as a NEVER_MEASURED gene.
@@ -411,9 +415,11 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
     claim_context = f"dataset:{study.id}"
     ref_view = reference_view.for_study(study)
 
+    lists = {t: ref_view.canonical(t) for t in (str(m.get("cell_type", NOT_YET_CALLED)) for m in study.unit_labels.values())}
+
     out: dict[str, UnitBuild] = {}
     for unit, ev in loaded.value.items():
-        meta = study.unit_labels.get(unit, {})
+        meta = {} if unit in uncalled else study.unit_labels.get(unit, {})
         # The canonical list comes from the study's reference view, never from the
         # annotation: a label no source marks in this tissue has none (§7.3).
         label = str(meta.get("cell_type", NOT_YET_CALLED))
@@ -453,11 +459,14 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
                 world, reported)
             for g in wanted
         )
-        ev = dataclasses.replace(ev, items=(
-            tuple(i for i in ev.items if i.measured.carries_number)
-            + tuple(i for i in ev.items if not i.measured.carries_number)
-            + tuple(t.value for t in absences)
-        ))
+        # A subject the samples disagree on says so on its own row, so the verdict, the table
+        # and an agent all read it there.
+        split = {s.key for s in conc[unit].value.diverging_subjects} if unit in conc else set()
+        ev = dataclasses.replace(ev, items=tuple(
+            dataclasses.replace(i, flags=(*i.flags, core_verdict.FLAG_SAMPLES_DIFFER)) if i.subject.key in split else i
+            for i in (*(i for i in ev.items if i.measured.carries_number),
+                      *(i for i in ev.items if not i.measured.carries_number),
+                      *(t.value for t in absences))))
 
         canonical = frozenset(str(g).upper() for g in canon_list)
         # The §9.10 K of N goes INTO the band, not beside it. Splicing the
@@ -481,6 +490,11 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
                 coverage=ev.unit_measured.coverage + (replicate,)))
         called = str(meta.get("cell_type", "")) not in ("", NOT_YET_CALLED)
         verdict = core_verdict.assess(ev.items, canonical, replicate, called)
+        # What else the unit's own markers point at, and what the measurement says of it. It goes into the record
+        # and into nothing that sets the band.
+        against = (core_rival.competitor(ev, label, lists),) if called else ()
+        if called and (other := against[0].value):
+            against += (core_rival.rival_test(ev, label, other, canon_list, lists[other], world),)
         # §14's *evaluability + transfer*, run per unit because the frames and the
         # label are the unit's. ``claims`` and ``conditions`` are read once above.
         claims_t = _claims_used(
@@ -491,6 +505,7 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
             ev, reading,
             core_record.unit_decisions(ev, loaded, *absences),
             verdict,
+            *against,
             claims_t,
             # Already one unit's, because ``concordance`` is called per unit -- so it
             # goes in whole rather than through ``unit_decisions``. Narrowing it
@@ -500,7 +515,7 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
             *((conc[unit],) if unit in conc else ()),
             task_kind=task_kind,
             claims_used=claims_t.value,
-            undecidable=conc_because.get(unit, ()),
+            undecidable=tuple(x if called else x.removesuffix(LOWERED) for x in conc_because.get(unit, ())),
         ).value
         # ``core.interpret.interpret`` rather than ``wf.interpret``: it guards the
         # RETURNED shape against the declared task kind. ``MarkerReference`` is
@@ -528,9 +543,17 @@ def build_all(study: Study) -> dict[str, UnitBuild]:
     return out
 
 
-def build(study: Study, unit: str) -> UnitBuild:
+@per_build(4)
+def kept(study: Study) -> dict[str, UnitBuild]:
+    """:func:`build_all`, read once for every page of the app, because a large panel takes seconds. It is forgotten when the
+    study is built or given a result (:func:`panoscope.data.study.changed`). Whoever must see a file that somebody changed by
+    hand, as a build and the repeating of a case do, calls :func:`build_all`."""
+    return build_all(study)
+
+
+def build(study: Study, unit: str, *, uncalled: bool = False) -> UnitBuild:
     """One unit's build. Thin over :func:`build_all`, which owns the composition."""
-    built = build_all(study)
+    built = build_all(study, frozenset({unit} if uncalled else ()))
     if unit not in built:
         raise SystemExit(
             f"No interpretation for unit {unit!r} in study {study.id!r}. "

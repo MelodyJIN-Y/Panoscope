@@ -55,9 +55,10 @@ RENDER_TEXT = Path(text.__file__)
 # if either renderer renames one, these tests stop being able to read it.
 LABELS = {
     "observed": MeasuredState.OBSERVED,
-    "measured, not here": MeasuredState.TESTED_ABSENT,
+    "measured, not a marker here": MeasuredState.TESTED_ABSENT,
     "too little signal": MeasuredState.UNDERPOWERED,
     "never measured": MeasuredState.NEVER_MEASURED,
+    "measured, given to no cluster": MeasuredState.NEVER_MEASURED,        # on the panel, so it was measured
 }
 
 
@@ -87,7 +88,7 @@ def _rows() -> list[surface.SurfaceRow]:
         surface.SurfaceRow(
             key="gene|g=ADIPOQ", state=MeasuredState.NEVER_MEASURED,
             values={"gene": "ADIPOQ", "gene_set": "ADIPOQ", "coverage": "0/200"},
-            frame="detect:test", reason="on panel, no usable signal"),
+            frame="detect:test", reason="measured, given to no cluster"),
         surface.SurfaceRow(
             key="gene|g=ERBB2", state=MeasuredState.OBSERVED,
             values={"gene": "ERBB2", "gene_set": "ERBB2", "statistic": 4.21,
@@ -313,9 +314,8 @@ def test_a_cell_with_no_number_carries_a_visible_marker_and_not_a_blank(state):
     row = surface.SurfaceRow(key="gene|g=X", state=state, values={"statistic": None},
                              reason="3 of 200 set genes on panel (floor 5)")
     cell = text.cell_text(col, row)
-    assert cell.startswith("[") and cell.endswith("]")   # not a blank
-    assert "0.00" not in cell                            # not a zero
-    assert LABELS and any(lab in cell for lab in LABELS)  # says which state
+    assert cell == ("[⊘ never measured]" if state is MeasuredState.NEVER_MEASURED else "—")      # no blank, and no zero
+    assert "3 of 200 set genes on panel" in text.row_text(MARKER, row)[1]                        # and always the reason
 
 
 def test_an_observed_zero_is_a_zero_and_not_a_hatch():
@@ -335,7 +335,7 @@ def test_the_never_measured_block_renders_its_header_at_zero():
 
 def test_the_coverage_ribbon_labels_every_count():
     out = "\n".join(text.ribbon_text(MARKER, _rows()))
-    assert "2 observed" in out and "2 never measured" in out and "of 6" in out
+    assert "2 observed" in out and "1 never measured" in out and "1 measured, given to no cluster" in out and "of 6" in out
 
 
 # --------------------------------------------------------------------------- #
@@ -370,7 +370,7 @@ def test_the_declared_header_variant_is_the_one_rendered(spec):
 def test_the_degraded_surface_claims_nothing():
     out = text.render(DEGRADED, header={"provenance": ("sha256 9f3a",)},
                       rows=_rows())
-    assert "Unregistered analysis type" in out
+    assert "does not know this kind of result" in " ".join(out.split()) and "status not declared" in " ".join(out.split())
     assert "High" not in out and "[● observed]" not in out
 
 

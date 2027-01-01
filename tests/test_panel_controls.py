@@ -304,8 +304,10 @@ CONTROL_FAMILIES: tuple[tuple[str, tuple[str, ...]], ...] = (
                            "ANTISENSE_0001")),
     ("unassigned",        ("UnassignedCodeword_0009", "unassignedcodeword_0010")),
     ("deprecated",        ("DeprecatedCodeword_0011", "deprecatedcodeword_0012")),
+    ("other platforms",   ("SystemControl12", "System_Control_13", "Negative3", "FalseCode7",
+                           "Intergenic_Region_1", "Genomic_Control_2")),
 )
-"""Every 10x control family, each in several of the spellings a vendor file really uses.
+"""Every control family, each in several of the spellings a vendor file really uses.
 
 Parametrised over FAMILY, because the defect this pins was not a case bug and a
 case-only parametrisation would have missed it twice. ``CONTROL_PREFIXES`` carried the
@@ -355,6 +357,15 @@ def test_every_control_family_is_matched_in_every_spelling(name: str) -> None:
 def test_the_widened_rule_drops_no_real_gene(symbol: str) -> None:
     """A control filter that eats a gene has removed a measurement, silently."""
     assert is_control_probe(symbol) is False
+
+
+def test_no_human_gene_goes_by_the_name_of_a_control() -> None:
+    """Every official symbol and every other name that the project knows, so a family cannot be widened over a gene."""
+    from panoscope.reference.gene_names import TABLE
+
+    rows = [r.split("\t") for r in TABLE.read_text("utf-8").splitlines() if not r.startswith(("#", "symbol\t"))]
+    names = {n for symbol, more in rows for n in (symbol, *more.split("|")) if n}
+    assert len(names) > 60_000 and [n for n in names if is_control_probe(n)] == []
 
 
 def test_a_panel_file_of_every_control_family_reads_as_the_assay_it_is(
@@ -431,25 +442,26 @@ def test_a_control_named_outside_every_family_is_caught_by_its_annotation(
     """The half the NAME rule cannot reach, and the one that shipped a wrong answer.
 
     :data:`CONTROL_PREFIXES` matches the probe's name, and the name is the one thing
-    a vendor is free to change between panel versions. A negative control shipped as
-    ``IntergenicRegion_0001`` matches no family, enters ``panel:<id>`` as a gene and
+    a vendor is free to change between panel versions. A negative control shipped under
+    a new name matches no family, enters ``panel:<id>`` as a gene and
     can then be ``OBSERVED`` -- which on an off-target panel, where few rows carry a
     statistic at all, is plausibly the top one. Measured before this rule existed:
     two such probes led ``key_markers`` in ``interp/verdicts.csv`` with
     ``role: supports`` and ``caveats: []``, read as *"Driven by IntergenicRegion_0001"*
-    on the Markers page, and reached the model with ``glm_coef 89.0`` and a Source --
-    while the row's own ``annotation`` column said ``negative control``, a column
-    ``agent/data.panel_annotation`` already read and ``panel_lookup`` already printed.
+    on the Markers page (that name has a family now), and reached the model with
+    ``glm_coef 89.0`` and a Source -- while the row's own ``annotation`` column said
+    ``negative control``, a column ``agent/data.panel_annotation`` already read and
+    ``panel_lookup`` already printed.
 
-    The store is built so the two rules cannot cover for each other: these names match
-    no family, and the test asserts ``is_control_probe`` is False for both before
-    asserting the store refuses them anyway.
+    The store is built so the two rules cannot cover for each other: these names are
+    invented and match no family, and the test asserts ``is_control_probe`` is False for
+    both before asserting the store refuses them anyway.
     """
     import shutil
 
     from panoscope.agent import tools
 
-    names = ("IntergenicRegion_0001", "GenomicControl_02")
+    names = ("QCRegion_0001", "AssayCheck_02")
     for n in names:
         assert is_control_probe(n) is False, f"{n} must not be caught by the NAME rule"
 

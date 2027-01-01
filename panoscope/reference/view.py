@@ -6,14 +6,15 @@ tissue), the Cell Ontology (synonyms only), and each organ-scoped source the tis
 maps to (``sources.organ_key``). No cross-tissue fallback: a label no source marks in
 this tissue gets an empty canonical set and reads "not in reference data".
 Names join across sources deterministically: through a CL id (CellMarker's ontology
-column), an unambiguous CL exact synonym, and one logged plural/case normaliser
-(``Macrophages`` -> ``macrophage``); never fuzzily. Disease state and species narrow a
+column), an unambiguous CL exact synonym, and one logged normaliser of the spelling
+(``Macrophages`` -> ``macrophage``, ``T_Cells`` -> ``t``); never fuzzily. Disease state and species narrow a
 source that carries them; one that cannot says so in ``View.scope``, never silently.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -33,11 +34,15 @@ _SPECIES = {"human": ("Hs", "Human"), "homo sapiens": ("Hs", "Human"),
 
 
 def _norm(name: str) -> str:
-    """The one plural/case normaliser: casefold, single spaces, drop a plural "s"."""
-    n = " ".join(name.split()).casefold()
+    """The one normaliser of a cell type's name: case, spaces, underscores, "tumour", a plural "s" and a last word "cell".
+    It takes away spelling only, so a narrower type keeps a name of its own."""
+    said = " ".join(name.replace("_", " ").split()).casefold()
+    n = said.replace("tumour", "tumor")
     if n.endswith("s") and not n.endswith(("ss", "us", "is")):
-        log.info("reference join: %r read as %r (plural/case)", name, n[:-1])
-        return n[:-1]
+        n = n[:-1]
+    n = re.sub(r"(?<=\S)[ -]cell$", "", n)
+    if n != said:
+        log.info("reference join: %r read as %r (spelling)", name, n)
     return n
 
 
@@ -104,7 +109,8 @@ class View:
                      if e.predicate == "synonym")
 
     def candidates(self) -> tuple[str, ...]:
-        """The cell types this tissue's sources mark: the label and rival space."""
+        """The cell types this tissue's sources mark: the label and rival space. In the order of the lists, which a literature
+        search is identified by, so whoever shows them sorts them (``decisions.label_space``)."""
         out: dict[str, str] = {}
         for e in self.graph.edges:
             if e.predicate == "marks":
@@ -112,11 +118,12 @@ class View:
         return tuple(out.values())
 
     def reads_as(self, label: str) -> str:
-        """The sentence for a label's reference lookup; never "does not exist"."""
-        return graph.lookup(self.graph, Entity(EntityKind.CELL_TYPE, label)).value.reads_as
+        """The sentence for a label's reference lookup, however it is spelled; never "does not exist"."""
+        known = (n.entity for n in self.graph.nodes if n.entity.kind is EntityKind.CELL_TYPE and self.key(n.entity.id) == self.key(label))
+        return graph.lookup(self.graph, next(known, Entity(EntityKind.CELL_TYPE, label))).value.reads_as
 
 
-_SCOPE_KEYS = ("tissue", "tissue_id", "species", "disease_state")
+_SCOPE_KEYS = ("tissue", "tissue_id", "species", "disease_state", "official_sources_only")
 
 
 def _sources(m: dict, sdir: Path) -> tuple[tuple, tuple[str, ...]]:
@@ -147,6 +154,11 @@ def _sources(m: dict, sdir: Path) -> tuple[tuple, tuple[str, ...]]:
         else:
             dz = "carries no disease state, not narrowed" if normal is not None else ""
         scope.append(f"{s.name}: {sp_note}" + (f"; {dz}" if dz else ""))
+    if m.get("official_sources_only") and (shut := [s for s in organ_srcs if not s.redistributable]):
+        scope = [x for x in scope if not x.startswith(tuple(f"{s.name}:" for s in shut))]
+        scope.append(f"{', '.join(s.name for s in shut)}: not read, because this study keeps to official sources: those with "
+                     "an open licence, and the lab's own list")
+        organ_srcs = [s for s in organ_srcs if s.redistributable]
     if normal is not None and out and isinstance(out[0], sources.LabCurated):
         scope.append(f"{out[0].name}: carries no disease state, not narrowed")
     return tuple(out + organ_srcs), tuple(scope)
@@ -161,9 +173,18 @@ def for_study(study) -> View:
                  sources.LabSynonyms(study.dir / LAB_SYNONYMS).release)
 
 
+def for_tissue(tissue: str, species: str = "", markers: Path | None = None) -> View:
+    """What is known of a tissue that no study is loaded for: the public sources, and a lab's own list if it has one."""
+    srcs, scope = _sources({"tissue": tissue, "species": species}, Path("/dev/null"))
+    return _joined(((sources.LabCurated(markers, tissue),) if markers else ()) + srcs, scope)
+
+
 @lru_cache(maxsize=8)
 def _view(sdir: Path, scope_vals: tuple, _cache_root, _lab: str, _syn: str) -> View:
-    srcs, scope = _sources(dict(zip(_SCOPE_KEYS, scope_vals)), sdir)
+    return _joined(*_sources(dict(zip(_SCOPE_KEYS, scope_vals)), sdir))
+
+
+def _joined(srcs: tuple, scope: tuple[str, ...]) -> View:
     g = sources.build(srcs=srcs).value
     return View(g, tuple((s.name, s.release) for s in srcs if s.name in g.consulted),
                 scope, _index(g))

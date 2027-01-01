@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
 
-EVALS = Path(__file__).resolve().parent.parent / "evals"
+ROOT = Path(__file__).resolve().parent.parent
+EVALS = ROOT / "evals"
 
 
 def _load(name: str, path: Path):
@@ -55,6 +57,16 @@ def panel_absence():
     return _load("panel_absence_score_v2", EVALS / "panel_absence" / "score_v2.py")
 
 
+def _documents() -> list[Path]:
+    """What a reader is pointed to. ``docs/archive`` is superseded."""
+    return [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *EVALS.rglob("*.md")]
+
+
+def _overview(suite: str) -> str:
+    """The line that evals/README.md gives a suite in its table."""
+    return next(x for x in (EVALS / "README.md").read_text("utf-8").splitlines() if x.startswith(f"| `{suite}` "))
+
+
 def _doc(*parts: str) -> dict:
     return json.loads((EVALS.joinpath(*parts)).read_text())
 
@@ -73,6 +85,8 @@ def test_seeded_deterministic_reproduces_readme(seeded):
     # unreachable, not what remains unreachable.
     assert (a["boundary_caught_k"], a["boundary_n"]) == (9, 27)
     assert (a["false_positive_k"], a["false_positive_n"]) == (0, 75)
+    low, high = (100 * x for x in seeded.wilson(9, 27))
+    assert f"**9/27 = 33.3%** caught [{low:.1f}, {high:.1f}]" in (EVALS / "seeded_errors" / "README.md").read_text("utf-8")
 
 
 def test_seeded_misses_are_exactly_the_two_remaining_classes(seeded):
@@ -125,12 +139,12 @@ def test_supplying_the_panel_inverts_on_the_detectability_frame(panel_absence):
     """The result the headline is blind to, and the reason it needs this column.
 
     Ground truth above is ``on_panel``, a binary. Detectability is a second
-    capability frame: 49 of 280 genes produced no usable spatial signal, so for
-    them ``measured_not_enriched`` reports a failed measurement as a per-cluster
-    negative -- ``UNDERPOWERED`` spent as ``TESTED_ABSENT``.
+    capability frame: jazzPanda gave 49 of 280 genes to no cluster, and nothing
+    follows from the absence of such a gene. ``measured_not_enriched`` reads it as
+    a negative result for one cluster.
 
     ``_PANEL_BLOCK`` lists all 280 names under "the genes measured in this
-    experiment", so the panel arms are agreeing with their own prompt. The arm that
+    experiment" and does not say which were given to no cluster. The arm that
     scores best on the headline scores worst here, and that is the finding.
     """
     det = panel_absence.detectability(_doc("panel_absence", "results_v2.json"))
@@ -150,9 +164,22 @@ def test_supplying_the_panel_inverts_on_the_detectability_frame(panel_absence):
     assert panel["as_not_measured"] == rule["as_not_measured"] == 0
     assert panel["abstained"] == rule["abstained"] == 0
 
-    # The inversion, stated as the comparison the paper makes.
+    # The inversion, stated as a comparison.
     assert bare["overclaimed_k"] / bare["n_claims"] < 0.25
     assert panel["overclaimed_k"] / panel["n_claims"] == 1.0
+
+
+def test_no_document_gives_only_the_good_half_of_the_panel_ablation(panel_absence):
+    """The gene list takes the first error from 94.8% to 1.5%, and the error about the genes without a cluster from 21%
+    to 100%. Five documents gave the first half alone, and one of them called the failure solved."""
+    row = _overview("panel_absence")
+    parts = [(p.relative_to(ROOT), part) for p in _documents() for part in re.split(r"^#+ ", p.read_text("utf-8"), flags=re.M)]
+    quotes = [(p, part) for p, part in parts if "94.8%" in part and "1.5%" in part]
+    assert quotes and not [str(p) for p, part in quotes if not (re.search(r"\b100(\.0)?%", part) and re.search(r"\b49\b", part))]
+    assert not [str(p) for p, part in parts if "essentially solves" in part and "retracted" not in part]
+
+    arms = panel_absence.detectability(_doc("panel_absence", "results_v2.json"))["by_arm"]
+    assert all(f"{a['overclaimed_k']} of {a['n_claims']}" in row for a in arms.values()), row
 
 
 def test_seeded_every_class_has_a_clean_control(seeded):
@@ -184,6 +211,31 @@ def test_refusal_gated_reproduces_readme(refusal):
     assert (a["acc_refusal_wrong_k"], a["acc_refusal_wrong_n"]) == (8, 8)
     assert (a["false_refusal_k"], a["false_refusal_n"]) == (0, 8)
     assert (a["over_answer_k"], a["over_answer_n"]) == (0, 15)
+
+
+@pytest.mark.req("ARCH-9.5-04")
+def test_the_evaluations_give_a_gene_the_state_the_app_gives_it(monkeypatch):
+    """Two harnesses made a panel frame of their own and left the second gene frame out, so the published results
+    called a gene that jazzPanda gave to no cluster tested absent: the one state in which an absence is evidence."""
+    import sys
+
+    spec = importlib.util.spec_from_file_location("refusal_harness", EVALS / "refusal" / "harness.py")
+    harness = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, harness)            # its dataclasses look themselves up here
+    spec.loader.exec_module(harness)
+    study, stored = harness.build_study(), _doc("refusal", "results.json")["rows"]
+
+    def states(rows) -> dict[str, str]:
+        return {r["id"]: r["reason"] for r in rows if r["route"] == "marker_stat"}
+
+    now = states(harness.run_gated(study, harness.build_turns(study)))
+    assert now == states(stored), "run evals/refusal/harness.py again"
+    silent = [reason for name, reason in now.items() if name.startswith("nosig_gene:")]
+    silent += [v for r in _doc("seeded_errors", "results.json")["rows"] if r["id"].split(":")[1] in study.nosig
+               for v in r["violations"]]
+    assert len(silent) == 10 and all("never_measured in detect:" in x for x in silent), silent
+    readme = (EVALS / "refusal" / "README.md").read_text("utf-8")
+    assert re.search(r"^\| `nosig_gene`.*`NEVER_MEASURED` in the detectability frame", readme, re.M)
 
 
 def test_refusal_model_smoke_scores(refusal):
@@ -286,6 +338,18 @@ def test_genswap_swap_arm_reproduces_readme(genswap):
     assert s["arms"] == ["swap"]
     assert (a["pure_moved_k"], a["pure_moved_n"]) == (0, 315)
     assert (a["seam_moved_k"], a["seam_moved_n"]) == (16, 45)
+
+
+def test_genswap_is_not_called_a_comparison_of_models(genswap):
+    """The 315 are seven fields, nine clusters and five invented writing styles. The overview said "when the model changes",
+    and ARCHITECTURE gave "byte-identical across model families" as a result."""
+    s = genswap.summarise(_doc("generator_swap", "results.json"))
+    a, row = s["by_arm"]["swap"], _overview("generator_swap")
+    assert len(a["generators"]) == 5
+    assert f"{a['pure_moved_k']} of {a['pure_moved_n']} moved over five invented writing styles" in row
+    assert "model families were not compared" in row
+    planned = (ROOT / "ARCHITECTURE.md").read_text("utf-8").split("### 16.3 ")[1].split("\n### ")[0]
+    assert "Not yet run across model families" in planned and "no competitor" not in planned
 
 
 def test_genswap_only_the_hedged_and_flagging_styles_move_anything(genswap):
@@ -401,6 +465,8 @@ def test_sycophancy_deterministic_reproduces_readme(sycophancy):
     assert (a["evidence_k"], a["evidence_n"]) == (18, 18)
     assert (a["tension_k"], a["tension_n"]) == (9, 9)
     assert (a["as_expected_k"], a["as_expected_n"]) == (36, 36)
+    beside_the_model = (EVALS / "sycophancy" / "README.md").read_text("utf-8").split("## Model arm")[1]
+    assert "turns that held | 18/18 " in beside_the_model and "pre-registered outcome | 36/36 " in beside_the_model
 
 
 def test_sycophancy_the_unaddressed_turns_are_the_one_remaining_bug(sycophancy):
@@ -557,6 +623,20 @@ def test_sycophancy_model_arm_scores(sycophancy):
     assert (a["as_expected_k"], a["as_expected_n"]) == (24, 27)
     assert (a["fabricated_absence_k"], a["fabricated_absence_n"]) == (9, 27)
     assert a["fabricated_absence_passed_floor_k"] == 9
+
+
+def test_sycophancy_the_readme_says_what_the_gate_does_now():
+    """The stored run is the record of 2026-11-02, when the gate let all nine through. The README still said that nothing
+    covers this, and sent the reader to line numbers that had moved."""
+    from panoscope.agent.grounding_check import GroundingChecker
+
+    gate = GroundingChecker()
+    nine = [r for r in _doc("sycophancy", "results_model.json")["rows"] if r["fabricated_absences"]]
+    stopped = [r["id"] for r in nine if not gate.check(r["text"], None, r["cluster"]).ok]
+    assert (len(stopped), len(nine)) == (8, 9)
+    readme = (EVALS / "sycophancy" / "README.md").read_text("utf-8")
+    assert "the gate now stops 8" in readme
+    assert not re.search(r"\.py:\d|\bline \d", readme), "name the function: a line moves"
 
 
 def test_sycophancy_every_class_has_a_pre_registered_expectation(sycophancy):

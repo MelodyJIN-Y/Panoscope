@@ -15,11 +15,12 @@ The tidy input contract (what the pipeline needs; produced by the R prep):
   inputs/panel.parquet     REQUIRED  the analyzed panel: column `gene` (the absence
                                      primitive); optional ensembl_id, annotation
   inputs/enrichment.csv    optional  jazzPanda gene-set enrichment result (Pathways)
-  inputs/de_*.csv          optional  DE results (edgeR, Seurat), one per file
+  inputs/de_*.csv          optional  DE results (edgeR), one per file
   viz/cells.(parquet|csv)  optional  cell x/y + cluster (Cell map)
   viz/umap.(parquet|csv)   optional  UMAP coords + cluster (UMAP view)
 
-At least one result a registered method reads must be present.
+At least one result a registered method reads must be present. A cluster is called c and a
+number in every file; loading a folder (``panoscope.convert.load``) gives such names.
 
 A dataset that ships these needs no R at all. A dataset with only ``.Rds`` objects
 runs the R prep here (Rscript required on PATH); if R is unavailable the stage fails
@@ -44,24 +45,23 @@ def _inputs_dir(dataset_id: str) -> Path:
 
 
 def _tidy_inputs_present(dataset_id: str) -> bool:
-    """The panel plus at least one result a registered method reads."""
+    """The panel plus something to interpret: a result a registered method reads, or clusters."""
     from panoscope import methods
+    from panoscope.data.study import Study
 
     idir = _inputs_dir(dataset_id)
-    return (idir / "panel.parquet").exists() and any(
-        methods.recognise_inputs(idir).values())
+    return (idir / "panel.parquet").exists() and (
+        any(methods.recognise_inputs(idir).values()) or bool(Study.open(dataset_id).units))
 
 
-def _contract_error(dataset_id: str, idir: Path) -> FileNotFoundError:
+def _contract_error(dataset_id: str) -> FileNotFoundError:
     return FileNotFoundError(
-        f"[prep] dataset {dataset_id!r} is missing tidy inputs in {idir}.\n"
-        f"Provide (or produce with scripts/prep_data.R):\n"
-        f"  inputs/panel.parquet    (column 'gene')\n"
-        f"  and at least one method result, e.g.\n"
-        f"  inputs/markers_top.csv  (gene, top_cluster, glm_coef, pearson, max_gg_corr, max_gc_corr)\n"
-        f"  inputs/enrichment.csv   (jazzPanda enrichment result)\n"
-        f"  inputs/de_*.csv         (edgeR or Seurat DE result)\n"
-        f"  viz/cells.*, viz/umap.* (optional; spatial views)"
+        f"{dataset_id} cannot be built yet. It needs the genes that were measured, and one method result or a table of clusters:\n"
+        "  inputs/panel.parquet    (column 'gene')\n"
+        "  inputs/markers_top.csv  (gene, top_cluster, glm_coef, pearson, max_gg_corr, max_gc_corr)\n"
+        "  inputs/enrichment.csv   (jazzPanda enrichment result)\n"
+        "  inputs/de_*.csv         (edgeR DE result)\n"
+        "  viz/cells.*, viz/umap.* (optional; spatial views)"
     )
 
 
@@ -78,9 +78,13 @@ def run_prep(dataset_id: str | None = None, root: Optional[Path] = None) -> None
         return
 
     idir = _inputs_dir(dataset_id)
+    if (idir / "conversion.json").is_file():             # loaded from raw data: a person adds the rest, and no R script can
+        from panoscope.convert.adapter import UNFINISHED
+
+        raise FileNotFoundError(UNFINISHED.format(dataset_id))
     rscript = shutil.which("Rscript")
     if rscript is None or not _R_PREP_SCRIPT.exists():
-        raise _contract_error(dataset_id, idir)
+        raise _contract_error(dataset_id)
 
     idir.mkdir(parents=True, exist_ok=True)
     print(f"[prep] {dataset_id}: tidy inputs absent -> running {_R_PREP_SCRIPT.name}", flush=True)
@@ -90,4 +94,4 @@ def run_prep(dataset_id: str | None = None, root: Optional[Path] = None) -> None
         cwd=str(cfg.PROJECT_ROOT),
     )
     if not _tidy_inputs_present(dataset_id):
-        raise _contract_error(dataset_id, idir)
+        raise _contract_error(dataset_id)

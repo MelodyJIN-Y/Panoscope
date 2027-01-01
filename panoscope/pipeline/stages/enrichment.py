@@ -9,8 +9,8 @@ Writes twice:
     ``workflows/enrichment`` -> ``core/record``, as ``pipeline/records.py`` does for
     the marker half.
 
-Both engines count a set's panel hits against every gene frame (genes with no usable
-spatial signal do not count). :func:`_report_divergence` checks they stay in step;
+Both engines count a set's panel hits against every gene frame (genes that jazzPanda gave
+to no cluster do not count). :func:`_report_divergence` checks they stay in step;
 its leading-edge reading is expected to be non-zero while v2's ``leading_edge`` is
 the raw selection.
 
@@ -280,11 +280,10 @@ def _report_divergence(
     print(
         f"[enrichment] leading edge, capability frames: {le_genes} of {le_selected} "
         f"selected genes rejected across {le_rows} of {rows} (unit, set) rows; those "
-        "genes are not counted, named or plotted as drivers. This reading is NOT "
-        "expected to be zero -- it is how much of this panel's lasso selection the "
-        "measurement could not usably see, which is a fact about the panel against "
-        "this tissue. It is also the one place the count exists: a record rebuilt "
-        "from disk carries only the admitted genes. v2's leading_edge coverage is "
+        "genes do not count toward the floors and are not drawn on the maps, and each "
+        "record names them. This reading is NOT expected to be zero -- it is how much "
+        "of the set method's own selection jazzPanda's marker result gave to no "
+        "cluster. v2's leading_edge coverage is "
         "the unfiltered selection (methods/jazzpanda_cgst), so the gap above is "
         "read off it rather than recomputed here."
     )

@@ -45,8 +45,8 @@ def _frame_genes(n: int, *, admitted: bool = True) -> list[str]:
     panel is per study and this file must not assert a gene list.
 
     ``admitted=False`` returns panel genes the DETECTABILITY frame rejects — on the
-    demo, 49 of 280. That is the production shape of a rejected driver: a gene the
-    panel designed for and the measurement could not usably see, not a typo.
+    demo, 49 of 280. That is the production shape of a rejected driver: a gene that
+    was measured and that jazzPanda gave to no cluster, not a typo.
 
     This still runs on a fresh clone. The artifact these tests avoid is the
     gitignored jazzPanda RESULT; ``inputs/panel.parquet`` and
@@ -99,9 +99,6 @@ def test_low_coverage_earns_caveat_and_exact_fraction():
     # The deterministic panel-scoped caveat names the real fraction — never invented.
     assert pe.panel_scope_caveat.startswith("Panel-scoped:")
     assert "8 of 200" in pe.panel_scope_caveat
-    # ...and says USABLY MEASURED, not "on the panel": panel_hits is the count every
-    # gene frame admits, so a panel gene with no usable signal is not in it.
-    assert "usably measured" in pe.panel_scope_caveat
 
 
 def test_adequate_coverage_is_not_flagged():
@@ -114,10 +111,9 @@ def test_a_row_without_the_frame_checked_count_is_refused():
     """The soft fallback this engine must never grow back.
 
     A row carrying only the result's own ``n_overlap`` is a row whose footprint was
-    never checked against the capability frames. Reading it would credit a set with
-    genes the measurement never usably saw -- the panel-absence rule broken in the
-    arithmetic, and silently, because every downstream number would still look
-    well-formed. It raises instead.
+    never checked against the capability frames. Reading it would let a set pass a
+    floor on genes that mark nothing here, and silently, because every downstream
+    number would still look well-formed. It raises instead.
     """
     row = _row(geneset_size=200, panel_hits=8)
     del row[E.PANEL_HITS_IN_FRAME]
@@ -281,24 +277,17 @@ def test_untestable_sets_are_never_surfaced_and_force_verify():
 
 # --------------------------------------------------------------------------- #
 # The leading-edge filter — the same capability frames that recount ``panel_hits``,
-# applied to the genes the record NAMES and ``ui/enrichment_spatial`` PLOTS.
+# applied to the genes the floor COUNTS and ``ui/enrichment_spatial`` PLOTS.
 #
 # ``tests/test_enrichment_frame_count.py`` pins this on the real result; these two
 # run everywhere, and they are where the floor interaction is isolated.
 # --------------------------------------------------------------------------- #
-def test_a_selected_gene_the_frames_reject_is_not_a_driver():
-    """Rejected drivers are not counted, not named — and not silently dropped.
+def test_a_selected_gene_the_frames_reject_does_not_count_toward_the_floor():
+    """The record still names it as a driving gene, because the score came from it.
 
-    The record used to say "only 3 of 36 genes were usably measured" and then print
-    four driving genes, two of which the detectability frame rejects: one record,
-    two disagreeing accounts of the same measurement. Both ways of being rejected
-    are covered here -- a panel gene with no usable signal (the production shape)
-    and a symbol no frame has ever heard of -- because "every frame admits it" is
-    the rule, not "the panel admits it".
-
-    The count of what was refused is NOT asserted on the row: it is a fact about the
-    raw result that a record rebuilt from disk cannot recover, so it is reported at
-    build time instead (``pipeline/stages/enrichment._report_divergence``).
+    Both ways of being rejected are covered here -- a panel gene given to no cluster
+    (the production shape) and a symbol no frame has ever heard of -- because "every
+    frame admits it" is the rule, not "the panel admits it".
     """
     rejected = _frame_genes(1, admitted=False)[0]
     row = _row(geneset_size=200, panel_hits=50, n_leading_edge=4, q=0.0)
@@ -307,7 +296,7 @@ def test_a_selected_gene_the_frames_reject_is_not_a_driver():
 
     pe = E._pathway_from_jz_row(row)
     assert pe.leading_edge == tuple(kept)
-    assert rejected not in pe.leading_edge
+    assert pe.drivers == (*kept, rejected, "NOT_A_GENE_ON_ANY_PANEL")
     assert pe.n_leading_edge == 4
     assert pe.tier == "enriched"          # still over the floor; only the list shrank
 
@@ -315,9 +304,9 @@ def test_a_selected_gene_the_frames_reject_is_not_a_driver():
 def test_frame_rejection_can_push_a_set_under_the_leading_edge_floor():
     """The floor is hit more often now, and that is the floor working.
 
-    A set whose drivers are mostly undetectable was never testable to that depth,
-    so it is UNTESTABLE — the state that argues nothing — and not an enriched call
-    resting on genes that produced no usable signal. The caveat says why, so the
+    A set whose drivers were mostly given to no cluster was never testable to that
+    depth, so it is UNTESTABLE — the state that argues nothing — and not an enriched
+    call resting on genes that mark nothing here. The caveat says why, so the
     row cannot read as "this program is simply not running here".
     """
     row = _row(geneset_size=200, panel_hits=50,
@@ -334,31 +323,13 @@ def test_frame_rejection_can_push_a_set_under_the_leading_edge_floor():
 
 
 @pytest.mark.req("SKE-S2-01")
-def test_the_denominator_travels_into_the_chat_bubble_too(monkeypatch) -> None:
-    """The same claim, the same authority, one surface carrying its conditionality.
-
-    ``ui/report.py`` names K of N for every program in the exported paragraph,
-    because a set scored on 5 of its 100 genes reads exactly like one scored on
-    90 without it. The Pathways chat opened with "Top programs - <name>: ..." and
-    no denominator at all; on the real demo that program is scored on 5 of 100.
-
-    SYNTHETIC, like the rest of this file: the jazzPanda enrichment result is
-    gitignored, and a fresh clone must still run this guarantee rather than skip
-    it.
-    """
-    from panoscope.ui import enrichment_conversation as ec
+def test_an_answer_that_names_a_program_says_how_much_of_it_was_measured(monkeypatch) -> None:
+    """A set scored on 5 of its 100 genes reads exactly like one scored on 90, unless the sentence says so. The
+    conversation, the cases and the case report all quote this one sentence. SYNTHETIC, like the rest of this file."""
+    from panoscope.agents.evidence import Book
 
     ce = E._cluster_enrichment(
-        "c1",
-        (E._pathway_from_jz_row(_row(geneset_size=100, panel_hits=5, q=0.0)),),
-        _METHOD,
-    )
-    assert ce.enriched, "the fixture must produce an enriched program to name"
-    monkeypatch.setattr(ec, "_ce", lambda _c: ce)
-    monkeypatch.setattr(ec.da, "pathway_note", lambda _c, _s: {})
-
-    text, _pmids, _verify = ec._opening_text("c1")
-    assert "Top programs" in text, text
-    assert "[5/100 set genes on panel]" in text, (
-        f"the program is named with no denominator:\n{text}"
-    )
+        "c1", (E._pathway_from_jz_row(_row(geneset_size=100, panel_hits=5, q=0.0)),), _METHOD)
+    monkeypatch.setattr(E, "load_or_compute", lambda _c: ce)
+    said = Book(cfg.current_study()).program("HALLMARK_TEST", "c1").text
+    assert "is enriched in c1" in said and "resting on 5 of its 100 genes" in said

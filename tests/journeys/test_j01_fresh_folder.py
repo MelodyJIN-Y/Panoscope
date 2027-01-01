@@ -6,8 +6,8 @@ import re
 import pandas as pd
 import pytest
 
-from tests.journeys.flow import DEMO_INPUTS, call_it, defer, folder_with, go, paste, upload, declare
-from tests.ui.screen import plain, raw_markdown, run, screen_text
+from tests.journeys.flow import DEMO_INPUTS, call_it, declare, defer, folder_with, freeze, go, paste, upload
+from tests.ui.screen import plain, run, screen_text
 
 
 @pytest.mark.req("PLAN-P1.1-01", "PLAN-P1.2-01", "ARCH-6.3-04", "PLAN-P1C-01",
@@ -65,8 +65,8 @@ def test_a_fresh_labelless_folder_is_listed_built_called_and_never_reads_thin(
     assert "cannot settle" in line, line
     for c in clusters[1:]:
         at = defer(at, c)
-    at = go(at, "summary")
-    assert len(at.download_button) == 2
+    at = freeze(at)
+    assert [b.key for b in at.download_button] == ["dl_docx", "dl_pdf", "dl_csv"]       # its folder has no table of cells
 
 
 @pytest.mark.req("PLAN-P1.1-01")

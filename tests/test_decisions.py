@@ -2,6 +2,7 @@
 gate, and the second deterministic assessment on the biologist's label."""
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,7 @@ from panoscope.core.measure import Reading, measure
 from panoscope.core.verdict import assess
 from panoscope.data.study import NOT_YET_CALLED
 from panoscope.pipeline import decisions as D
-from panoscope.pipeline import store
+from panoscope.pipeline import paths, store
 from panoscope.reference.graph import Edge, Graph
 from panoscope.reference.view import View
 from panoscope.types.measured import Coverage, Frame, MeasuredWorld
@@ -59,8 +60,15 @@ def test_nothing_to_accept_without_a_proposal(tmp_path) -> None:
         D.accept("c1", NOT_YET_CALLED, root=tmp_path, **KW)
 
 
+def _reviewed_in_version_2(file, *clusters):
+    """The marks an older version kept in the file that now holds the decisions."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps({"reviewed": {c: {"at": AT, "note_id": None} for c in clusters}}))
+    return file
+
+
 def test_override_commits_a_lab_note_and_keeps_the_sign_offs(tmp_path) -> None:
-    store.save_review_state({"c1": {"at": AT, "note_id": None}}, "fresh", tmp_path)
+    kept = _reviewed_in_version_2(paths.review_state_json("fresh", tmp_path), "c1")
     draft = NoteDraft(claim="c2 is CAF by our IHC", scope="cluster", basis="own_validation",
                       status="firm", cluster="c2", subject_cell_type="CAF",
                       subject_markers=(), dataset="fresh",
@@ -74,7 +82,7 @@ def test_override_commits_a_lab_note_and_keeps_the_sign_offs(tmp_path) -> None:
     got = store.load_decisions("fresh", tmp_path)
     assert (D.state(got, "c2"), D.call(got, "c2"), got["c2"]["scope"]) == (
         D.OVERRIDDEN, "CAF", "cluster")
-    assert "c1" in store.load_review_state("fresh", tmp_path)
+    assert "c1" in json.loads(kept.read_text())["reviewed"]
     assert [e["kind"] for e in memory.read_decisions()][-1] == "decision_overridden"
 
 
@@ -95,22 +103,20 @@ def test_a_label_with_no_reference_node_assesses_on_an_empty_canonical_set() -> 
     assert "not in reference data" in a.reads_as
 
 
+@pytest.mark.req("UI-5.3-09")
 def test_expected_types_sit_beside_candidates_never_alone() -> None:
-    assert D.label_space(_view(), ("Zeta cell", "tumor")) == (("Tumor", "Stromal"),
+    assert D.label_space(_view(), ("Zeta cell", "tumor")) == (("Stromal", "Tumor"),
                                                               ("Zeta cell",))
     assert D.label_space(View(graph=Graph()), ("Zeta cell",)) == ((), ())
 
 
-def test_a_summary_sign_off_is_a_reviewed_mark_never_a_call(app_tree) -> None:
-    """Driven through the real stores on a per-test copy of the demo: two Summary
-    sign-offs and one confirmed override note, no review decision at all."""
+def test_a_reviewed_mark_of_an_older_version_is_never_a_call(app_tree) -> None:
+    """Version 2 kept reviewed marks in the same file. Two of them and one confirmed override note, and no decision."""
     from panoscope.agent import config as cfg
     from panoscope.agent import memory
     from panoscope.ui import data_access as da
 
-    da.mark_signed_off("c1")
-    da.mark_signed_off("c2")
-    assert set(da.signed_off()) >= {"c1", "c2"}
+    _reviewed_in_version_2(paths.review_state_json(cfg.DATASET_ID), "c1", "c2")
     note = memory.create_note(claim="c3 is Fooblast", scope="cluster",
                               basis="own_validation", cluster="c3",
                               subject_cell_type="Fooblast", note_type="celltype_override",
@@ -134,3 +140,12 @@ def test_the_bundled_demo_opens_with_every_cluster_open(app_tree) -> None:
     assert all(da.effective_call(c) is None for c in cfg.CLUSTER_ORDER)
     assert D.export_refusal(cfg.CLUSTER_ORDER, da.decisions()).endswith(
         "still OPEN: c1, c2, c3, c4, c5, c6, c7, c8, c9")
+
+
+def test_the_actor_is_this_sessions_user_never_a_placeholder(monkeypatch):
+    from panoscope.agent import config as cfg
+
+    monkeypatch.setenv("PANOSCOPE_USER", "a.biologist")
+    assert cfg.actor() == "a.biologist"
+    monkeypatch.delenv("PANOSCOPE_USER")
+    assert cfg.actor() and "example.com" not in cfg.actor()

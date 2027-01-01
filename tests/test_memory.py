@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from panoscope.agent import memory
+from panoscope.agent import config as cfg
+from panoscope.agent import memory, profile
 from panoscope.agent.types import Citation, Note, Source
 
 DATASET = "xenium_hbreast_sample1"
@@ -70,6 +71,15 @@ def _make_cluster_note(base: Path, cluster: str = "c2") -> Note:
         literature_search=_agree_one_dissent_one,
         base_dir=base,
     )
+
+
+def test_an_installed_copy_keeps_notes_in_the_home_folder_never_in_the_package(monkeypatch, tmp_path):
+    monkeypatch.delenv("PANOSCOPE_CONTEXT_DIR")
+    monkeypatch.delenv("PANOSCOPE_DATA_ROOT", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert memory._default_base() == cfg.PROJECT_ROOT / "context"            # a source tree keeps its own
+    monkeypatch.setattr(cfg, "PROJECT_ROOT", tmp_path / "site-packages")
+    assert memory._default_base() == profile._path().parent == tmp_path / ".panoscope" / "context"
 
 
 # --------------------------------------------------------------------------- #
@@ -129,7 +139,7 @@ def test_dataset_note_fires_for_all_clusters(base: Path):
         assert ds_note.id in {n.id for n in fired}, f"dataset note should fire for {cluster}"
 
 
-def test_lab_note_fires_across_datasets(base: Path):
+def test_lab_note_fires_across_datasets_its_conditions_fit(base: Path):
     # Arrange
     lab_note = memory.create_note(
         claim="Our lab labels CAF subsets by convention X",
@@ -139,11 +149,13 @@ def test_lab_note_fires_across_datasets(base: Path):
         base_dir=base,
     )
 
-    # Act / Assert — lab scope ignores dataset and cluster
+    # Act / Assert — any cluster, any study of the same tissue and assay; a study whose
+    # tissue is unknown withholds it (docs/memory-design.md §9)
     fired_here = memory.apply_notes("c2", dataset=DATASET, base_dir=base)
-    fired_other = memory.apply_notes("c2", dataset="some_other_dataset", base_dir=base)
+    fired_other = memory.apply_notes("c2", dataset="demo_mini", base_dir=base)
     assert lab_note.id in {n.id for n in fired_here}
     assert lab_note.id in {n.id for n in fired_other}
+    assert not memory.apply_notes("c2", dataset="some_other_dataset", base_dir=base)
 
 
 def test_dataset_note_does_not_fire_for_other_dataset(base: Path):
@@ -422,7 +434,7 @@ def test_save_draft_cluster_scope_requires_cluster(base: Path):
 
 
 # --------------------------------------------------------------------------- #
-# Typed / anchored notes (docs/note-capture-design.md)
+# Typed / anchored notes (docs/memory-design.md §5)
 # --------------------------------------------------------------------------- #
 def test_typed_note_round_trips_with_anchors(base: Path):
     """A program_reinterpretation note keeps its type + gene-set anchor through disk."""

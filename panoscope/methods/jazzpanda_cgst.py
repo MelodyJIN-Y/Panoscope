@@ -330,7 +330,7 @@ class JazzPandaCGST:
         if measured.state is MeasuredState.UNDERPOWERED:
             k = ", ".join(str(c) for c in measured.coverage if not c.ok)
             return (f"{who} is in the collection but below a floor ({k}); too little "
-                    "of it was measurable on this panel to ask the question")
+                    "of it was measurable on this panel, or points to this cluster, to ask the question")
         if measured.state is MeasuredState.TESTED_ABSENT:
             return (f"{who} was scored against this cluster and did not clear the "
                     f"reporting bar (q <= {fmt_num(Q_REPORTED)}) -- measured "

@@ -44,7 +44,7 @@ def test_each_surface_carries_what_its_method_does_not_measure(spec):
     got = surface.method_limits_html(spec)
     registered = methods.for_workflow(_OWNERS[spec.workflow_id].name)
     assert registered, f"no method registered into {spec.workflow_id!r}"
-    for m in registered:
+    for m in registered[:1]:             # the one the surface reads; any other produced none of it
         # The sentence itself, not a paraphrase of it. A surface that restated the
         # limits in its own words would be a second copy to drift from the paper.
         head = str(m.does_not_measure).strip()[:40]

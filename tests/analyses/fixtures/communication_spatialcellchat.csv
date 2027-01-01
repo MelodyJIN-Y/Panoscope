@@ -1,0 +1,4 @@
+source,target,ligand,receptor,prob,pval,interaction_name,interaction_name_2,pathway_name,annotation,evidence
+Fibroblast,T cell,CXCL12,CXCR4,0.021,0,CXCL12_CXCR4,CXCL12 - CXCR4,CXCL,Secreted Signaling,made up
+Fibroblast,Endothelial cell,TGFB1,TGFbR1_R2,0.008,0.01,TGFB1_TGFBR1_TGFBR2,TGFB1 - (TGFBR1+TGFBR2),TGFb,Secreted Signaling,made up
+Tumour cell,T cell,CD274,PDCD1,NA,NA,CD274_PDCD1,CD274 - PDCD1,PD-L1,Cell-Cell Contact,made up

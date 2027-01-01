@@ -26,6 +26,7 @@ not.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 from pathlib import Path
@@ -68,11 +69,12 @@ def built(tmp_path: Path):
         layout.clear_cache()
 
 
-def test_the_de_workflow_and_both_methods_are_registered() -> None:
-    """If this is false, every assertion below passes for the wrong reason."""
+def test_the_de_workflow_and_its_method_are_registered() -> None:
+    """If this is false, every assertion below passes for the wrong reason. Seurat's table
+    compares a cluster with the rest, so it is no answer about conditions."""
     assert "de-interpretation" in workflows.names()
     names = {m.name for m in methods.for_workflow("de-interpretation")}
-    assert {"edger", "seurat_de"} <= names, names
+    assert "edger" in names and "seurat_de" not in names, names
 
 
 def test_the_root_writes_one_comparison_record_per_unit(built) -> None:
@@ -141,8 +143,8 @@ def test_a_table_no_method_can_read_is_unrecognised_never_guessed(
     bad.write_text("gene,top_cluster,glm_coef\nSYNG01,c1,19.0\n", encoding="utf-8")
     with pytest.raises(SystemExit) as e:
         de_stage._method_for(bad, pd.read_csv(bad))
-    assert "unrecognised" in str(e.value)
-    assert "edger" in str(e.value) and "seurat_de" in str(e.value)
+    assert "unrecognised" in str(e.value) and "edger" in str(e.value)
+    assert "jazzPanda output, which answers marker-interpretation" in str(e.value)
 
 
 def test_a_study_with_no_de_result_builds_no_comparison_slice() -> None:
@@ -192,7 +194,9 @@ def test_every_de_decision_in_a_record_is_a_registered_rule(built) -> None:
 
 @pytest.mark.req("PLAN-P1.5-01")
 def test_every_de_table_loads_each_on_its_own_methods_statistic(tmp_path: Path) -> None:
-    """Two DE tables, two methods: both build, and seurat's avg_log2FC is read."""
+    """Two DE tables, two methods: both build, each on the column its method declares. Only
+    edgeR is a DE method today, so Seurat's reader stands in for a second one."""
+    from panoscope.methods import seurat_de
     from panoscope.pipeline import records
 
     root = tmp_path / "root"
@@ -202,6 +206,8 @@ def test_every_de_table_loads_each_on_its_own_methods_statistic(tmp_path: Path) 
         "SYNG04,c2,1.5,1.0e-03\n", encoding="utf-8")
     monkey = pytest.MonkeyPatch()
     monkey.setenv("PANOSCOPE_DATA_ROOT", str(root))
+    monkey.setitem(methods.METHODS, "seurat_de",
+                   dataclasses.replace(seurat_de.MODULE, workflow="de-interpretation"))
     layout.clear_cache()
     try:
         study = Study.open(FIXTURE)
@@ -219,10 +225,12 @@ def test_every_de_table_loads_each_on_its_own_methods_statistic(tmp_path: Path) 
 
 @pytest.mark.req("PLAN-P1.1-01")
 def test_a_de_table_is_found_by_its_columns_not_only_its_name(tmp_path: Path) -> None:
-    """A recognised Seurat table not named de_*.csv is still built, never skipped."""
+    """An edgeR table not named de_*.csv is still built, never skipped. A table that compares
+    clusters is not a DE table, whatever sits beside it."""
     from types import SimpleNamespace
 
-    t = tmp_path / "findallmarkers.csv"
-    t.write_text("gene,cluster,avg_log2FC,p_val_adj\nSYNG01,c1,2.0,1.0e-04\n",
-                 encoding="utf-8")
+    t = tmp_path / "toptags.csv"
+    t.write_text("gene,cluster,logFC,FDR\nSYNG01,c1,2.0,1.0e-04\n", encoding="utf-8")
+    (tmp_path / "findallmarkers.csv").write_text(
+        "gene,cluster,avg_log2FC,p_val_adj\nSYNG01,c1,2.0,1.0e-04\n", encoding="utf-8")
     assert de_stage.de_result_paths(SimpleNamespace(inputs=tmp_path)) == [t]

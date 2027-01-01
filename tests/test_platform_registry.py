@@ -8,16 +8,16 @@ quiet kind: the adapter decides the capability frames, so a MERSCOPE store read
 through the Xenium adapter would not raise. It would answer, about a panel that was
 never run, and every measurement state in the study would be downstream of that.
 
-So the tests here are mostly about REFUSAL. There is one registered platform today,
-which means the interesting assertions are all negative -- an unknown platform, an
-undeclared platform, a mis-registered path -- because with a single entry a positive
-test passes whether the lookup works or the answer is hardcoded.
+So the tests here are mostly about REFUSAL: an unknown platform, an undeclared platform, a
+mis-registered path. That each registered platform reads a study is in ``test_registries.py``.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -38,8 +38,7 @@ def test_every_committed_study_resolves_an_adapter_that_claims_it(
     """The resolved adapter declares the name the study asked for.
 
     Not merely "an adapter came back": the name check is what makes this a lookup
-    rather than a default. A single-entry dict returns the same object for every
-    key if the lookup is wrong, and nothing else here would notice.
+    rather than a default.
     """
     study = Study.open(study_id)
     adapter = platforms.for_study(study)
@@ -54,9 +53,53 @@ def test_an_unregistered_platform_refuses_instead_of_defaulting() -> None:
     the record would look exactly like a successful build.
     """
     with pytest.raises(platforms.UnregisteredPlatform) as e:
-        platforms.get("merscope")
-    assert "merscope" in str(e.value)
+        platforms.get("Visium HD")
+    assert "visium hd" in str(e.value)
     assert "xenium" in str(e.value), "the refusal should name what IS registered"
+
+
+@pytest.mark.parametrize("said, meant", [("Xenium", "xenium"), ("Xenium Prime 5K", "xenium"), ("10x Xenium", "xenium"), ("CosMx SMI", "cosmx"),
+                                         ("Vizgen MERSCOPE", "merscope"), ("MERFISH", "merfish"), ("Visium HD", "visium hd"), ("", ""),
+                                         ("XeniumPrime", "xenium"), ("CosMxSMI", "cosmx"), ("Xenium_Prime_5K", "xenium"),
+                                         ("Xenium Prime 5K, protein-coding panel", "xenium"), ("Xenium, 5,000 protein coding genes", "xenium")])
+def test_a_platform_is_known_by_the_words_people_use(said: str, meant: str) -> None:
+    """A manifest that said "Xenium Prime 5K" was refused, although its files are Xenium's."""
+    assert platforms.id_of(said) == meant and not platforms.not_rna(said)
+
+
+@pytest.mark.parametrize("said", ["Xenium Protein", "Xenium protein, no RNA", "CosMx SMI, 64 antibodies", "CosMx Immuno-oncology Proteome",
+                                  "Xenium In Situ Gene and Protein Expression", "CosMx multiomics", "CosMx SMI multi-omic", "Xenium_protein",
+                                  "CosMx IO PanProteome", "Xenium, 377 genes, antibodies for the cell borders"])
+def test_words_that_can_mean_proteins_are_asked_about_and_never_guessed_at(said: str, tmp_path: Path) -> None:
+    """Every sentence here is about RNA. No list of words tells a run of proteins from one of both, or from RNA with stained borders."""
+    from panoscope.convert.load import propose
+
+    assert platforms.id_of(said) == said.lower()
+    ask = f"“{said}” can mean a run that measured proteins, and only RNA is read here. If these are the RNA data, give the name of the platform alone"
+    with pytest.raises(platforms.UnregisteredPlatform, match=re.escape(ask) + ", such as Xenium. The platform stands in the study's manifest.json"):
+        platforms.for_study(SimpleNamespace(id="s", platform=said, inputs=None))
+    (tmp_path / "counts.csv").write_text("cell,CD3E\na,1\n", encoding="utf-8")
+    assert propose(tmp_path, platform=said).problems[0].startswith(ask)
+
+
+@pytest.mark.parametrize("name", platforms.names())
+def test_every_registered_platform_is_known_to_the_papers_and_to_the_answers(name: str) -> None:
+    """MERSCOPE was in one list and not in another, so no paper ever counted as read by the study's own kind of method."""
+    from panoscope.agents.words import SETTING
+    from panoscope.corpus.window import modality
+
+    title = platforms.get(name).title
+    assert modality(title) == modality(name) == ("RNA", "CELL_IN_SITU") and SETTING.search(f"Is that usual for {title}?")
+
+
+def test_only_a_known_platform_says_how_it_measured(study_builder) -> None:
+    """Raw data may come from any platform, and Visium does not image single transcripts."""
+    for name, platform in (("a", "CosMx SMI"), ("b", "Visium HD")):
+        d = study_builder(name, platform=platform)
+        (d / "inputs" / "conversion.json").write_text('{"controls": []}', encoding="utf-8")
+        study = Study.open(name)
+        said = platforms.for_study(study).reads(study)
+        assert said["assay"].value == platform and said["modality"].known == (name == "a")
 
 
 def test_a_study_declaring_no_platform_refuses(tmp_path: Path) -> None:

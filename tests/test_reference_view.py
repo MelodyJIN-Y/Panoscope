@@ -121,15 +121,30 @@ def test_a_tissue_id_chosen_at_intake_keys_the_organ_sources_beside_prose(tmp_pa
 
 
 def test_names_join_on_case_and_plural_never_fuzzily(tmp_path):
-    lab = "cell_type,gene,tissue\nMacrophages,CD68,t\nT cells,CD3E,t\n"
+    lab = "cell_type,gene,tissue\nMacrophages,CD68,t\nT cells,CD3E,t\nSerous,LTF,t\n"
     s = _study(tmp_path, "s", "t", lab)
     (s.dir / view.LAB_SYNONYMS).write_text("synonym,cell_type\nTAM,Macrophages\n")
     v = view.for_study(s)
     assert v.canonical("macrophage") == ("CD68",)
     assert v.canonical("TAM") == () and ("TAM", "Macrophages") in v.synonyms()  # names a rival only
     assert v.canonical("T cell") == ("CD3E",)
+    assert v.canonical("Serous cells") == ("LTF",)              # the last letter of "serous" is not a plural
     assert v.canonical("Macrophage-like") == ()                 # never fuzzy
     assert ("lab-synonyms", v.releases[1][1]) in v.releases
+
+
+@pytest.mark.req("ARCH-7.3-01")
+def test_the_same_type_in_other_ordinary_words_finds_its_list(demo_id, datasets_root) -> None:
+    """A biologist writes "T cells", the list says T_Cells. Only the spelling is taken away: a narrower or another type
+    has no list here."""
+    v = view.for_study(Study.open(demo_id, data_root=datasets_root.parent))
+    for said, listed in (("T cells", "T_Cells"), ("t cell", "T_Cells"), ("B cells", "B_Cells"), ("Mast cells", "Mast_Cells"),
+                         ("Endothelial cells", "Endothelial"), ("Dendritic cells", "Dendritic"), ("Stromal cells", "Stromal"),
+                         ("Myoepithelial cells", "Myoepithelial"), ("Tumour", "Tumor"), ("tumor cells", "Tumor"),
+                         ("macrophage", "Macrophages")):
+        assert v.canonical(said) == v.canonical(listed) != (), said
+    for other in ("Fibroblasts", "pDC", "CD8+ T cells", "HER2+ tumour", "Cells"):
+        assert v.canonical(other) == (), other
 
 
 def test_a_cl_id_joins_a_source_name_to_the_ontology_term(tmp_path, monkeypatch):

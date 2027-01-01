@@ -148,7 +148,7 @@ def test_a_registered_workflow_cannot_degrade_to_the_provenance_header():
 @pytest.mark.req("ARCH-13.1-02")
 def test_the_degraded_surface_claims_nothing():
     html = surface.header_html(DEGRADED, {"provenance": ("sha256 9f3a",)})
-    assert "Unregistered analysis type" in html
+    assert "does not know this kind of result" in html and "status not declared for any row" in html
     assert 'class="cf ' not in html
     assert DEGRADED.primary_plot is None and not DEGRADED.pin_kinds
     assert DEGRADED.csv_columns == () and DEGRADED.decision_states == ("open",)
@@ -157,23 +157,41 @@ def test_the_degraded_surface_claims_nothing():
 # --------------------------------------------------------------------------- #
 # 2. A never-measured item is not a blank row and not a zero
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("state", [MeasuredState.NEVER_MEASURED,
-                                   MeasuredState.TESTED_ABSENT])
-@pytest.mark.req("ARCH-13.4-01")
-def test_a_cell_with_no_number_hatches(state):
-    """The headline rule, at the one place a pixel can carry it."""
-    col = ColumnSpec("statistic", "glm_coef", ColumnKind.NUMBER)
-    cell = surface.cell_html(col, _row(state, statistic=None))
-    assert "pano-sf-hatch" in cell
-    assert "0.00" not in cell                            # not a zero
-    assert cell.strip() and "&mdash;" not in cell        # not a blank
+@pytest.mark.parametrize("state, stands_in", [(MeasuredState.NEVER_MEASURED, "pano-sf-hatch"),
+                                              (MeasuredState.TESTED_ABSENT, "&mdash;"), (MeasuredState.UNDERPOWERED, "&mdash;")])
+@pytest.mark.req("ARCH-13.4-01", "UI-2.3-01")
+def test_only_a_cell_that_was_never_measured_is_hatched(state, stands_in):
+    """The headline rule, at the one place a pixel can carry it. What was measured and is not here is evidence, so it
+    does not wear the texture that says nobody could look. Neither is ever a zero or a blank."""
+    cell = surface.cell_html(ColumnSpec("statistic", "glm_coef", ColumnKind.NUMBER), _row(state, statistic=None))
+    assert stands_in in cell and ("pano-sf-hatch" in cell) == (state is MeasuredState.NEVER_MEASURED)
+    assert "0.00" not in cell and cell.strip()
 
 
-def test_an_underpowered_cell_hatches_too():
-    """In frame but below the floor is still no number, and still not a zero."""
-    col = ColumnSpec("statistic", "z", ColumnKind.NUMBER)
-    assert "pano-sf-hatch" in surface.cell_html(
-        col, _row(MeasuredState.UNDERPOWERED, statistic=None))
+def test_a_bar_shows_where_a_number_stands_and_the_browser_places_it():
+    """ui/ works nothing out: the number and the marks go into the style as they are."""
+    col = ColumnSpec("statistic", "glm_coef", ColumnKind.BAND_MICROBAR, marks=(1.0, 2.5, 5.0, 10.0))
+    cell = surface.cell_html(col, _row(MeasuredState.OBSERVED, statistic=21.4378))
+    assert "width:calc(min(21.4378, 10) / 10 * 100%)" in cell and cell.count("<i ") == 3 and "21.44" in cell
+    assert "pano-sf-bar" not in surface.cell_html(col, _row(MeasuredState.TESTED_ABSENT, statistic=None))
+    held = ColumnSpec("coverage", "On panel (K of N)", ColumnKind.COVERAGE_BAR)
+    for state in MeasuredState:                                   # K of N is why a number is missing, so it always shows
+        assert "2/158" in (cell := surface.cell_html(held, _row(state, coverage=(2, 158)))) and "calc(min(2, 158) / 158 * 100%)" in cell
+
+
+def test_a_long_block_folds_under_a_heading_that_counts_all_of_it():
+    """The strongest stay in view, and whatever matters to the call. Thousands are listed by name, so none is out of reach."""
+    top, absent = (next(b for b in MARKER.blocks if b.key == k) for k in ("observed", "tested_absent"))
+    seen = [surface.SurfaceRow(f"gene|g=S{n}", MeasuredState.OBSERVED, {"gene": f"S{n}", "statistic": 100.0 - n}) for n in range(30)]
+    view, rest, line, last = surface.folded(MARKER, top, seen, pinned=lambda r: r.key == "gene|g=S20")
+    assert [r.values["gene"] for r in view] == [*(f"S{n}" for n in range(surface.IN_VIEW)), "S20"] and len(rest) == 19 and last == ""
+    assert line == "19 more: S10, S11, S12, S13 …"
+    gone = [surface.SurfaceRow(f"gene|g=A{n}", MeasuredState.TESTED_ABSENT, {"gene": f"A{n}"}, front=n == 700) for n in range(1000)]
+    view, rest, line, last = surface.folded(MARKER, absent, gone)
+    assert [r.values["gene"] for r in view] == ["A700"] and len(rest) == surface.DRAWN and "A999" in last and "And 599 by name" in last
+    html = surface.table_html(MARKER, [*seen, *gone])
+    assert "MEASURED, NOT A MARKER HERE - 1000 on panel" in html and html.count('<details class="pano-sf-more">') == 2
+    assert surface.folded(MARKER, absent, gone[:surface.IN_VIEW]) == (gone[:surface.IN_VIEW], [], "", "")          # a short one never folds
 
 
 def test_the_hatch_says_why_rather_than_implying_it():
@@ -289,8 +307,10 @@ def test_a_declaration_carrying_a_callable_is_refused():
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("spec", ALL_SPECS, ids=lambda s: s.workflow_id)
 def test_a_declared_surface_renders_its_whole_table(spec):
-    """Parameterised over the declarations: adding a workflow proves conformance."""
-    rows = [surface.SurfaceRow(key=f"k{i}", state=state, values={}, reason="r")
+    """Parameterised over the declarations: adding a workflow proves conformance.
+    A column that holds a sentence stands under its row, so its label is on the row and not above the table."""
+    said = {c.key: "A sentence." for c in spec.columns if c.kind is ColumnKind.CITATION}
+    rows = [surface.SurfaceRow(key=f"k{i}", state=state, values=said, reason="r")
             for i, state in enumerate(MeasuredState)]
     html = surface.table_html(spec, rows)
     for block in spec.blocks:
@@ -384,10 +404,10 @@ def test_the_pathways_page_renders_untestable_programs_as_rows():
     ce = _ce()
     rows = [et._row("c1", p) for p in ce.all_tested]
     html = surface.table_html(PATHWAYS, rows)
-    assert "Apical Surface" in html and "Myogenesis" in html
-    assert "TOO LITTLE OF THE SET ON PANEL - 1" in html
+    assert "Apical surface" in html and "Myogenesis" in html
+    assert "TOO FEW GENES TO JUDGE - 1" in html
     assert "SCORED, NOT ENRICHED HERE - 1" in html
-    assert "pano-sf-hatch" in html
+    assert "pano-sf-hatch" not in html                    # both were scored, or could have been: neither was never measured
 
 
 def test_the_pathways_page_no_longer_imports_the_assignment_header():
@@ -405,10 +425,18 @@ def test_the_pathways_header_attributes_the_imported_cell_type():
     """The marker workflow's call, shown as context and never re-derived here."""
     html = surface.header_html(PATHWAYS, _pathway_header())
     assert "Tumor" in html
-    assert "not re-derived here" in html
+    assert ">from Markers<" in html and "not worked out again here" in html
 
 
 def test_the_pathways_header_names_the_gates_it_applied():
     html = surface.header_html(PATHWAYS, _pathway_header())
     assert "enriched: q &lt; 0.05" in html
-    assert "testable: &gt;= 3 set genes on panel" in html
+    assert "testable: &gt;= 3 set genes given to a cluster" in html
+
+
+def test_a_q_below_the_declared_precision_is_not_shown_as_zero():
+    """A q of 3e-12 at three decimals read "0.000": a value the method never reported."""
+    q = next(c for c in enrichment.WORKFLOW.uispec().columns if c.unit == "q")
+    assert surface._number(q, 3.2e-12) == "3.2e-12"
+    assert surface._number(q, 0.0421) == "0.042"      # in range: the declared precision
+    assert surface._number(q, 0.0) == "0.000"         # a reported zero stays a zero

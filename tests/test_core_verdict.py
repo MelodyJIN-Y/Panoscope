@@ -269,7 +269,7 @@ def test_verify_is_not_an_input_anywhere_in_the_module():
 
 
 @pytest.mark.req("CLAUDE-HR-05", "SKM-3d-03")
-def test_verify_fires_on_each_of_its_five_conditions():
+def test_verify_fires_on_each_of_its_conditions():
     canonical = frozenset({"ERBB2", "KRT7", "EPCAM", "FOXA1"})
     strong = tuple(_item(g, 20.0, 0.5) for g in ("ERBB2", "KRT7", "EPCAM", "FOXA1"))
 
@@ -288,14 +288,35 @@ def test_verify_fires_on_each_of_its_five_conditions():
     assert thin.value.verify is True
 
 
+def test_a_label_whose_tested_markers_mostly_peak_elsewhere_is_sent_for_rechecking():
+    """The band reads the strongest canonical marker, so one strong gene can carry a wrong label.
+    Its other markers were measured and are not here, and measured absence is evidence. The band
+    stays the driver's number; markers that were never measured count for nothing."""
+    canonical = frozenset({"ERBB2", "KRT7", "EPCAM", "FOXA1"})
+    here = _item("ERBB2", 20.0, 0.5)
+    others = tuple(_item(f"G{i}", 9.0, 0.5) for i in range(3))
+
+    def rest(state, n):
+        return tuple(_item(g, None, state=state) for g in ("KRT7", "EPCAM", "FOXA1")[:n])
+    for n, flagged in ((1, False), (2, True), (3, True)):                    # 1 of 2 stands; 1 of 3 does not
+        t = C.assess((here, *others, *rest(MeasuredState.TESTED_ABSENT, n)), canonical)
+        fired = [d for d in t.decisions if d.rule == "verify:canonical_absent"]
+        assert t.value.verify is flagged and bool(fired) is flagged
+        assert t.value.band == "Very High" and not any("verify" in d for d in t.value.demotions)
+        assert not flagged or f"1/{n + 1}" in fired[0].because[0]
+    quiet = C.assess((here, *others, *rest(MeasuredState.NEVER_MEASURED, 3)), frozenset({"ERBB2", "KRT7", "EPCAM"})).value
+    assert quiet.verify is False and (quiet.support.k, quiet.support.n) == (1, 1)
+
+
 # --------------------------------------------------------------------------- #
 # The branches the demo study does not reach
 # --------------------------------------------------------------------------- #
+@pytest.mark.req("SKM-3c-01")
 def test_no_canonical_driver_reads_low_with_its_rule():
     v = C.assess((_item("ACTA2", 30.0, 0.9), _item("PTPRC", 20.0, 0.9),
                   _item("CD3E", 15.0, 0.9), _item("MS4A1", 9.0, 0.9)),
                  frozenset({"ERBB2"})).value
-    assert v.band == "Low"
+    assert v.band == "Low" and v.verify is True
     assert v.basis == "no canonical driver"
     assert v.demotions == ("band:no_canonical_driver",)
     assert v.driver is None

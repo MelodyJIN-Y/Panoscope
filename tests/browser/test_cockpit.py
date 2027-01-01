@@ -1,6 +1,5 @@
-"""7.1: the Summary review table, clicked for real (its controls are HTML links,
-which AppTest cannot click). A reviewed mark is the biologist's local state on disk,
-so it must survive a hard reload and the browser's back/forward buttons."""
+"""The Summary board in a real browser: a decision is on disk, so it outlives a reload and the
+back button, and a cluster's name in the table is a real link to that cluster."""
 from __future__ import annotations
 
 import re
@@ -12,62 +11,69 @@ from tests.browser.conftest import body, see, settle
 pytestmark = pytest.mark.browser
 
 
-def _progress(page) -> str:
-    m = re.search(r"(\d+) of (\d+) reviewed", body(page))
-    assert m, "the board's lead line names no review progress"
-    return m.group(0)
-
-
-def _reviewed(page, cluster: str) -> bool:
-    return page.locator(f'a[href*="undo={cluster}"]').count() == 1
+def _decided(page) -> str:
+    m = re.search(r"(\d+) of 9 clusters decided", body(page))
+    assert m, "the board does not say how many clusters are decided"
+    return m.group(1)
 
 
 @pytest.mark.req("UI-5.3-07")
-def test_a_reviewed_mark_survives_reload_and_back_forward(server, page) -> None:
-    """Given the board with nothing reviewed,
-    When I tick c1, reload, then step back and forward through the history,
-    Then the board reads 1 of 9 reviewed with c1 ticked every time,
-    And unticking c1 takes it back to 0 of 9, which a reload also keeps."""
+def test_a_decision_survives_reload_and_the_back_button_until_it_is_reopened(server, page) -> None:
+    """Given a board with nothing decided, When I defer c1, Then the board says 1 of 9, and still does
+    after a reload and after stepping back and forward. When I reopen c1, Then it says 0 of 9 again."""
     page.goto(f"{server}/?page=summary")
-    see(page, "0 of 9 reviewed")
+    see(page, "0 of 9 clusters decided")
+    page.goto(f"{server}/?page=markers&cluster=c1")
+    settle(page)
+    page.get_by_role("button", name="Defer").click()
+    see(page, "decision · deferred")
 
-    page.locator('a[href*="sign=c1"]').click()
-    see(page, "1 of 9 reviewed")
-    assert (_progress(page), _reviewed(page, "c1")) == ("1 of 9 reviewed", True)
-
+    page.goto(f"{server}/?page=summary")
+    see(page, "1 of 9 clusters decided")
     page.reload()
     settle(page)
-    assert (_progress(page), _reviewed(page, "c1")) == ("1 of 9 reviewed", True)
-
+    assert _decided(page) == "1"
     for step in (page.go_back, page.go_back, page.go_forward, page.go_forward):
-        step()
+        step()                                   # nothing is decided or taken back by going through the history
         settle(page)
-        # Wherever history lands, the board shows what is on disk, never a replay.
-        assert "1 of 9 reviewed" in body(page), f"after {step.__name__}: {page.url}"
+        if "page=summary" in page.url:
+            assert _decided(page) == "1", f"after {step.__name__}"
+        else:
+            assert "decision · deferred" in body(page).lower(), f"after {step.__name__}: {page.url}"
 
-    page.goto(f"{server}/?page=summary")
-    see(page, "1 of 9 reviewed")
-    page.locator('a[href*="undo=c1"]').click()
-    see(page, "0 of 9 reviewed")
-    assert (_progress(page), _reviewed(page, "c1")) == ("0 of 9 reviewed", False)
-    page.reload()
+    page.goto(f"{server}/?page=markers&cluster=c1")
     settle(page)
-    assert (_progress(page), _reviewed(page, "c1")) == ("0 of 9 reviewed", False)
+    page.get_by_role("button", name="Reopen").click()
+    see(page, "decision · open")
+    page.goto(f"{server}/?page=summary")
+    see(page, "0 of 9 clusters decided")
 
 
 @pytest.mark.req("UI-2.1-01")
-def test_a_cluster_id_drills_in_and_all_calls_comes_back(server, page) -> None:
-    """Clicking c3's id opens its evidence and write-up; '← All calls' returns to the
-    board, and the URL never keeps the one-shot ``drill`` action (a reload of it would
-    replay the click)."""
+def test_a_clusters_name_leads_to_it_and_back(server, page) -> None:
+    """Clicking c3 in the table opens its evidence, with the supplied call still hidden and one tap away.
+    "All clusters" returns to the board. The address never keeps the click, or a reload would repeat it."""
     page.goto(f"{server}/?page=summary")
-    see(page, "of 9 reviewed")
+    see(page, "clusters decided")
     page.locator('a.cid[href*="drill=c3"]').click()
-    see(page, "All calls")
-    text = body(page)
-    # c3's call and band from the study's verdicts.csv.
-    assert "c3 Macrophages Very High" in text and "All calls" in text, text[:400]
-    assert "drill=" not in page.url, page.url
+    see(page, "the supplied call is hidden")
+    settle(page)
+    assert "c3 the supplied call is hidden" in body(page) and "drill=" not in page.url, page.url
+    page.get_by_role("button", name="Show the proposal (call and band)").click()
+    see(page, r"c3\s*Macrophages\s*Very High")   # from the study's verdicts.csv
 
-    page.get_by_role("button", name="← All calls").click()
-    see(page, r"\d+ of 9 reviewed")
+    page.get_by_role("button", name="← All clusters").click()
+    see(page, r"\d+ of 9 clusters decided")
+
+
+def test_opening_the_pages_contacts_no_other_computer(server, page) -> None:
+    """What the README says. The fonts used to come from Google, once for every page that was opened."""
+    asked = []
+    page.on("request", lambda r: asked.append(r.url))
+    for where in ("upload", "summary", "pathways&cluster=c1", "markers&cluster=c1"):
+        page.goto(f"{server}/?page={where}")
+        settle(page)
+    away = {u for u in asked if not u.startswith((server, "data:", "blob:"))}
+    assert asked and not away, sorted(away)[:5]
+    loaded = page.evaluate("() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family)")
+    assert {"Space Grotesk", "IBM Plex Mono"} <= {f.strip('"') for f in loaded}, loaded

@@ -88,24 +88,13 @@ def run_verdicts(
     # written above, and the v1 files say nothing at all about them -- which is the
     # only representation that cannot be mistaken for "never measured". The reasons
     # are written longhand in core/compat.V1_UNREPRESENTABLE.
-    if sum(omitted.values()):
-        print("[verdicts] v1 view omits "
-              + ", ".join(f"{n} {what}" for what, n in sorted(omitted.items()) if n)
-              + f" across {len(cfg.CLUSTER_ORDER)} units; v1 has no shape for them "
-              "(core/compat.V1_UNREPRESENTABLE). They are in the v2 records under "
-              f"{interp / 'records'}.")
-
-    # The same discipline for the one WHOLE-RECORD omission: a unit whose §9.10
-    # replicate read was never askable keeps that reason in the v2 record and the
-    # export, and the v1 row says nothing. Announced at the moment the lossy view is
-    # written, for the reason above -- an omission a reader has to notice is the one
-    # that gets read as "nothing to report".
+    # A unit whose samples could not be compared (V1_NO_REPLICATE_SHAPE) is one more such loss.
+    left_out = [f"{n} {what.replace('_', ' ')}" for what, n in sorted(omitted.items()) if n]
     if no_replicate_shape:
-        print(f"[verdicts] v1 view omits the replicate read on "
-              f"{no_replicate_shape} of {len(cfg.CLUSTER_ORDER)} units; the §9.10 "
-              "comparison was never askable there and v1 has no field for why "
-              f"(core/compat.V1_NO_REPLICATE_SHAPE). The reason is in the v2 "
-              f"records under {interp / 'records'} and in the exported document.")
+        left_out.append(f"why samples were not compared, for {no_replicate_shape} of {len(cfg.CLUSTER_ORDER)} clusters")
+    if left_out:
+        print(f"[verdicts] the table of calls has no column for: {'; '.join(left_out)}. "
+              "The records in interp/records say it all.")
 
     # The CSV comes off the SAME projections just written, never a second pass:
     # one row in the table and one file on disk cannot then disagree.

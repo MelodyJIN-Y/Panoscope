@@ -17,11 +17,12 @@ deterministic rubric in :func:`_cluster_enrichment`.
 Confident floor (enrichment edition):
 - Never invent a pathway, a score, a q-value, or a leading-edge gene — all come
   from the result.
-- **Panel-coverage rule:** a Hallmark set has ~200 genes but only ``panel_hits``
-  were usably measured here; enrichment is only measured over those. Every row
-  carries ``panel_hits``/``panel_coverage`` + a deterministic "panel-scoped, not
-  genome-wide" caveat. A set with too few measured genes, or a tiny leading edge,
-  is ``untestable`` and never surfaced.
+- **Panel-coverage rule:** a Hallmark set has ~200 genes but only a few are on the
+  panel; enrichment is only measured over those. Every row says how many the method
+  scored and which it selected, with a deterministic "panel-scoped, not genome-wide"
+  caveat. The floors are stricter: ``panel_hits`` and ``leading_edge`` leave out the
+  genes that jazzPanda gave to no cluster. A set below one is ``untestable`` and never
+  surfaced.
 - **Two tiers:** ``enriched`` (q < ENRICH_Q_MAX, leading edge >= MIN_LEADING_EDGE,
   panel_hits >= MIN_PANEL_HITS); ``suggestive`` (same gate but q in
   [ENRICH_Q_MAX, SUGGESTIVE_Q_MAX]) carries ``verify = TRUE``; everything else is
@@ -94,16 +95,12 @@ def _panel_size() -> int:
     return int(len(data.load_panel()))
 
 
-def _panel_scope_caveat(gene_set: str, panel_hits: int, set_size_full: int) -> str:
-    """The mandatory, deterministic panel-scoped caveat (not model-generated).
-
-    Says *usably measured*: ``panel_hits`` counts genes every gene frame admits.
-    """
+def _panel_scope_caveat(gene_set: str, genes_scored: int, set_size_full: int) -> str:
+    """The mandatory, deterministic panel-scoped caveat (not model-generated)."""
     return (
-        f"Panel-scoped: only {panel_hits} of {set_size_full} genes in {gene_set} "
-        f"were usably measured on this {_panel_size()}-gene panel (on-panel and "
-        f"producing spatial signal); over-representation among measured genes, not "
-        f"genome-wide."
+        f"Panel-scoped: only {genes_scored} of {set_size_full} genes in {gene_set} "
+        f"were measured on this {_panel_size()}-gene panel; over-representation among "
+        f"measured genes, not genome-wide."
     )
 
 
@@ -118,11 +115,11 @@ PANEL_HITS_IN_FRAME: str = "panel_hits_in_frame"
 @data._per_study
 def _gene_world():
     """The study's capability frames, as a ``MeasuredWorld``. Declared, not counted here."""
-    from panoscope.platforms.xenium import XeniumAdapter
+    from panoscope import platforms
     from panoscope.types.measured import MeasuredWorld
 
     study = cfg.current_study()
-    world = MeasuredWorld(tuple(XeniumAdapter().frames(study)))
+    world = MeasuredWorld(tuple(platforms.for_study(study).frames(study)))
     if not world.for_kind(EntityKind.GENE):
         raise ValueError(
             f"[enrichment] study {study.id!r} declares no gene capability frame, so "
@@ -142,9 +139,9 @@ def _load_jazzpanda_rows() -> tuple[dict, ...]:
     gc_corr, genes_tested, genes_selected, cluster. The honest driving genes are
     ``genes_selected`` (the lasso sig_features).
 
-    ``n_overlap`` is never read: it would credit genes the measurement never usably
-    saw (panel-absence rule). Each footprint is recounted against every gene frame and
-    installed as :data:`PANEL_HITS_IN_FRAME`, using the same ``_in_frame`` rule as
+    ``n_overlap`` is never read: the floors count only genes that every gene frame
+    admits. Each footprint is recounted against the frames and installed as
+    :data:`PANEL_HITS_IN_FRAME`, using the same ``_in_frame`` rule as
     ``methods/jazzpanda_cgst`` so the two engines stay comparable.
     """
     path = _jz_enrichment_csv()
@@ -171,9 +168,9 @@ def _load_jazzpanda_rows() -> tuple[dict, ...]:
 def _pathway_from_jz_row(row: dict) -> PathwayEvidence:
     """Build a grounded PathwayEvidence from one jazzPanda result row.
 
-    The leading edge goes through the same frames as ``panel_hits``: a gene the frames
-    reject is not a driver. The filter is idempotent, so golden-projection round-trips
-    hold; rejected counts are reported by ``pipeline/stages/enrichment._report_divergence``.
+    The leading edge goes through the same frames as ``panel_hits``: the floor does not
+    count a gene the frames reject. The method's own selection stands beside it, because
+    that is what made the score. The filter is idempotent, so golden-projection round-trips hold.
     """
     gene_set = str(row["gene_set"]).strip()
     set_size_full = int(float(row["geneset_size"]))
@@ -186,10 +183,9 @@ def _pathway_from_jz_row(row: dict) -> PathwayEvidence:
             "silently restore the count this change exists to replace."
         )
     panel_hits = int(row[PANEL_HITS_IN_FRAME])   # set genes EVERY gene frame admits
-    leading_edge = tuple(
-        g for g in _split(row.get("genes_selected", ""))
-        if _in_frame((g,), _gene_world())
-    )
+    world, selected = _gene_world(), _split(row.get("genes_selected", ""))
+    leading_edge = tuple(g for g in selected if _in_frame((g,), world))
+    left_out = tuple(g for g in _split(row.get("genes_tested")) if not _in_frame((g,), world))
     n_leading_edge = len(leading_edge)
     score = _to_float(row.get("test_statistic")) or 0.0
     p_value = _to_float(row.get("p_value"))
@@ -229,9 +225,11 @@ def _pathway_from_jz_row(row: dict) -> PathwayEvidence:
         n_leading_edge=n_leading_edge,
         gc_corr=gc_corr,
         tier=tier,
-        panel_scope_caveat=_panel_scope_caveat(gene_set, panel_hits, set_size_full),
+        panel_scope_caveat=_panel_scope_caveat(gene_set, panel_hits + len(left_out), set_size_full),
         caveats=tuple(caveats),
         source="jazzpanda:enrichment",
+        genes_selected=selected,
+        left_out=left_out,
     )
 
 

@@ -4,6 +4,9 @@ The reader for what the pipeline wrote. It is fail-soft by design: a missing or
 malformed artifact returns ``None`` so callers fall back to the live engine and
 the app never breaks on a partial tree. A returned verdict is byte-faithful to
 the computed one (guaranteed by ``tests/test_pipeline.py``'s round-trip gate).
+
+What a person wrote cannot be computed again: their decisions and their report text are
+written whole or not at all, and a damaged file is named and never written over.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from panoscope.agent import config as cfg
 from panoscope.agent.enrichment_themes import PathwayThemes
 from panoscope.agent.holistic import HolisticReview
 from panoscope.agent.types import ClusterEnrichment, ClusterVerdict
+from panoscope.data import files
 
 from panoscope.pipeline import paths
 from panoscope.pipeline.serialize import (
@@ -39,6 +43,10 @@ def _read(p: Path, parse: Callable[[Any], Any], default: Any) -> Any:
 
 def _dict(data: Any) -> dict:
     return data if isinstance(data, dict) else {}
+
+
+def _write(p: Path, data: dict) -> None:
+    files.write_whole(p, json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
 
 
 def load_verdict(
@@ -156,20 +164,21 @@ def load_gene_notes(
 def load_summary_edits(
     dataset_id: str | None = None,
     root: Optional[Path] = None,
-) -> dict:
-    """Return the biologist's saved Summary-page edits ``{name: text}``, or {}.
+) -> tuple[dict, dict]:
+    """Return the biologist's saved Summary-page edits ``{name: text}``, and the draft each was typed over.
 
     ``name`` is the working-space region key (a cluster id, ``"global"``, or
-    ``"caveats"``). Fail-soft: a missing/malformed file returns {} so the UI just
-    falls back to the freshly auto-drafted text.
+    ``"caveats"``). A missing file returns two empty ones so the UI just falls back to the
+    freshly auto-drafted text. A file written before the drafts were kept holds none.
     """
     dataset_id = dataset_id or cfg.DATASET_ID
-    p = paths.summary_edits_json(dataset_id, root)
-    return _read(p, lambda d: _dict(_dict(d).get("edits")), {})
+    held = files.read_json(paths.summary_edits_json(dataset_id, root))
+    return _dict(held.get("edits")), _dict(held.get("over"))
 
 
 def save_summary_edits(
     edits: dict,
+    over: dict,
     dataset_id: str | None = None,
     root: Optional[Path] = None,
     saved_at: str = "",
@@ -178,50 +187,15 @@ def save_summary_edits(
 
     ``edits`` is ``{name: text}`` for only the regions the biologist changed from
     the auto-draft (self-cleaning: an untouched region is absent, so it keeps
-    tracking the freshest live draft). Written with the same stable formatting as
+    tracking the freshest live draft), and ``over`` the draft each was typed over, so
+    that a later one can be told from it. Written with the same stable formatting as
     the lab notes (indent=2, sorted keys, trailing newline). ``saved_at`` is passed
     in by the caller (an ISO string) so this stays free of clock calls.
     """
     dataset_id = dataset_id or cfg.DATASET_ID
     p = paths.summary_edits_json(dataset_id, root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"dataset": dataset_id, "saved_at": saved_at, "edits": edits}
-    with p.open("w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False, sort_keys=True)
-        fh.write("\n")
+    _write(p, {"dataset": dataset_id, "saved_at": saved_at, "edits": edits, "over": over})
     return p
-
-
-def load_review_state(
-    dataset_id: str | None = None,
-    root: Optional[Path] = None,
-) -> dict:
-    """Return the biologist's sign-off state ``{cluster: {at, note_id}}``, or {}.
-
-    Records which calls the biologist reviewed and accepted on the Summary board.
-    ``at`` is an ISO timestamp; ``note_id`` is the id of the validation note a
-    contested sign-off wrote (``None`` for a clean checkmark). Fail-soft: a
-    missing/malformed file returns {} so the board just shows nothing signed off.
-    """
-    dataset_id = dataset_id or cfg.DATASET_ID
-    p = paths.review_state_json(dataset_id, root)
-    return _read(p, lambda d: _dict(_dict(d).get("reviewed")), {})
-
-
-def save_review_state(
-    reviewed: dict,
-    dataset_id: str | None = None,
-    root: Optional[Path] = None,
-    saved_at: str = "",
-) -> Path:
-    """Persist the sign-off state ``{cluster: {at, note_id}}``.
-
-    Same stable formatting as the lab notes / summary edits (indent=2, sorted
-    keys, trailing newline). ``saved_at`` is passed in by the caller (an ISO
-    string) so this stays free of clock calls. A record is never a computed value —
-    only which calls the biologist has reviewed.
-    """
-    return _save_review_key("reviewed", reviewed, dataset_id, root, saved_at)
 
 
 def load_decisions(
@@ -232,8 +206,7 @@ def load_decisions(
 
     Kept apart from ``reviewed``: a sign-off is a reviewed mark only and never clears ``verify``."""
     dataset_id = dataset_id or cfg.DATASET_ID
-    p = paths.review_state_json(dataset_id, root)
-    return _read(p, lambda d: _dict(_dict(d).get("decisions")), {})
+    return _dict(files.read_json(paths.review_state_json(dataset_id, root)).get("decisions"))
 
 
 def save_decisions(
@@ -242,24 +215,13 @@ def save_decisions(
     root: Optional[Path] = None,
     saved_at: str = "",
 ) -> Path:
-    """Persist the decisions map beside the sign-offs in ``review_state.json``."""
-    return _save_review_key("decisions", decisions, dataset_id, root, saved_at)
-
-
-def _save_review_key(key: str, value: dict, dataset_id: str | None,
-                     root: Optional[Path], saved_at: str) -> Path:
-    """Rewrite one key of ``review_state.json``, keeping the others."""
+    """Rewrite the decisions in ``review_state.json``, keeping what else it holds: the reviewed marks of version 2."""
     dataset_id = dataset_id or cfg.DATASET_ID
     p = paths.review_state_json(dataset_id, root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    payload = _read(p, _dict, {})
     from panoscope.core.record import SPEC_VERSION   # ARCH §18: on every artifact
 
-    payload.update({"dataset": dataset_id, "saved_at": saved_at,
-                    "spec_version": SPEC_VERSION, key: value})
-    with p.open("w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False, sort_keys=True)
-        fh.write("\n")
+    _write(p, files.read_json(p) | {"dataset": dataset_id, "saved_at": saved_at,
+                                    "spec_version": SPEC_VERSION, "decisions": decisions})
     return p
 
 

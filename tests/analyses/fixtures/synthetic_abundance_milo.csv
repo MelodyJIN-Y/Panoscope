@@ -1,0 +1,4 @@
+logFC,logCPM,F,PValue,FDR,Nhood,SpatialFDR,cell_type,cell_type_fraction,contrast
+1.8,11.2,12.0,0.001,0.01,1,0.008,Macrophage,0.95,treated vs control
+-2.0,10.9,14.0,0.0005,0.008,2,0.006,T cell,0.9,treated vs control
+NA,10.1,NA,NA,NA,3,NA,T cell,0.55,treated vs control

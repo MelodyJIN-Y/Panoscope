@@ -74,8 +74,8 @@
  {
   "id": "V5",
   "file": "panoscope/core/verdict.py",
-  "old": "            or (replicate is not None and bool(replicate.n) and not replicate.ok))",
-  "new": "            )",
+  "old": "            or (replicate is not None and bool(replicate.n) and not replicate.ok)\n            or (support",
+  "new": "            or (support",
   "tests": [
    "tests/test_core_verdict.py",
    "tests/test_verdict.py",
@@ -358,7 +358,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -373,7 +372,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -388,7 +386,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -403,7 +400,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -418,7 +414,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -433,7 +428,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py",
    "tests/test_types_contracts_protocols.py"
   ],
@@ -502,8 +496,8 @@
  {
   "id": "D6",
   "file": "panoscope/pipeline/decisions.py",
-  "old": "    v = core_verdict.assess(build.evidence.items, canon,\n                            build.verdict.replicate_coverage).value",
-  "new": "    v = core_verdict.assess(build.evidence.items, canon).value",
+  "old": "    v = core_verdict.assess(build.evidence.items, canon,\n                            build.verdict.replicate_coverage)\n",
+  "new": "    v = core_verdict.assess(build.evidence.items, canon)\n",
   "tests": [
    "tests/test_decisions.py",
    "tests/test_override_consistency.py",
@@ -548,9 +542,9 @@
  },
  {
   "id": "A3",
-  "file": "panoscope/ui/data_access.py",
-  "old": "    if rec := store.load_decisions().get(cluster):\n        return rec\n    if (n := compose.override_notes().get(cluster)) is not None:",
-  "new": "    if (n := compose.override_notes().get(cluster)) is not None:\n        return {\"state\": D.OVERRIDDEN, \"label\": n.subject_cell_type.strip(), \"note_id\": n.id}\n    if rec := store.load_decisions().get(cluster):\n        return rec\n    if False:",
+  "file": "panoscope/pipeline/decisions.py",
+  "old": "    return notes | store.load_decisions(dataset_id, root)",
+  "new": "    return store.load_decisions(dataset_id, root) | notes",
   "tests": [
    "tests/test_data_access.py",
    "tests/test_decisions.py",
@@ -564,20 +558,14 @@
  },
  {
   "id": "A4",
-  "file": "panoscope/ui/data_access.py",
-  "old": "        reviewed[cluster] = {\"at\": at, \"note_id\": note_id}",
-  "new": "        reviewed[cluster] = {\"at\": at, \"note_id\": None}",
+  "file": "panoscope/pipeline/decisions.py",
+  "old": "\"at\": at} | ({\"note_id\": note_id} if note_id else {})",
+  "new": "\"at\": at}",
   "tests": [
-   "tests/test_data_access.py",
-   "tests/test_decisions.py",
-   "tests/test_override_consistency.py",
-   "tests/test_summary.py",
-   "tests/test_review_surface.py",
-   "tests/test_interactive_journey.py",
-   "tests/test_report.py",
-   "tests/ui/test_summary.py"
+   "tests/cases/test_session.py",
+   "tests/test_decisions.py"
   ],
-  "what": "sign-off loses note link"
+  "what": "a sign-off that rests on a note loses the note"
  },
  {
   "id": "W1",
@@ -694,7 +682,7 @@
  {
   "id": "R3",
   "file": "panoscope/corpus/read.py",
-  "old": "    if said == \"NOT_EXPRESSED_IN\" and not _NEG.search(span):\n        return None",
+  "old": "    if said == \"NOT_EXPRESSED_IN\" and not (_NEG.search(span) or DENIAL.search(span)):\n        return None",
   "new": "    if False:\n        return None",
   "tests": [
    "tests/test_corpus_window.py",
@@ -742,8 +730,8 @@
  {
   "id": "X2",
   "file": "panoscope/corpus/exchange.py",
-  "old": "        if status is QueryStatus.OK and q[\"retrieved\"] < q[\"total\"]:",
-  "new": "        if False:",
+  "old": "if status is QueryStatus.OK and q[\"retrieved\"] < q[\"total\"] or status",
+  "new": "if status",
   "tests": [
    "tests/test_corpus_window.py",
    "tests/test_corpus_read.py",
@@ -833,8 +821,7 @@
    "tests/test_golden.py",
    "tests/test_discriminate.py"
   ],
-  "what": "plural normaliser over-strips",
-  "equivalent": "the over-stripped plural is applied to both sides of every comparison, so no lookup can tell the two normalisers apart"
+  "what": "plural normaliser over-strips"
  },
  {
   "id": "F3",
@@ -1001,8 +988,8 @@
  {
   "id": "U3",
   "file": "panoscope/ui/summary.py",
-  "old": "    refusal = dec.export_refusal(cfg.CLUSTER_ORDER, da.decisions())",
-  "new": "    refusal = None",
+  "old": "    if refusal := D.export_refusal(cfg.CLUSTER_ORDER, da.decisions()) or \" \".join(view.out_of_step(s.study).values()):\n        right.caption(refusal)",
+  "new": "    if refusal := None:\n        right.caption(refusal)",
   "tests": [
    "tests/test_review_surface.py",
    "tests/test_biologist_path_e2e.py",
@@ -1019,8 +1006,8 @@
  {
   "id": "U4",
   "file": "panoscope/ui/review.py",
-  "old": "                    disabled=proposal == NOT_YET_CALLED or not shown):",
-  "new": "                    disabled=proposal == NOT_YET_CALLED):",
+  "old": "disabled=locked or waiting or not seen or proposal.cell_type == NOT_YET_CALLED or why is None):",
+  "new": "disabled=locked or waiting or proposal.cell_type == NOT_YET_CALLED or why is None):",
   "tests": [
    "tests/test_review_surface.py",
    "tests/test_biologist_path_e2e.py",
@@ -1032,12 +1019,12 @@
    "tests/test_decisions.py",
    "tests/test_ui_crawl.py"
   ],
-  "what": "accept enabled before evidence is revealed"
+  "what": "the proposal can be accepted before it was shown"
  },
  {
   "id": "U5",
   "file": "panoscope/ui/data_access.py",
-  "old": "    return (effective_call(cluster) or compose.override_call(cluster)\n            or (verdict_for(cluster).cell_type if all_verdicts() else NOT_YET_CALLED))",
+  "old": "    return effective_call(cluster) or (verdict_for(cluster).cell_type if all_verdicts() else NOT_YET_CALLED)",
   "new": "    return ((verdict_for(cluster).cell_type if all_verdicts() else NOT_YET_CALLED)\n            or effective_call(cluster) or compose.override_call(cluster))",
   "tests": [
    "tests/test_review_surface.py",
@@ -1058,6 +1045,7 @@
   "old": "            label = f\"{name}  ⚑\" if v is not None and v.verify else name",
   "new": "            label = name",
   "tests": [
+   "tests/ui/test_rail.py",
    "tests/test_review_surface.py",
    "tests/test_biologist_path_e2e.py",
    "tests/test_interactive_journey.py",
@@ -1066,8 +1054,7 @@
    "tests/test_report.py",
    "tests/test_surface_markers.py",
    "tests/test_decisions.py",
-   "tests/test_ui_crawl.py",
-   "tests/ui/test_rail.py"
+   "tests/test_ui_crawl.py"
   ],
   "what": "rail drops the verify flag"
  },
@@ -1110,20 +1097,13 @@
  {
   "id": "U9",
   "file": "panoscope/agent/compose.py",
-  "old": "    if getattr(ov, \"subject_lineage\", \"\").strip():\n        changes[\"lineage\"] = ov.subject_lineage.strip()\n    if getattr(ov, \"subject_category\", \"\").strip():\n        changes[\"category\"] = ov.subject_category.strip()\n    changes[\"offpanel_notes\"]",
-  "new": "    changes[\"offpanel_notes\"]",
+  "old": ", \"\").strip() or known.get(f, \"\") for f in (\"lineage\", \"category\")}}",
+  "new": ", \"\").strip() for f in (\"lineage\", \"category\")}}",
   "tests": [
-   "tests/test_review_surface.py",
-   "tests/test_biologist_path_e2e.py",
-   "tests/test_interactive_journey.py",
-   "tests/test_override_consistency.py",
-   "tests/test_summary.py",
-   "tests/test_report.py",
-   "tests/test_surface_markers.py",
-   "tests/test_decisions.py",
-   "tests/test_ui_crawl.py"
+   "tests/journeys/test_j14_pi_reads_report.py",
+   "tests/test_override_consistency.py"
   ],
-  "what": "override drops lineage/category"
+  "what": "an own call loses the lineage and category this study knows"
  },
  {
   "id": "L1",
@@ -1133,7 +1113,7 @@
   "tests": [
    "tests/test_loop.py",
    "tests/test_fallback.py",
-   "tests/test_conversation.py",
+   "tests/ui/test_conversation.py",
    "tests/test_grounding.py",
    "tests/test_override_consistency.py",
    "tests/test_enrichment.py",
@@ -1149,7 +1129,7 @@
   "tests": [
    "tests/test_loop.py",
    "tests/test_fallback.py",
-   "tests/test_conversation.py",
+   "tests/ui/test_conversation.py",
    "tests/test_grounding.py",
    "tests/test_override_consistency.py",
    "tests/test_enrichment.py",
@@ -1166,7 +1146,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py"
   ],
   "what": "stat on unmodelled gene not flagged as marker"
@@ -1180,7 +1159,6 @@
    "tests/test_grounding.py",
    "tests/test_fallback.py",
    "tests/test_loop.py",
-   "tests/test_skeptic.py",
    "tests/test_discriminate.py"
   ],
   "what": "claim ref with no store: crash/passes?"
@@ -1452,8 +1430,8 @@
  {
   "id": "RT1",
   "file": "panoscope/corpus/retrieve.py",
-  "old": "    if not any(q.cell_type.casefold() == c for q in runs):",
-  "new": "    if not runs:",
+  "old": "    own = [q for q in rows if q.cell_type and cell in (\"\", type_key(q.cell_type))]",
+  "new": "    own = list(rows)",
   "tests": [
    "tests/test_corpus_window.py",
    "tests/test_corpus_read.py",
@@ -1469,8 +1447,8 @@
  {
   "id": "RT2",
   "file": "panoscope/corpus/retrieve.py",
-  "old": "                 if q.status not in (QueryStatus.OK, QueryStatus.NARROWED))",
-  "new": "                 if q.status not in (QueryStatus.OK, QueryStatus.NARROWED, QueryStatus.TRUNCATED))",
+  "old": "            and not (q.channel.startswith(WIDE) and q.status is QueryStatus.TRUNCATED)]",
+  "new": "            and q.status is not QueryStatus.TRUNCATED]",
   "tests": [
    "tests/test_corpus_window.py",
    "tests/test_corpus_read.py",
@@ -1486,8 +1464,8 @@
  {
   "id": "RT3",
   "file": "panoscope/corpus/retrieve.py",
-  "old": "        (\"vocab:hgnc\", \"census\")",
-  "new": "        ()",
+  "old": "                \"full\": (\"vocab:hgnc\", \"census\", \"gate\"),",
+  "new": "                \"full\": (\"vocab:hgnc\", \"gate\"),",
   "tests": [
    "tests/test_corpus_window.py",
    "tests/test_corpus_read.py",
@@ -1503,8 +1481,8 @@
  {
   "id": "RT4",
   "file": "panoscope/corpus/retrieve.py",
-  "old": "                  if s.gene.casefold() == g and s.cell_type.casefold() == c)",
-  "new": "                  if s.gene.casefold() == g)",
+  "old": "        if type_key(s.cell_type) == c:\n",
+  "new": "        if True:\n",
   "tests": [
    "tests/test_corpus_window.py",
    "tests/test_corpus_read.py",
@@ -1520,8 +1498,8 @@
  {
   "id": "UR1",
   "file": "panoscope/ui/review.py",
-  "old": "            pick = st.selectbox(\"Cell type\", cands + expected,",
-  "new": "            pick = st.selectbox(\"Cell type\", cands[:1] + expected,",
+  "old": "        pick = st.selectbox(\"Cell type\", cands + expected,",
+  "new": "        pick = st.selectbox(\"Cell type\", cands[:1] + expected,",
   "tests": [
    "tests/test_review_surface.py",
    "tests/test_biologist_path_e2e.py",
@@ -1530,5 +1508,3446 @@
    "tests/test_interactive_journey.py"
   ],
   "what": "the label picker offers only the first candidate"
+ },
+ {
+  "id": "AG1",
+  "file": "panoscope/agents/answer.py",
+  "old": "    allowed = {x for x in allowed if x}\n    if said := W.confidence(text):",
+  "new": "    allowed = {x for x in allowed if x}\n    if said := None:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a sentence may state confidence"
+ },
+ {
+  "id": "AG2",
+  "file": "panoscope/agents/answer.py",
+  "old": "    if said := W.value(text, ctx.book, allowed):",
+  "new": "    if said := None:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a model may type a value"
+ },
+ {
+  "id": "AG3",
+  "file": "panoscope/agents/answer.py",
+  "old": "    if units & hidden and W.kinds_in(",
+  "new": "    if False and W.kinds_in(",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a hidden call may be named"
+ },
+ {
+  "id": "AG4",
+  "file": "panoscope/agents/answer.py",
+  "old": "    if why := W.contradiction(text, ctx.book, about) or next(iter(_reread(text, ctx.book)), \"\"):",
+  "new": "    if why := \"\":",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a sentence the measurement contradicts is shown"
+ },
+ {
+  "id": "AG5",
+  "file": "panoscope/agents/answer.py",
+  "old": "            if r.s.direction != \"against\" and out.lost & r.units:",
+  "new": "            if False:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a conclusion stays although the point against it was removed"
+ },
+ {
+  "id": "AG6",
+  "file": "panoscope/agents/answer.py",
+  "old": "        if not any(f.id not in ctx.discussed and f.state not in SHOWS_NOTHING and",
+  "new": "        if not any(f.state not in SHOWS_NOTHING and",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "being told again is enough to change its view"
+ },
+ {
+  "id": "AG7",
+  "file": "panoscope/agents/answer.py",
+  "old": "                notes[n] = UNCHECKED_NOTE\n",
+  "new": "                pass\n",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a sentence no checker read is not labelled"
+ },
+ {
+  "id": "AG8",
+  "file": "panoscope/agents/answer.py",
+  "old": "    if m := W.THIS_STUDY.search(text) or W.UNIT.search(text):",
+  "new": "    if m := None:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "general knowledge may speak of this study"
+ },
+ {
+  "id": "AG9",
+  "file": "panoscope/agents/answer.py",
+  "old": "        if s.about and f.units and not set(f.units) & set(s.about):",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "one cluster's evidence stands for another's"
+ },
+ {
+  "id": "AG10",
+  "file": "panoscope/agents/answer.py",
+  "old": "        if f.kind != s.kind and not {f.kind, s.kind} <= {\"measured\", \"curated\"}:",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a paper passes as a measurement"
+ },
+ {
+  "id": "AG11",
+  "file": "panoscope/agents/answer.py",
+  "old": "    if not papers and (m := W.PAPER.search(text)):",
+  "new": "    if m := None:",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "papers are referred to without a quote"
+ },
+ {
+  "id": "AG12",
+  "file": "panoscope/agents/answer.py",
+  "old": "        return written(ctx, question, unit, open_points), f\"{WRITTEN}. {why}\"",
+  "new": "        return written(ctx, question, unit, open_points), \"\"",
+  "tests": [
+   "tests/agents/test_answer.py",
+   "tests/agents/test_answer_gate.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "an answer written by code is not marked as one"
+ },
+ {
+  "id": "GD1",
+  "file": "panoscope/agents/guard.py",
+  "old": "        if _PATH.search(text) or not self.in_folder and _FILE.search(text):",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "file paths go to a model"
+ },
+ {
+  "id": "GD2",
+  "file": "panoscope/agents/guard.py",
+  "old": "        if names and any(p.search(text) for p in self._named):",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "sample and patient names go to a model"
+ },
+ {
+  "id": "GD3",
+  "file": "panoscope/agents/guard.py",
+  "old": "        if _PLACE.search(text):",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "positions go to a model"
+ },
+ {
+  "id": "GD4",
+  "file": "panoscope/agents/guard.py",
+  "old": "        return \"a table of cells\" if _cell_table(_lines(text)) or _cell_rows(text) else None",
+  "new": "        return None",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "a table of cells goes to a model"
+ },
+ {
+  "id": "GD5",
+  "file": "panoscope/agents/guard.py",
+  "old": "        if _EMAIL.search(text):",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "e-mail addresses go to a model"
+ },
+ {
+  "id": "MO1",
+  "file": "panoscope/agents/models.py",
+  "old": "        if self.ledger.spent >= self.ledger.limit:",
+  "new": "        if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "the spending limit stops nothing"
+ },
+ {
+  "id": "MO2",
+  "file": "panoscope/agents/models.py",
+  "old": "                self._rows, self._size = files.rows(self.path), size",
+  "new": "                self._rows, self._size = [], size",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "a restart forgets what was spent"
+ },
+ {
+  "id": "MO3",
+  "file": "panoscope/agents/models.py",
+  "old": "    if model not in config()[\"prices\"]:",
+  "new": "    if False:",
+  "tests": [
+   "tests/test_operational.py"
+  ],
+  "what": "a model without a price is used, so the limit cannot hold"
+ },
+ {
+  "id": "MO4",
+  "file": "panoscope/agents/models.py",
+  "old": "    if k.startswith(\"sk-ant-oat\"):",
+  "new": "    if False:",
+  "tests": [
+   "tests/agents/test_guard.py",
+   "tests/agents/test_models.py"
+  ],
+  "what": "a subscription login passes as a key"
+ },
+ {
+  "id": "CA1",
+  "file": "panoscope/cases/store.py",
+  "old": "                raise CaseError(\"this case is signed; open a new one that continues it\")",
+  "new": "                pass",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a signed case takes more entries"
+ },
+ {
+  "id": "CA2",
+  "file": "panoscope/cases/store.py",
+  "old": "            if e.n != i or e.prev != prev or e.digest != _digest(e.n, e.kind, e.by, e.at, e.data, e.prev):",
+  "new": "            if e.n != i or e.prev != prev:",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "an edited entry goes unnoticed"
+ },
+ {
+  "id": "CA3",
+  "file": "panoscope/cases/store.py",
+  "old": "        if len(es) < seal[\"entries\"]:",
+  "new": "        if False:",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a signed case may lose its end"
+ },
+ {
+  "id": "CA4",
+  "file": "panoscope/cases/store.py",
+  "old": "        if not marks and not self.any_order:",
+  "new": "        if False:",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a test runs before anybody said what it would show"
+ },
+ {
+  "id": "CA5",
+  "file": "panoscope/cases/store.py",
+  "old": "    return \"as predicted\" if separates else \"did not separate\"",
+  "new": "    return \"as predicted\"",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a test that every explanation predicted counts for one of them"
+ },
+ {
+  "id": "CA6",
+  "file": "panoscope/cases/store.py",
+  "old": "        if bad := self.fault():\n            raise CaseError(bad)\n",
+  "new": "",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a case changed by hand can be signed"
+ },
+ {
+  "id": "VW1",
+  "file": "panoscope/cases/view.py",
+  "old": "            or (c.signed and c.decision[\"action\"] != \"defer\" and ANALYSES[c.analysis].has_label)}",
+  "new": "            or c.signed}",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "putting a cluster off shows its call"
+ },
+ {
+  "id": "VW2",
+  "file": "panoscope/cases/view.py",
+  "old": "    return (told & mine if own else set()) | ((told - mine) & units_in(text, book) if others else set())",
+  "new": "    return set()",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a kept sentence gives a hidden call away"
+ },
+ {
+  "id": "SE1",
+  "file": "panoscope/cases/session.py",
+  "old": "                  \"investigator\": mine,",
+  "new": "                  \"investigator\": set(),",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "the Investigator is told the call it tests"
+ },
+ {
+  "id": "SE2",
+  "file": "panoscope/cases/session.py",
+  "old": "        hidden = {\"case_lead\": unseen,",
+  "new": "        hidden = {\"case_lead\": set(),",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "the Case Lead is told calls the biologist has not seen"
+ },
+ {
+  "id": "SE3",
+  "file": "panoscope/cases/session.py",
+  "old": "self.book.for_reader(hidden, bands=role != \"challenger\")",
+  "new": "self.book.for_reader(hidden)",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "the Challenger is told how sure the rules are"
+ },
+ {
+  "id": "RP1",
+  "file": "panoscope/results/package.py",
+  "old": "        raise PackageRefused(f\"{folder.name} is not what {signoff['name']} signed: {'; '.join(moved)}\")",
+  "new": "        pass",
+  "tests": [
+   "tests/results/test_package.py",
+   "tests/results/test_package.py"
+  ],
+  "what": "a package changed after its sign-off is imported"
+ },
+ {
+  "id": "RP2",
+  "file": "panoscope/results/package.py",
+  "old": "        raise PackageRefused(f\"{folder.name} is not signed: a person has to check it first\")",
+  "new": "        pass",
+  "tests": [
+   "tests/results/test_package.py",
+   "tests/results/test_package.py"
+  ],
+  "what": "an unsigned package is imported"
+ },
+ {
+  "id": "RP3",
+  "file": "panoscope/results/package.py",
+  "old": "        raise PackageRefused(f\"this package is for study {pkg.info['study']!r}, not {study.id!r}\")",
+  "new": "        pass",
+  "tests": [
+   "tests/results/test_package.py",
+   "tests/results/test_package.py"
+  ],
+  "what": "another study's result is imported"
+ },
+ {
+  "id": "KN1",
+  "file": "panoscope/knowledge/applies.py",
+  "old": "        return Verdict.NO, f\"{named} was never measured in this study\"",
+  "new": "        return Verdict.APPLIES, \"\"",
+  "tests": [
+   "tests/knowledge/test_levels_review.py",
+   "tests/knowledge/test_packs_cases.py",
+   "tests/knowledge/test_recall.py",
+   "tests/knowledge/test_transfer_eval.py"
+  ],
+  "what": "a note about a gene that was never measured here applies"
+ },
+ {
+  "id": "CA7",
+  "file": "panoscope/cases/store.py",
+  "old": "                for i in cls._seals(folder) if not (p := folder / f\"{i}.jsonl\").is_file() or not p.stat().st_size]",
+  "new": "                for i in ()]",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a signed case that is gone goes unnoticed"
+ },
+ {
+  "id": "CA8",
+  "file": "panoscope/cases/store.py",
+  "old": "            return len(es) - 1 if es and es[-1].kind == \"decision\" else None",
+  "new": "            return None",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision without its seal counts as signed"
+ },
+ {
+  "id": "FI1",
+  "file": "panoscope/data/files.py",
+  "old": "        raise ValueError(f\"{path} cannot be read. It holds what was decided here, so nothing writes over it\")",
+  "new": "        return {}",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a damaged list of decisions reads as empty, and the next one wipes it"
+ },
+ {
+  "id": "FI2",
+  "file": "panoscope/data/files.py",
+  "old": "        if len(whole) < len(raw):",
+  "new": "        if False:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a row cut short spoils the one after it"
+ },
+ {
+  "id": "VW3",
+  "file": "panoscope/cases/view.py",
+  "old": "        elif (d[\"state\"], d.get(\"label\") or \"\", d.get(\"by\"), d.get(\"at\"), bool(d.get(\"exclude\"))) != (",
+  "new": "        elif False and (d[\"state\"],) != (",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision in use that nobody signed goes unnoticed"
+ },
+ {
+  "id": "EV9",
+  "file": "panoscope/agents/evidence.py",
+  "old": "        if not i.usable:\n            raise UnknownEvidence(f\"{fid} is no evidence here: {i.reason}\")",
+  "new": "",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a lab note that was taken back is still evidence"
+ },
+ {
+  "id": "RP9",
+  "file": "panoscope/cases/store.py",
+  "old": "        return [e for e in es if e.kind == \"started\" and next((x.kind for x in es if x.n > e.n and x.by == e.by), \"\") != \"run\"]",
+  "new": "        return []",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a model whose run a signature cut short is left out of the report"
+ },
+ {
+  "id": "SE4",
+  "file": "panoscope/agent/compose.py",
+  "old": "    return {c: n if (n := notes.get(c)) is not None and n.subject_cell_type.strip() == label\n            else SimpleNamespace(subject_cell_type=label) for c, label in own.items()}",
+  "new": "    return notes",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "the call shown follows its lab note instead of the saved decision"
+ },
+ {
+  "id": "VW4",
+  "file": "panoscope/cases/view.py",
+  "old": "            if c.signed and c.broken_at() is None:",
+  "new": "            if c.signed:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a signed case that was changed afterwards still counts as the signed one"
+ },
+ {
+  "id": "VW5",
+  "file": "panoscope/cases/view.py",
+  "old": "        if i := lost.get((f\"marker-analysis--{slug(u)}\", d.get(\"at\", \"\"))):",
+  "new": "        if i := None:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision whose signed case is gone does not hold the report back"
+ },
+ {
+  "id": "VW6",
+  "file": "panoscope/cases/view.py",
+  "old": "    return bool(names_hidden(text, book, case))",
+  "new": "    return False",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a signed page shows the kept wording of a call that nobody has asked to see"
+ },
+ {
+  "id": "CA9",
+  "file": "panoscope/cases/store.py",
+  "old": "                if (c := cls(p)).entries:                # a full disk or a stop can leave a file with nothing in it\n                    good.append(c)",
+  "new": "                good.append(cls(p))",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "an empty case file stops every page of the study"
+ },
+ {
+  "id": "CA10",
+  "file": "panoscope/cases/store.py",
+  "old": "        if self.signed and self._changed_at() is None and self.id not in self._seals(self.path.parent):",
+  "new": "        if False:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision that only lacks its seal is said to have been changed by somebody"
+ },
+ {
+  "id": "SE5",
+  "file": "panoscope/cases/session.py",
+  "old": "        return \"\" if told else self.reported(unit, analysis)",
+  "new": "        return \"\"",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision that went out in a report is replaced without a reason"
+ },
+ {
+  "id": "SE6",
+  "file": "panoscope/cases/session.py",
+  "old": "                if named and unit not in decisions.current(**where):",
+  "new": "                if False:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "two windows take the same decision back twice"
+ },
+ {
+  "id": "SE7",
+  "file": "panoscope/cases/session.py",
+  "old": "        against_facts = {i: view.says(i, self.book) for i in against}",
+  "new": "        against_facts = {i: self.book.get(i).text for i in against}",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a draft whose opposing lab note was withdrawn can no longer be saved"
+ },
+ {
+  "id": "RP10",
+  "file": "panoscope/cases/report.py",
+  "old": "    signed = [c for c in mine if c.signed and not c.fault()]",
+  "new": "    signed = [c for c in mine if c.signed]",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "the report prints the decision that somebody wrote into a signed case"
+ },
+ {
+  "id": "BE1",
+  "file": "panoscope/cases/bench.py",
+  "old": "            if (new := view.says(i, bench.book)) != text:",
+  "new": "            if (new := bench.book.get(i).text) != text:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "repeating a signed case that cites a lab note fails"
+ },
+ {
+  "id": "EV10",
+  "file": "panoscope/agents/evidence.py",
+  "old": "        return \"\" if self.known(unit) in self.builds else (",
+  "new": "        return \"\" if self.known(unit) else (",
+  "tests": [
+   "tests/cases/test_report.py"
+  ],
+  "what": "a cell type is decided where no marker result exists"
+ },
+ {
+  "id": "FI3",
+  "file": "panoscope/data/files.py",
+  "old": "            shutil.copymode(path, tmp)",
+  "new": "            pass",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a file shared with the lab loses its access rights when it is written again"
+ },
+ {
+  "id": "PS1",
+  "file": "panoscope/pipeline/store.py",
+  "old": "    files.write_whole(p, json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + \"\\n\")",
+  "new": "    p.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + \"\\n\", \"utf-8\")",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "the list of decisions is written in place, so a full disk cuts it"
+ },
+ {
+  "id": "ME1",
+  "file": "panoscope/agent/memory.py",
+  "old": "    files.write_whole(path, json.dumps(_note_to_dict(note), indent=2, ensure_ascii=False, sort_keys=True) + \"\\n\")",
+  "new": "    path.write_text(json.dumps(_note_to_dict(note), indent=2, ensure_ascii=False, sort_keys=True) + \"\\n\", \"utf-8\")",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a lab note is written in place, so a full disk cuts it"
+ },
+ {
+  "id": "LV1",
+  "file": "panoscope/knowledge/levels.py",
+  "old": "    held = files.read_json(folder(base_dir) / \"projects.json\")\n    _keep_projects(held | {name: sorted(",
+  "new": "    held = projects(base_dir)\n    _keep_projects(held | {name: sorted(",
+  "tests": [
+   "tests/knowledge/test_levels_review.py"
+  ],
+  "what": "a damaged list of projects is written over"
+ },
+ {
+  "id": "TR1",
+  "file": "panoscope/knowledge/track.py",
+  "old": "    files.add_row(folder(base_dir) / \"uses.jsonl\", dict(sorted(row.items())))",
+  "new": "    with (folder(base_dir) / \"uses.jsonl\").open(\"a\", encoding=\"utf-8\") as f:\n        f.write(json.dumps(dict(sorted(row.items()))) + \"\\n\")",
+  "tests": [
+   "tests/knowledge/test_recall.py"
+  ],
+  "what": "a cut row of the uses swallows the next one"
+ },
+ {
+  "id": "RV1",
+  "file": "panoscope/knowledge/review.py",
+  "old": "    files.add_row(folder(base_dir) / \"reviews.jsonl\", dict(sorted(row.items())))",
+  "new": "    with (folder(base_dir) / \"reviews.jsonl\").open(\"a\", encoding=\"utf-8\") as f:\n        f.write(json.dumps(dict(sorted(row.items()))) + \"\\n\")",
+  "tests": [
+   "tests/knowledge/test_levels_review.py"
+  ],
+  "what": "a cut row of the reviews swallows the next one"
+ },
+ {
+  "id": "SE8",
+  "file": "panoscope/cases/session.py",
+  "old": "            with _DECIDING, cfg.use_study(self.study):",
+  "new": "            with cfg.use_study(self.study):",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "two windows reopen the same decision at once"
+ },
+ {
+  "id": "SE9",
+  "file": "panoscope/cases/session.py",
+  "old": "{\"text\": f\"{TAKEN_BACK} {why.strip()}\".strip(), \"after_report\": report}",
+  "new": "{\"text\": TAKEN_BACK, \"after_report\": report}",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "the reason for taking a decision back is lost"
+ },
+ {
+  "id": "UI20",
+  "file": "panoscope/ui/conversation.py",
+  "old": "    if not (sent := s.unexplained(unit, analysis)):",
+  "new": "    if True:",
+  "tests": [
+   "tests/ui/test_summary.py",
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "no field for the reason, so a decision that went out can never be made again"
+ },
+ {
+  "id": "UI21",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "    changed = view.out_of_step(s.study).get(unit, \"\") if ANALYSES[analysis].has_label else \"\"",
+  "new": "    changed = \"\"",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "the page of a cluster does not say that its call is not the signed one"
+ },
+ {
+  "id": "UI22",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "    frozen = {i: t for i, t in case.decision[\"facts\"].items() if not view.keeps_back(i, t, book, case)} if signed else {}",
+  "new": "    frozen = case.decision[\"facts\"] if case.signed else {}",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a signed case shows a call of another cluster that nobody has asked to see"
+ },
+ {
+  "id": "SE10",
+  "file": "panoscope/cases/session.py",
+  "old": "        with ONE_WRITER:                                  # nothing is added between the freeze and the signature",
+  "new": "        if True:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "an agent adds a line between the freeze and the signature"
+ },
+ {
+  "id": "SE11",
+  "file": "panoscope/cases/session.py",
+  "old": "self.jobs, self._one_at_a_time, self._slots, self._talk, self._asked = _WORK.setdefault(",
+  "new": "self._slots = threading.Semaphore(1)\n        self.jobs, self._one_at_a_time, _, self._talk, self._asked = _WORK.setdefault(",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "every window has its own limit on running cases"
+ },
+ {
+  "id": "CA11",
+  "file": "panoscope/cases/store.py",
+  "old": "        with ONE_WRITER:                                    # never between a decision and its seal",
+  "new": "        if True:",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a decision is read before its seal is written, and is taken for a changed one"
+ },
+ {
+  "id": "BE2",
+  "file": "panoscope/cases/bench.py",
+  "old": "\"nobody has asked to see\" if view.keeps_back(i, f\"{text} {new}\", reader, case) else",
+  "new": "\"nobody has asked to see\" if False else",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "repeating a case gives away a call that nobody has asked to see"
+ },
+ {
+  "id": "UI23",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "(now := view.fact(i, x, book, case, by)) == x and",
+  "new": "(now := x) == x and",
+  "tests": [
+   "tests/cases/test_record.py",
+   "tests/cases/test_view.py"
+  ],
+  "what": "an explanation shows a fact that gives another cluster's hidden call away"
+ },
+ {
+  "id": "PK1",
+  "file": "panoscope/knowledge/packs.py",
+  "old": "    if pack[\"lab_id\"] != old[\"lab_id\"]:",
+  "new": "    if False:",
+  "tests": [
+   "tests/knowledge/test_packs_cases.py"
+  ],
+  "what": "a second lab of the same name withdraws the first one's claims"
+ },
+ {
+  "id": "PK2",
+  "file": "panoscope/knowledge/packs.py",
+  "old": "            return f\"the pack of {lab} is damaged on this computer, so nobody can tell whether {lab} withdrew the claim this came from\"",
+  "new": "            continue",
+  "tests": [
+   "tests/knowledge/test_packs_cases.py"
+  ],
+  "what": "a damaged pack brings back a claim that its lab withdrew"
+ },
+ {
+  "id": "PK3",
+  "file": "panoscope/knowledge/packs.py",
+  "old": "    if pack[\"version\"] != ((_load(ours) or {}).get(\"version\", 0) + 1) or ids - {n.id for n in memory.active(memory.read_notes(base_dir))}:",
+  "new": "    if False:",
+  "tests": [
+   "tests/knowledge/test_packs_cases.py"
+  ],
+  "what": "a claim that was taken back is still published"
+ },
+ {
+  "id": "PK4",
+  "file": "panoscope/knowledge/packs.py",
+  "old": "        raise BadPack(f\"{path} is damaged ({exc}). What was withdrawn in it is not known, so nothing writes over it. \"\n                      \"Put it back from a backup\") from None",
+  "new": "        return None",
+  "tests": [
+   "tests/knowledge/test_packs_cases.py"
+  ],
+  "what": "a damaged pack is read as none"
+ },
+ {
+  "id": "GS1",
+  "file": "panoscope/agent/types.py",
+  "old": "return self.panel_hits + len(self.left_out)",
+  "new": "return self.panel_hits",
+  "tests": [
+   "tests/test_enrichment_frame_count.py",
+   "tests/agents/test_evidence.py"
+  ],
+  "what": "a gene set shows the stricter count of the floors, not what its method scored"
+ },
+ {
+  "id": "GS2",
+  "file": "panoscope/agent/types.py",
+  "old": "return self.genes_selected or self.leading_edge",
+  "new": "return self.leading_edge",
+  "tests": [
+   "tests/test_enrichment_frame_count.py",
+   "tests/agents/test_evidence.py"
+  ],
+  "what": "a driving gene that jazzPanda gave to no cluster is left out without a word"
+ },
+ {
+  "id": "NC1",
+  "file": "panoscope/agents/evidence.py",
+  "old": "text = f\"{sym} was measured, but jazzPanda gave it to no cluster, so that says nothing about {unit}.\"",
+  "new": "text = f\"{sym} was never measured, so that says nothing about {unit}.\"",
+  "tests": [
+   "tests/agents/test_evidence.py",
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a gene that was measured and given to no cluster is said to be unmeasured"
+ },
+ {
+  "id": "NC2",
+  "file": "panoscope/ui/surface.py",
+  "old": "return NO_CLUSTER if on_panel and state is MeasuredState.NEVER_MEASURED else _GLYPH[state][1]",
+  "new": "return _GLYPH[state][1]",
+  "tests": [
+   "tests/ui/test_markers.py",
+   "tests/test_surface.py",
+   "tests/test_surface_markers.py"
+  ],
+  "what": "the page calls a gene on the panel never measured"
+ },
+ {
+  "id": "AD1",
+  "file": "panoscope/agents/evidence.py",
+  "old": "nums.append((\"p\", p, \".2g\", \" (not adjusted)\"))",
+  "new": "nums.append((\"p\", p, \".2g\", \"\"))",
+  "tests": [
+   "tests/agents/test_evidence.py"
+  ],
+  "what": "a p-value that nobody adjusted is given without saying so"
+ },
+ {
+  "id": "RA1",
+  "file": "panoscope/tests_library/replicate_agreement.py",
+  "old": "analyses=(\"marker-analysis\", \"gene-set-analysis\", \"neighbourhood-analysis\", \"cell-communication\",\n              \"gene-coexpression\", \"spatial-domains\", \"spatially-variable-genes\"),",
+  "new": "analyses=(\"*\",),",
+  "tests": [
+   "tests/cases/test_bench.py",
+   "tests/analyses/test_skills_a.py"
+  ],
+  "what": "a change between conditions is asked to hold in the untreated too"
+ },
+ {
+  "id": "NB1",
+  "file": "panoscope/tests_library/neighbour_bleed.py",
+  "old": "if not ctx.logged or np.isinf(level).any():",
+  "new": "if False:",
+  "tests": [
+   "tests/library/test_tests_library.py",
+   "tests/cases/test_bench.py"
+  ],
+  "what": "bleed is judged on values of an unknown scale"
+ },
+ {
+  "id": "CA20",
+  "file": "panoscope/tests_library/chance_adjacency.py",
+  "old": "if most < MIN_RATIO * base:",
+  "new": "if False:",
+  "tests": [
+   "tests/library/test_tests_library.py"
+  ],
+  "what": "two types are called neighbours by chance where a shuffle could show nothing else"
+ },
+ {
+  "id": "MC1",
+  "file": "panoscope/agent/mcp_client.py",
+  "old": "env = {k: v for k, v in os.environ.items() if k.upper().startswith(_PASSED_ON)}",
+  "new": "env = dict(os.environ)",
+  "tests": [
+   "tests/test_mcp_client.py"
+  ],
+  "what": "the program that searches PubMed is handed the model key"
+ },
+ {
+  "id": "LO1",
+  "file": "panoscope/ui/evidence_table.py",
+  "old": "    left = gene.upper() in book.left_out\n",
+  "new": "    left = False\n",
+  "tests": [
+   "tests/ui/test_markers.py"
+  ],
+  "what": "a gene that the instrument read and the analysis left out is called unmeasured in the table"
+ },
+ {
+  "id": "WD1",
+  "file": "panoscope/agents/words.py",
+  "old": "            if said := _membership(before, after):\n",
+  "new": "            if said := None:\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a sentence may put a gene on the panel that is not on it"
+ },
+ {
+  "id": "WD2",
+  "file": "panoscope/agents/words.py",
+  "old": "rest.match(clause, b).end()\n",
+  "new": "b\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "what is said of a list of genes is held against the last one only"
+ },
+ {
+  "id": "WD3",
+  "file": "panoscope/agents/words.py",
+  "old": "(claim == \"unmeasured\" or says_why) and not book.where(sym).startswith(\"observed_in\")}",
+  "new": "(claim == \"unmeasured\" or says_why)}",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a marker may be denied by saying that it was given to no cluster"
+ },
+ {
+  "id": "TS1",
+  "file": "panoscope/agents/tools/testing.py",
+  "old": "    params = _ready(desk, test, settings)\n    subject = _subject(desk, params)\n",
+  "new": "    params = desk.bench.clean(test, settings)\n    subject = _subject(desk, params)\n",
+  "tests": [
+   "tests/agents/test_tool_rules.py"
+  ],
+  "what": "a test that cannot run here leaves its prediction in the case"
+ },
+ {
+  "id": "WD4",
+  "file": "panoscope/agents/words.py",
+  "old": "    return any(g for *_, g, _ in between) and any(u for *_, u in between)\n",
+  "new": "    return False\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a gene is held against the cluster of the next gene in the sentence"
+ },
+ {
+  "id": "WD5",
+  "file": "panoscope/agents/words.py",
+  "old": "    text = LEFT_OUT.sub(\" and \", UNLIKE.sub(\"\", ASKED.sub(\"\", _spelled_out(text, gene, about))))\n",
+  "new": "    text = UNLIKE.sub(\"\", ASKED.sub(\"\", _spelled_out(text, gene, about)))\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "\"ERBB2 is high in c1 but absent from c8\" gets through, because the second half names no gene"
+ },
+ {
+  "id": "WD6",
+  "file": "panoscope/agents/words.py",
+  "old": "    return FOR_UNIT.sub(unit, FOR_GENE.sub(its_gene, text))\n",
+  "new": "    return text\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "\"its markers\" and \"it\" are read as nothing"
+ },
+ {
+  "id": "WD7",
+  "file": "panoscope/agents/evidence.py",
+  "old": "        return self.share(symbol, unit) >= MIN_RATE\n",
+  "new": "        return self.share(symbol, unit) > 0\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a gene in one cell in a hundred may be said to be found in the cluster"
+ },
+ {
+  "id": "WD8",
+  "file": "panoscope/agents/words.py",
+  "old": "more <= less and book.share",
+  "new": "more > less and book.share",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "\"more in c4 than in c1\" is refused where it is true"
+ },
+ {
+  "id": "WD9",
+  "file": "panoscope/agents/words.py",
+  "old": "        return book.mostly(gene, unit) or book.mean(gene, unit) is None\n",
+  "new": "        return False\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a gene may be said to be in one cluster only, whatever the others hold"
+ },
+ {
+  "id": "WD10",
+  "file": "panoscope/agents/words.py",
+  "old": "    if claim == \"present\" and IN_CELLS.search(said) and not MARKING.search(said) and read:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "\"found in\" is held to the same rule as \"expressed\""
+ },
+ {
+  "id": "WD11",
+  "file": "panoscope/agents/words.py",
+  "old": "if MIGHT.search(part) and not UNMEASURED.search(part) or more_than",
+  "new": "if more_than",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "what would be the case is read as if it were"
+ },
+ {
+  "id": "WD12",
+  "file": "panoscope/corpus/channels.py",
+  "old": "    if start - a > 300:\n",
+  "new": "    if False:\n",
+  "tests": [
+   "tests/agents/test_tool_rules.py"
+  ],
+  "what": "a quote from a table is stored with everything before it"
+ },
+ {
+  "id": "WD13",
+  "file": "panoscope/agents/evidence.py",
+  "old": " and self.mean(symbol, unit) is not None and \\\n",
+  "new": " and \\\n",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a gene may be called absent in a study that has no cells"
+ },
+ {
+  "id": "LI1",
+  "file": "panoscope/cases/flow.py",
+  "old": "quotes = [q.data for q in w.case.of(\"quote\") if q.data[\"id\"] in desk.quoted]",
+  "new": "quotes = [q.data for q in w.case.of(\"quote\")]",
+  "tests": [
+   "tests/cases/test_session.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a search claims the quotes that another question found"
+ },
+ {
+  "id": "LI2",
+  "file": "panoscope/cases/flow.py",
+  "old": "\", although some of them mention what was looked for.\" if named else \". The literature here is thin.\")",
+  "new": "\". The literature here is thin.\")",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "papers that were found and say nothing on the question are called a thin literature"
+ },
+ {
+  "id": "LI3",
+  "file": "panoscope/cases/session.py",
+  "old": "    return next((e for e in reversed(case.cut_short()) if not again(e)), None)",
+  "new": "    return None",
+  "tests": [
+   "tests/cases/test_session.py",
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "a search that was cut off by closing the app is never offered again"
+ },
+ {
+  "id": "LI4",
+  "file": "panoscope/cases/session.py",
+  "old": "if said := flow.looked_up(last, desk, asked or flow.question_for(last, desk)):",
+  "new": "if said := \"\":",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "the same question to the same papers is written down and begun again"
+ },
+ {
+  "id": "LI5",
+  "file": "panoscope/cases/view.py",
+  "old": "whole = [(c, d[\"text\"]) for c, d in ended[max(last, 0):last + 1]]",
+  "new": "whole = []",
+  "tests": [
+   "tests/cases/test_session.py",
+   "tests/cases/test_view.py",
+   "tests/cases/test_report.py"
+  ],
+  "what": "a check that failed takes away what a whole one found"
+ },
+ {
+  "id": "LI6",
+  "file": "panoscope/cases/view.py",
+  "old": "names_hidden(test_line(e), book, case, by) & mine |",
+  "new": "set() |",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a test that somebody who knew the call chose is shown"
+ },
+ {
+  "id": "LI7",
+  "file": "panoscope/cases/report.py",
+  "old": "    if view.gives_away(e, book, case):                               # whoever chose it knew the call",
+  "new": "    if False:",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the report prints a test whose choice gives the hidden call away"
+ },
+ {
+  "id": "HB1",
+  "file": "panoscope/cases/view.py",
+  "old": "*(f\"{i} {says(i, book)}\" for i in f[\"evidence\"])",
+  "new": "",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the evidence of a flag says what a hidden cluster is called"
+ },
+ {
+  "id": "HB2",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "name, explains, reason = (view.safe(x[k], book, case, by) for k in",
+  "new": "name, explains, reason = (x[k] for k in",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the page prints an explanation that names another cluster's hidden call"
+ },
+ {
+  "id": "HB3",
+  "file": "panoscope/cases/view.py",
+  "old": "        if any(d.get(\"technical\") for d in read):",
+  "new": "        if False:",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the test beside \"bleed from the B cells next to it\" names the cluster"
+ },
+ {
+  "id": "HB4",
+  "file": "panoscope/cases/session.py",
+  "old": "\"text\": view.safe(event[\"text\"], self.desk(\"case_lead\", job.case).book, job.case, by)",
+  "new": "\"text\": event[\"text\"]",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a line about work in progress names a hidden call"
+ },
+ {
+  "id": "HB5",
+  "file": "panoscope/ui/report.py",
+  "old": "view.put_off(book.study, c, d, book) or",
+  "new": "d.get(\"reason\") or",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "the Word file names a hidden call in the reason why another cluster was put off"
+ },
+ {
+  "id": "HB6",
+  "file": "panoscope/ui/review.py",
+  "old": "cases.put_off(s.study, cluster, decs[cluster], s.desk(\"case_lead\").book)",
+  "new": "(decs[cluster].get(\"reason\") or \"\")",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "the decision card names a hidden call in the reason why the cluster was put off"
+ },
+ {
+  "id": "HB7",
+  "file": "panoscope/cases/report.py",
+  "old": "rests = _rests(d) if d[\"action\"] != \"defer\" else",
+  "new": "rests = _rests(d) if True else",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the case report does the same"
+ },
+ {
+  "id": "HB8",
+  "file": "panoscope/cases/bench.py",
+  "old": "told = view.gives_away(e, reader, case)",
+  "new": "told = set()",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "repeating a case names a test that gives the hidden call away"
+ },
+ {
+  "id": "HB9",
+  "file": "panoscope/cases/view.py",
+  "old": "TOLD = {\"investigator\": (False, True)",
+  "new": "TOLD = {\"investigator\": (False, False)",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a test that the Investigator chose on another cluster is shown, although it knew that call"
+ },
+ {
+  "id": "HB10",
+  "file": "panoscope/cases/view.py",
+  "old": "TOLD = {\"investigator\": (False, True)",
+  "new": "TOLD = {\"investigator\": (True, True)",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a guess of the Investigator about its own cluster is held back"
+ },
+ {
+  "id": "HB11",
+  "file": "panoscope/cases/view.py",
+  "old": "*(xs[i] for i in e.data.get(\"explanations\", ()) if i in xs)]",
+  "new": "]",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a cell type in an explanation and its cluster in the question under it pass"
+ },
+ {
+  "id": "HB12",
+  "file": "panoscope/cases/store.py",
+  "old": "\"reason\": reasons[d[\"id\"]] if status == \"could not be tested\" else \"\"",
+  "new": "\"reason\": reasons.get(d[\"id\"], \"\")",
+  "tests": [
+   "tests/cases/test_store.py",
+   "tests/cases/test_session.py",
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "a tested explanation still says why it was not tested"
+ },
+ {
+  "id": "PP1",
+  "file": "panoscope/agents/tools/submitting.py",
+  "old": "f\"{desk.case.id}|{paper}|{verbatim}\"",
+  "new": "f\"{paper}|{verbatim}\"",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a sentence quoted for one cluster cannot be quoted for another"
+ },
+ {
+  "id": "PP2",
+  "file": "panoscope/cases/bench.py",
+  "old": "with suppress(ValueError):",
+  "new": "with suppress():",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a study in which two older cases quoted one sentence does not open"
+ },
+ {
+  "id": "PP3",
+  "file": "panoscope/cases/flow.py",
+  "old": "v.known_as if v else evidence_hash(desk.corpus)\n    return",
+  "new": "v.known_as if v else \"\"\n    return",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "papers that came in since do not make a question new"
+ },
+ {
+  "id": "PP4",
+  "file": "panoscope/cases/flow.py",
+  "old": "view.ALSO + q if n else q for n, q in enumerate(left or ask)",
+  "new": "view.ALSO + q if n else q for n, q in enumerate(ask)",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a new question makes everything that was asked before be paid for again"
+ },
+ {
+  "id": "PP5",
+  "file": "panoscope/cases/flow.py",
+  "old": "if not x.complete and x.asked == question",
+  "new": "if not x.end and x.asked == question",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "what a failed search found is forgotten by the next one"
+ },
+ {
+  "id": "PP6",
+  "file": "panoscope/cases/flow.py",
+  "old": "for c in reversed(case.line()) for x in view.searches(c)[0] if x.complete]",
+  "new": "for c in [case] for x in view.searches(c)[0] if x.complete]",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "what a signed case asked the papers is paid for again"
+ },
+ {
+  "id": "PP7",
+  "file": "panoscope/cases/session.py",
+  "old": "any(asked(e) <= asked(x) for x in case.entries if x.n > e.n and (",
+  "new": "any(asked(e) == asked(x) and False for x in case.entries if x.n > e.n and (",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "work that was cut off is forgotten after other work"
+ },
+ {
+  "id": "PP8",
+  "file": "panoscope/cases/session.py",
+  "old": "or _cut_off(c) or c.untested())",
+  "new": "or _cut_off(c))",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "an objection whose test never ran is not offered again"
+ },
+ {
+  "id": "PP9",
+  "file": "panoscope/cases/view.py",
+  "old": "now = next((x for x in out if x.end is None and x.asked == asked), None)",
+  "new": "now = None",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a search that was begun again is listed twice"
+ },
+ {
+  "id": "PP10",
+  "file": "panoscope/cases/view.py",
+  "old": "now.asked != asked and (now.asked or e.kind == \"started\")",
+  "new": "now.asked not in (\"\", asked)",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a quote from an older record stands under a question it does not answer"
+ },
+ {
+  "id": "PP11",
+  "file": "panoscope/cases/view.py",
+  "old": "return set(asks(question)) <= set(asks(self.asked))",
+  "new": "return question in self.asked",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a question that is part of another one counts as looked up"
+ },
+ {
+  "id": "PP12",
+  "file": "panoscope/cases/view.py",
+  "old": "and (c.of(\"flag\") or n == len(ended) - 1)]",
+  "new": "and n == len(ended) - 1]",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a check that fails at once takes away what the one before it flagged"
+ },
+ {
+  "id": "PP13",
+  "file": "panoscope/cases/report.py",
+  "old": "n := len({i for x in view.searches(case)[0] for i, q in x.quotes.items() if q[\"stance\"] == \"against\"})",
+  "new": "n := sum(q.data[\"stance\"] == \"against\" for q in case.of(\"quote\"))",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "the report says that no disagreement was recorded, beside a quote against"
+ },
+ {
+  "id": "PP14",
+  "file": "panoscope/cases/flow.py",
+  "old": "text=f\"{said} {view.NOT_CHECKED}\" if said in unread else said",
+  "new": "text=said",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "an objection that nobody checked is shown as if somebody had"
+ },
+ {
+  "id": "PP15",
+  "file": "panoscope/agents/lead.py",
+  "old": "if r[\"who\"] == \"biologist\" and r[\"by\"] == s.by), said])",
+  "new": "if r[\"who\"] == \"biologist\"), said])",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "one person's words are saved as another's reason"
+ },
+ {
+  "id": "PP16",
+  "file": "panoscope/agents/lead.py",
+  "old": "\"The biologist\" if r[\"by\"] == by else \"Another biologist\"",
+  "new": "\"The biologist\"",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "the model cannot tell two people apart"
+ },
+ {
+  "id": "PP17",
+  "file": "panoscope/corpus/retrieve.py",
+  "old": "if not ended & {QueryStatus.OK, QueryStatus.NARROWED}:",
+  "new": "if not ended:",
+  "tests": [
+   "tests/test_corpus.py"
+  ],
+  "what": "literature is called thin after the only search failed"
+ },
+ {
+  "id": "PP18",
+  "file": "panoscope/corpus/retrieve.py",
+  "old": "re.compile(rf\"(?<![a-z0-9]){re.escape(t.casefold())}s?(?![a-z0-9])\")",
+  "new": "re.compile(re.escape(t.casefold()))",
+  "tests": [
+   "tests/test_corpus.py"
+  ],
+  "what": "literature is called thin for KRT1 after a search for KRT14"
+ },
+ {
+  "id": "PP19",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "for e in (case.of(\"literature_status\") if case else ()) for g",
+  "new": "for e in (case.of(\"literature_status\")[-1:] if case else ()) for g",
+  "tests": [
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "the offer to look for papers forgets the genes of earlier questions"
+ },
+ {
+  "id": "PP20",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "\"objection\", \"literature_question\", \"literature_status\"",
+  "new": "\"objection\", \"literature_status\"",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "a question that waits is named in the report and nowhere on the page"
+ },
+ {
+  "id": "SR1",
+  "file": "panoscope/agent/grounding_check.py",
+  "old": "        except FileNotFoundError:\n            return None\n",
+  "new": "        except ZeroDivisionError:\n            return None\n",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "an answer crashes in a study whose markers come from another method"
+ },
+ {
+  "id": "SR2",
+  "file": "panoscope/agent/grounding_check.py",
+  "old": "    r\"|(?:not|no)\\s+(?:(?:count|speak|weigh|tell)|(?:an?\\s+|any\\s+)?(?:argument|point|reason))\\s+(?:against|to\\s+doubt)\"\n",
+  "new": "",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "saying that a missing gene is no argument is refused as arguing from it"
+ },
+ {
+  "id": "SR3",
+  "file": "panoscope/agent/grounding_check.py",
+  "old": "why = (\"was left out of this analysis\" if a.entity.upper() in cfg.current_study().left_out\n                   else \"is not on this panel\"",
+  "new": "why = (\"is not on this panel\"",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a gene that the instrument measured is said to be off the panel"
+ },
+ {
+  "id": "SR4",
+  "file": "panoscope/agents/words.py",
+  "old": "ABSENT = re.compile(rf\"{FEW.pattern}|",
+  "new": "ABSENT = re.compile(rf\"",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'found in few cells' is read as 'found'"
+ },
+ {
+  "id": "SR5",
+  "file": "panoscope/agents/words.py",
+  "old": "NOT_ANY = re.compile(rf\"{FEW.pattern}(?: (?:in|of|from))?\\W*$|",
+  "new": "NOT_ANY = re.compile(rf\"",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'few cells of c1 hold' is read as 'hold'"
+ },
+ {
+  "id": "SR6",
+  "file": "panoscope/agents/evidence.py",
+  "old": "self.share(symbol, unit) <= 0.25",
+  "new": "self.share(symbol, unit) <= 0.9",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a gene in most cells may be called rare"
+ },
+ {
+  "id": "SR7",
+  "file": "panoscope/agents/words.py",
+  "old": "return book.mostly(gene, unit) or book.mean(gene, unit) is None",
+  "new": "return book.mostly(gene, unit)",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "without the cells of a study, 'only in c6' is let through"
+ },
+ {
+  "id": "SR8",
+  "file": "panoscope/agents/words.py",
+  "old": "(ONLY.search(words[m.end():]) or NOT_THE_BEST",
+  "new": "(NOT_THE_BEST",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'not confined to c1' is read as 'absent from c1'"
+ },
+ {
+  "id": "SR9",
+  "file": "panoscope/agents/words.py",
+  "old": "(?:only|exclusively) (?:(?:found|seen|detected|present|expressed|held|occurs?|occurring) )?(?:by |in |from )",
+  "new": "(?:only|exclusively) (?:by |in |from )",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'only found in' is not read as 'only'"
+ },
+ {
+  "id": "SR10",
+  "file": "panoscope/agents/words.py",
+  "old": "|\\bthe only (?:cluster|group|population|one)\\b|",
+  "new": "|",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'the only cluster that contains' is not read as 'only'"
+ },
+ {
+  "id": "SR11",
+  "file": "panoscope/agents/words.py",
+  "old": "r\"\\bnowhere (?:else )?(?:but|than|except)(?: in)?\\b\", \"only in\"),",
+  "new": "r\"\\bnowhere (?:else )?(?:but|than|except)(?: in)?\\b\", \" in \"),",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'in no other cluster than' is not read as 'only'"
+ },
+ {
+  "id": "SR12",
+  "file": "panoscope/agents/words.py",
+  "old": "if said and said[0] == \"absent\" and verb and re.fullmatch",
+  "new": "if False and re.fullmatch",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'found in c2 but not in c9' is let through, whatever c9 holds"
+ },
+ {
+  "id": "SR13",
+  "file": "panoscope/agents/words.py",
+  "old": "                    continue\n                if _others(",
+  "new": "                    pass\n                if _others(",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'KRT5 marks c4, and c1 is luminal' is read as KRT5 marking c1"
+ },
+ {
+  "id": "SR14",
+  "file": "panoscope/agents/words.py",
+  "old": "r\"\\2 is not a marker of \\1\"),",
+  "new": "r\"\\1 lacks \\2\"),",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'does not have it among its markers' is read as 'its cells lack it'"
+ },
+ {
+  "id": "SR15",
+  "file": "panoscope/agents/words.py",
+  "old": "r\"\\1 \\2 \\3; \\1 does not \\2 \")):",
+  "new": "r\"\\1 \\2 \\3; \")):",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'contains LUM but not LYZ' is let through, whatever the cells hold"
+ },
+ {
+  "id": "SR16",
+  "file": "panoscope/agents/words.py",
+  "old": "if claim in (\"present\", \"absent\") and MARKING.search(said) and (why := _by_rows(",
+  "new": "if False and (why := _by_rows(",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "what limma found cannot be said beside jazzPanda's result"
+ },
+ {
+  "id": "SR17",
+  "file": "panoscope/agents/words.py",
+  "old": "    if named <= own if own else",
+  "new": "    if named and named <= own if own else",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "another method's marker excuses a claim that does not name the method"
+ },
+ {
+  "id": "SR18",
+  "file": "panoscope/agents/words.py",
+  "old": "|according to(?! {_OWN})|",
+  "new": "|according to|",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'according to jazzPanda' is refused as a paper"
+ },
+ {
+  "id": "SR19",
+  "file": "panoscope/agents/words.py",
+  "old": "|according to(?! {_OWN})|",
+  "new": "|",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'according to CellMarker' is let through"
+ },
+ {
+  "id": "SR20",
+  "file": "panoscope/agents/answer.py",
+  "old": "seen = set() if W.units_in(text, ctx.book) & hidden else",
+  "new": "seen =",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a type that a visible cluster shares may be said of the hidden one"
+ },
+ {
+  "id": "SR21",
+  "file": "panoscope/agents/words.py",
+  "old": "return claim == \"absent\" and bool(LACKING.search(said)) and (book",
+  "new": "return False and (book",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "in a study with no jazzPanda result, a gene in most cells may be called absent"
+ },
+ {
+  "id": "SR22",
+  "file": "panoscope/agents/words.py",
+  "old": "f\" {book.share(sym, unit):.0%} of the exported cells of {unit} hold {sym}.\"",
+  "new": "\"\"",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "a refusal does not say what the cells hold"
+ },
+ {
+  "id": "SR23",
+  "file": "panoscope/agents/words.py",
+  "old": "\"peak|highest\", said",
+  "new": "\"peak\", said",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'highest in c4' is not held against the cells"
+ },
+ {
+  "id": "CN1",
+  "file": "panoscope/data/study.py",
+  "old": "        return c if numbered(own) == c else name\n",
+  "new": "        return c\n",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a result about cluster 1 is read as one about the cluster that the files call Tumor"
+ },
+ {
+  "id": "CN2",
+  "file": "panoscope/data/study.py",
+  "old": "for n in new if (c := numbered(n)) and c not in words}",
+  "new": "for n in new if (c := numbered(n))}",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a cluster 1 gets the ID that a cluster with a name in words has"
+ },
+ {
+  "id": "CN3",
+  "file": "panoscope/data/study.py",
+  "old": "    out = dict(held) | {n: c for n in new",
+  "new": "    out = {n: c for n in new",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "results that come later give the clusters other IDs"
+ },
+ {
+  "id": "CN4",
+  "file": "panoscope/results/package.py",
+  "old": "*((\"results\", p.spec.roles[r.name], r.many) for r in roles)):",
+  "new": "*()):",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "the other columns of a result keep the files' names for clusters"
+ },
+ {
+  "id": "CN5",
+  "file": "panoscope/results/package.py",
+  "old": "(\"groups\", \"cluster\", False), ",
+  "new": "",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "the groups of a package keep the files' names for clusters"
+ },
+ {
+  "id": "CN6",
+  "file": "panoscope/results/package.py",
+  "old": "read(pkg.spec, in_study(pkg, study).results)",
+  "new": "read(pkg.spec, pkg.results)",
+  "tests": [
+   "tests/results/test_package.py"
+  ],
+  "what": "results added later are refused, because the files call the clusters otherwise"
+ },
+ {
+  "id": "CN7",
+  "file": "panoscope/convert/load.py",
+  "old": "        _apart(sorted(known), names, \"the table of cells\")\n",
+  "new": "",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "the clusters 1 and c1 of one table of cells are taken together"
+ },
+ {
+  "id": "CN8",
+  "file": "panoscope/convert/load.py",
+  "old": "        _apart(s.units, names, p.name)\n",
+  "new": "        pass\n",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "the clusters 1 and c1 of one marker table are taken together"
+ },
+ {
+  "id": "CN9",
+  "file": "panoscope/convert/load.py",
+  "old": "        p.unlink()                                               # the link, never what it leads to\n",
+  "new": "",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "the new names are written into the biologist's own file"
+ },
+ {
+  "id": "CN10",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "dated(p) != dated(folder / p.name)",
+  "new": "max(dated(p).values(), default=0) < max(dated(folder / p.name).values(), default=0)",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "a table that the biologist replaced by one with an earlier date is not read again"
+ },
+ {
+  "id": "CN11",
+  "file": "panoscope/pipeline/stages/validate.py",
+  "old": "if odd := [c for c in cfg.CLUSTER_ORDER if not re.fullmatch(r\"c\\d+\", c)]:",
+  "new": "if odd := []:",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a study whose clusters are called 1 and 2 is built, and no check can read a sentence about them"
+ },
+ {
+  "id": "CN12",
+  "file": "panoscope/convert/load.py",
+  "old": "    _keep_calls(study, names)\n    notes = [",
+  "new": "    notes = [",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a cell type that the files give as the name of a cluster is lost"
+ },
+ {
+  "id": "CN13",
+  "file": "panoscope/agents/words.py",
+  "old": "(#?\\d+))(?![\\d.,]*\\d)\", re.I)\n\n\ndef units_in",
+  "new": "(#?\\d+))\", re.I)\n\n\ndef units_in",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "cluster 8.5 is read as cluster 8"
+ },
+ {
+  "id": "CN14",
+  "file": "panoscope/agents/answer.py",
+  "old": "    text = W.ids(W.tidy(text))\n    if said := W.confidence(text):",
+  "new": "    text = W.tidy(text)\n    if said := W.confidence(text):",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "what an agent files about cluster 8 is refused as a typed value"
+ },
+ {
+  "id": "CN15",
+  "file": "panoscope/agents/answer.py",
+  "old": "    text = W.ids(W.tidy(s.text.strip()))\n",
+  "new": "    text = W.tidy(s.text.strip())\n",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a sentence about cluster 8 is refused as a typed value"
+ },
+ {
+  "id": "CN16",
+  "file": "panoscope/ui/data_access.py",
+  "old": "old, v = v.notes if v.cell_type != NOT_YET_CALLED else \"\", compose",
+  "new": "old, v = v.notes, compose",
+  "tests": [
+   "tests/test_review_surface.py"
+  ],
+  "what": "the exported table says that a supplied call was replaced where none was supplied"
+ },
+ {
+  "id": "HB13",
+  "file": "panoscope/cases/view.py",
+  "old": "c.signed and c.entries[-1].at == saved.get(\"at\") and unit in units_of(c.subject)",
+  "new": "unit in units_of(c.subject) and not c.signed",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "why a cluster was put off is read against a later case, which hides a person's own words"
+ },
+ {
+  "id": "HB14",
+  "file": "panoscope/cases/view.py",
+  "old": "\"investigator\" if reason.endswith(NOT_CHECKED) else \"biologist\"",
+  "new": "\"study_auditor\"",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a person's own guess is held back when it is right"
+ },
+ {
+  "id": "HB15",
+  "file": "panoscope/cases/view.py",
+  "old": "UNIT.findall(by_number := ids(text))",
+  "new": "UNIT.findall(by_number := text)",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a cluster named by its number stands beside the type it is called"
+ },
+ {
+  "id": "HB16",
+  "file": "panoscope/cases/view.py",
+  "old": "    known = unsaid(book, case)\n    return held_back(",
+  "new": "    known = set()\n    return held_back(",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the line in the place of a fact names the cluster that the case says the type of"
+ },
+ {
+  "id": "HB17",
+  "file": "panoscope/cases/view.py",
+  "old": "return [safe(q, book, case, by.get(q.removeprefix(ALSO), \"investigator\")) for q in asked.splitlines()]",
+  "new": "return asked.splitlines()",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a question to the papers names the cluster that the case says the type of"
+ },
+ {
+  "id": "HB18",
+  "file": "panoscope/cases/view.py",
+  "old": "unnamed(p.data[\"key\"], hushed(book, case, p.by))",
+  "new": "p.data[\"key\"]",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a test that has not run yet names the cluster that the case says the type of"
+ },
+ {
+  "id": "HB19",
+  "file": "panoscope/cases/view.py",
+  "old": "return by.pop() if len(by) == 1 else \"code\"",
+  "new": "return sorted(by)[0]",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "a test that two agents chose is held back, although one of them guessed"
+ },
+ {
+  "id": "HB20",
+  "file": "panoscope/cases/session.py",
+  "old": "emit=partial(emit, by=role)",
+  "new": "emit=partial(emit, by=\"study_auditor\")",
+  "tests": [
+   "tests/cases/test_view.py"
+  ],
+  "what": "the title of a paper is held back when it names the right type"
+ },
+ {
+  "id": "PP30",
+  "file": "panoscope/cases/session.py",
+  "old": "asked(e) <= asked(x) for x in",
+  "new": "asked(e) == asked(x) for x in",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a search that was cut off is offered after a wider one asked the same and ended"
+ },
+ {
+  "id": "PP31",
+  "file": "panoscope/cases/session.py",
+  "old": "(x.kind, e.by) == (\"literature_status\", \"literature_reviewer\")",
+  "new": "False",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a search is offered for ever once the papers are gone"
+ },
+ {
+  "id": "PP32",
+  "file": "panoscope/cases/flow.py",
+  "old": "*(q.data[\"question\"] for c in line for q in c.of(\"literature_question\"))",
+  "new": "*(q.data[\"question\"] for q in case.of(\"literature_question\"))",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a question that waited when the case was signed is never asked"
+ },
+ {
+  "id": "PP33",
+  "file": "panoscope/cases/flow.py",
+  "old": "held = next((c.standing() for c in reversed(line) if",
+  "new": "held = next((c.standing() for c in line[-1:] if",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "the explanations of a case signed since are not looked up"
+ },
+ {
+  "id": "PP34",
+  "file": "panoscope/cases/session.py",
+  "old": " if cut or between else flow.answer_objections)",
+  "new": ")",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a test that waits makes the whole second opinion be paid for again"
+ },
+ {
+  "id": "PP35",
+  "file": "panoscope/cases/flow.py",
+  "old": "            w.say(\"literature_status\", said, question=question)\n        return None",
+  "new": "            pass\n        return None",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "an investigation does not say which earlier case holds what the papers said"
+ },
+ {
+  "id": "PP36",
+  "file": "panoscope/cases/view.py",
+  "old": "later = [x for c in case.line() if c.id > case.id for x in _in_case(c)[0]]",
+  "new": "later = []",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a signed case says that a question was not looked up, after a later one did"
+ },
+ {
+  "id": "SR24",
+  "file": "panoscope/agents/words.py",
+  "old": "        clause = neither.sub(each, clause)\n",
+  "new": "",
+  "tests": [
+   "tests/agents/test_answer_gate.py",
+   "tests/agents/test_answer.py"
+  ],
+  "what": "'none of A and B marks c8' is read as 'A marks c8'"
+ },
+ {
+  "id": "SR25",
+  "file": "panoscope/agents/words.py",
+  "old": "(book.found(gene, unit) or book.mean(gene, unit) is None)\n    if claim == \"unmeasured\"",
+  "new": "book.found(gene, unit)\n    if claim == \"unmeasured\"",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "where neither jazzPanda nor the cells can say it, a gene may be called absent"
+ },
+ {
+  "id": "SR26",
+  "file": "panoscope/agents/words.py",
+  "old": "sorted(others - up if present else",
+  "new": "sorted(set() if present else",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a method may be said to agree that reported no such thing"
+ },
+ {
+  "id": "SR27",
+  "file": "panoscope/agents/words.py",
+  "old": "others & up or others - covers) or",
+  "new": "others & up) or",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a method may be said to deny what it has not tested"
+ },
+ {
+  "id": "SR28",
+  "file": "panoscope/agents/words.py",
+  "old": "r.statistic > 0 and clear(spec, r) is not False)",
+  "new": "r.statistic > 0)",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "a difference that may be chance counts as a marker"
+ },
+ {
+  "id": "SR29",
+  "file": "panoscope/agents/words.py",
+  "old": "if right_after or says and not denied else set()",
+  "new": "if right_after or says else set()",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "'and limma does not report it' is read as if limma reported it"
+ },
+ {
+  "id": "SR30",
+  "file": "panoscope/agents/words.py",
+  "old": "    more += filter(None, map(book.cells_with, genes))",
+  "new": "    more += []",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "the checker is not told how many cells hold a gene"
+ },
+ {
+  "id": "SR31",
+  "file": "panoscope/agents/words.py",
+  "old": "if (f := book.row(fid)) not in cited]",
+  "new": "if False]",
+  "tests": [
+   "tests/agents/test_answer.py"
+  ],
+  "what": "the checker is not told what another method reported"
+ },
+ {
+  "id": "SR32",
+  "file": "panoscope/agents/words.py",
+  "old": "                if pairs and nth % pairs != of:",
+  "new": "                if False:",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'A and B mark c6 and c5, respectively' says each of both"
+ },
+ {
+  "id": "SR33",
+  "file": "panoscope/agents/words.py",
+  "old": "                away = OUTSIDE.search(clause[:ua])",
+  "new": "                away = None",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'rarely found outside c9' is said of c9"
+ },
+ {
+  "id": "SR34",
+  "file": "panoscope/agents/words.py",
+  "old": " or more_than.search(part) or MORE_HOLD",
+  "new": " or MORE_HOLD",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'not found in all cells' is read as 'not found'"
+ },
+ {
+  "id": "SR35",
+  "file": "panoscope/agents/words.py",
+  "old": "    if said.lower().startswith(\"most\") and read:",
+  "new": "    if False:",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "most cells may be said to hold what few of them hold"
+ },
+ {
+  "id": "SR36",
+  "file": "panoscope/agents/words.py",
+  "old": "f\"the cells of {hit[0]}\" if m[\"cells\"] else",
+  "new": "f\"in {hit[0]}\" if m[\"cells\"] else",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'few of its cells hold it' is read as if none did"
+ },
+ {
+  "id": "SR37",
+  "file": "panoscope/agents/words.py",
+  "old": "\"found in sole\"),",
+  "new": "\"found in\"),",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'absent from every cluster except c9' says nothing of the others"
+ },
+ {
+  "id": "SR38",
+  "file": "panoscope/agents/words.py",
+  "old": "said = (\"absent\", denied) if m[1] else (\"present\", \"marker of\" if MARKING.search(denied) else \"found\")",
+  "new": "said = \"absent\", denied",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'not marked by A, unlike c6' is read as if c6 were not either"
+ },
+ {
+  "id": "SR39",
+  "file": "panoscope/agents/words.py",
+  "old": " or NOT_THE_BEST.match(words[m.end():])):",
+  "new": "):",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'not a specific marker' is read as 'not a marker'"
+ },
+ {
+  "id": "SR40",
+  "file": "panoscope/agents/words.py",
+  "old": "                    said = \"present\", \"strongest marker of\"",
+  "new": "                    pass",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "any marker may be called the strongest"
+ },
+ {
+  "id": "SR41",
+  "file": "panoscope/agents/words.py",
+  "old": "and not NEXT_BEST.search(clause) and BEST",
+  "new": "and BEST",
+  "tests": [
+   "tests/agents/test_answer_gate.py"
+  ],
+  "what": "'after LYZ, the strongest is FCER1G' is refused"
+ },
+ {
+  "id": "CN17",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "store.manifest.get(\"copied\", ()) if store.exists else ()",
+  "new": "()",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "a table that the biologist corrected is not read again"
+ },
+ {
+  "id": "CN18",
+  "file": "panoscope/convert/load.py",
+  "old": "        copied.add(p.relative_to(study.inputs).parts[0])\n",
+  "new": "",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "nobody knows which tables are copies of the biologist's"
+ },
+ {
+  "id": "CN19",
+  "file": "panoscope/convert/load.py",
+  "old": "        os.utime(p, ns=(date, date))\n",
+  "new": "",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "a copy has a date of its own, so every visit writes the study again"
+ },
+ {
+  "id": "CN20",
+  "file": "panoscope/convert/load.py",
+  "old": "    _same_names(look.as_text(given), study.worded, f\"{source['clusters_from']['file']} is\")\n",
+  "new": "",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a table of cells with the team's own c1 is read as the cluster that a name in words was given"
+ },
+ {
+  "id": "CN21",
+  "file": "panoscope/convert/load.py",
+  "old": "    for _, at in came if not before else ():",
+  "new": "    for _, at in ():",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a result with the team's own c1, loaded with a table that says Tumor, stands at the wrong cluster"
+ },
+ {
+  "id": "CN22",
+  "file": "panoscope/convert/load.py",
+  "old": "        if p.is_symlink() or samples.is_symlink() and samples in p.parents:",
+  "new": "        if False:",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "gene sets for the team's own c1 stand at the cluster that a name in words was given"
+ },
+ {
+  "id": "CN23",
+  "file": "panoscope/convert/load.py",
+  "old": "    if of and not of & units:",
+  "new": "    if False:",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "gene sets whose clusters nobody knows are left out in silence"
+ },
+ {
+  "id": "CN24",
+  "file": "panoscope/convert/load.py",
+  "old": "    if named and not known:  ",
+  "new": "    if False:  ",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a package whose clusters nobody knows is kept in silence"
+ },
+ {
+  "id": "CN25",
+  "file": "panoscope/convert/load.py",
+  "old": "    if said := results.by_our_ids(pkg):",
+  "new": "    if said := \"\":",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "nobody is told that a later result was read by the study's IDs"
+ },
+ {
+  "id": "CN26",
+  "file": "panoscope/agents/evidence.py",
+  "old": "for p in those if (said := results.by_our_ids(p))))",
+  "new": "for p in those if (said := \"\")))",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a result read by the study's IDs carries no caution"
+ },
+ {
+  "id": "CN27",
+  "file": "panoscope/convert/load.py",
+  "old": "    if calls and not {\"A\", \"C\"} & names.keys():",
+  "new": "    if False:",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "the clusters that the files call B and T lose their cell type"
+ },
+ {
+  "id": "CN28",
+  "file": "panoscope/convert/load.py",
+  "old": "    if calls and not {\"A\", \"C\"} & names.keys():",
+  "new": "    if True:",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "cluster B beside A becomes a B cell"
+ },
+ {
+  "id": "CN29",
+  "file": "panoscope/data/study.py",
+  "old": "0*(\\d+)(?:\\.0)?\"",
+  "new": "0*(\\d+)\"",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "1.0 and 1 are two clusters"
+ },
+ {
+  "id": "CN30",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "    name = re.sub(r\"[^A-Za-z0-9_.-]+\", \"-\", folder.name).lstrip(\"-._\") or \"study\"\n",
+  "new": "    name = folder.name\n",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "a study made from the folder \"my results\" cannot open its cases"
+ },
+ {
+  "id": "CN31",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "yours to call.\" if not store.unit_labels else \"\"",
+  "new": "yours to call.\" if True else \"\"",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "the page says that no cluster is called, where the files call each of them"
+ },
+ {
+  "id": "CN32",
+  "file": "panoscope/pipeline/run.py",
+  "old": "        shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)\n",
+  "new": "        pass\n",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "gene sets that were taken away stay on their page"
+ },
+ {
+  "id": "CN33",
+  "file": "panoscope/ui/enrichment_table.py",
+  "old": "    if not rows:  ",
+  "new": "    if False:  ",
+  "tests": [
+   "tests/ui/test_pathways.py"
+  ],
+  "what": "the page of a cluster without a result says that every scored set cleared the bar"
+ },
+ {
+  "id": "CN34",
+  "file": "panoscope/ui/report.py",
+  "old": "    if ce is None or not ce.all_tested:\n        return \"\", \"\" if ce is None else NO_SETS, 0\n",
+  "new": "    if ce is None:\n        return \"\", \"\", 0\n",
+  "tests": [
+   "tests/ui/test_pathways.py"
+  ],
+  "what": "the report says that no program of a cluster is enriched, where nobody looked"
+ },
+ {
+  "id": "CN35",
+  "file": "panoscope/agents/evidence.py",
+  "old": "\"the result lists none for it\" if not ce.all_tested else ",
+  "new": "",
+  "tests": [
+   "tests/ui/test_pathways.py"
+  ],
+  "what": "an agent reads that no set is clearly enriched, where nobody looked"
+ },
+ {
+  "id": "SP1",
+  "file": "panoscope/cases/view.py",
+  "old": "for x in _in_case(c)[0]]",
+  "new": "for x in searches(c)[0]]",
+  "tests": [
+   "tests/cases/test_store.py"
+  ],
+  "what": "the work doubles with every time that a cluster is reopened"
+ },
+ {
+  "id": "SP2",
+  "file": "panoscope/cases/store.py",
+  "old": "if (held := _READ.get(self.path)) is None or held[0] != now:",
+  "new": "if True:",
+  "tests": [
+   "tests/cases/test_store.py"
+  ],
+  "what": "a page reads every case file again each time it asks for one"
+ },
+ {
+  "id": "SP3",
+  "file": "panoscope/cases/store.py",
+  "old": " if (c.subject, c.analysis) == (subject, analysis)]",
+  "new": "]",
+  "tests": [
+   "tests/cases/test_store.py"
+  ],
+  "what": "two subjects that share a file name are taken for one"
+ },
+ {
+  "id": "SP4",
+  "file": "panoscope/cases/store.py",
+  "old": "            _READ.pop(self.path, None) ",
+  "new": "            pass ",
+  "tests": [
+   "tests/cases/test_store.py"
+  ],
+  "what": "a changed case with its old length and time is taken for sound"
+ },
+ {
+  "id": "SP5",
+  "file": "panoscope/cases/store.py",
+  "old": "is None or held[0] != now:",
+  "new": "is None:",
+  "tests": [
+   "tests/cases/test_store.py"
+  ],
+  "what": "what is added to a case is not seen"
+ },
+ {
+  "id": "LP1",
+  "file": "panoscope/agents/evidence.py",
+  "old": "read = records.kept if kept else records.build_all",
+  "new": "read = records.kept",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a signed case is repeated on evidence that was read before a file changed"
+ },
+ {
+  "id": "LP2",
+  "file": "panoscope/pipeline/records.py",
+  "old": "@per_build(4)\ndef kept(",
+  "new": "def kept(",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "every page reads all evidence of the study again"
+ },
+ {
+  "id": "LP3",
+  "file": "panoscope/cases/session.py",
+  "old": "self.book = Book(study, kept=True) ",
+  "new": "self.book = Book(study) ",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "the evidence is read once for the pages and once more for the session"
+ },
+ {
+  "id": "LP4",
+  "file": "panoscope/agents/evidence.py",
+  "old": "        b._added = {}\n        return b\n",
+  "new": "        return b\n",
+  "tests": [
+   "tests/cases/test_report.py"
+  ],
+  "what": "the report of the study is made from what the cases of this session added"
+ },
+ {
+  "id": "LP5",
+  "file": "panoscope/types/measured.py",
+  "old": "return str(entity.id).strip().upper() in self._folded",
+  "new": "return str(entity.id).strip() in self._folded",
+  "tests": [
+   "tests/test_types_measured.py"
+  ],
+  "what": "a gene written in small letters was never measured"
+ },
+ {
+  "id": "LP6",
+  "file": "panoscope/pipeline/stages/aggregates.py",
+  "old": "for i in range(0, len(genes), 100):",
+  "new": "for i in range(0, len(genes), 101):",
+  "tests": [
+   "tests/test_production_path.py"
+  ],
+  "what": "one gene in a hundred has no dot"
+ },
+ {
+  "id": "LP7",
+  "file": "panoscope/pipeline/stages/aggregates.py",
+  "old": "for piece in chain([first], rows):",
+  "new": "for piece in [first]:",
+  "tests": [
+   "tests/test_production_path.py"
+  ],
+  "what": "only the first cells of a large study get the value of a gene set"
+ },
+ {
+  "id": "LP8",
+  "file": "panoscope/cases/bench.py",
+  "old": ".groupby([\"sample\", \"cluster\"], dropna=False).cumcount()",
+  "new": ".groupby([\"sample\"], dropna=False).cumcount()",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a rare cluster loses most of its cells in a large study"
+ },
+ {
+  "id": "LP9",
+  "file": "panoscope/cases/bench.py",
+  "old": "held[\"lot\"] = [zlib.crc32(i.encode()) for i in held[\"cell_id\"]]",
+  "new": "held[\"lot\"] = range(len(held))",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "which cells a test reads depends on the order of the rows in a file"
+ },
+ {
+  "id": "LP10",
+  "file": "panoscope/cases/bench.py",
+  "old": "if not n or n >= max(rows, of):",
+  "new": "if not n or n >= rows:",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "nobody is told that the tests read a part of the cells"
+ },
+ {
+  "id": "LP11",
+  "file": "panoscope/cases/bench.py",
+  "old": "held[\"cluster\"] = self._given_clusters(held[\"cell_id\"], groups)",
+  "new": "pass",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "no cell is read when only a package says which cluster it is in"
+ },
+ {
+  "id": "LP12",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "for some in [said_of_cells(book.study)] if some]",
+  "new": "for some in []]",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "the page does not say that a test read a part of the cells"
+ },
+ {
+  "id": "LP13",
+  "file": "panoscope/cases/report.py",
+  "old": "*map(_item, filter(None, [said_of_cells(book.study)]))",
+  "new": "",
+  "tests": [
+   "tests/cases/test_report.py"
+  ],
+  "what": "the report does not say that a test read a part of the cells"
+ },
+ {
+  "id": "LP14",
+  "file": "panoscope/agent/data.py",
+  "old": "return tuple(c for c in names if c not in _NAMES) if \"cell_id\" in names else ()",
+  "new": "return tuple(names) if \"cell_id\" in names else ()",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the name of a cell is offered as a gene"
+ },
+ {
+  "id": "PL1",
+  "file": "panoscope/platforms/__init__.py",
+  "old": "return said if not_rna(said) or not known else known[0]",
+  "new": "return said",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "results that say Xenium Prime 5K are refused"
+ },
+ {
+  "id": "PL2",
+  "file": "panoscope/platforms/xenium.py",
+  "old": "return type(self)(sample)",
+  "new": "return XeniumAdapter(sample)",
+  "tests": [
+   "tests/test_registries.py"
+  ],
+  "what": "one sample of a CosMx study is read as Xenium"
+ },
+ {
+  "id": "PL3",
+  "file": "panoscope/platforms/xenium.py",
+  "old": "if modality is UNKNOWN and platforms.id_of(store.manifest.get(\"platform\") or \"\") in platforms.ADAPTERS:",
+  "new": "if modality is UNKNOWN:",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a Visium study is said to image single transcripts"
+ },
+ {
+  "id": "PL4",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "{\"assay\": title[choice]}",
+  "new": "{\"assay\": choice}",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "the study says cosmx where a person writes CosMx"
+ },
+ {
+  "id": "NR1",
+  "file": "panoscope/data/study.py",
+  "old": "out = wraps(read)(lambda study: cached(study, seen(study)))",
+  "new": "out = wraps(read)(lambda study: cached(study, None))",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "what a slow window was still reading when a build ended is kept for the new build"
+ },
+ {
+  "id": "NR2",
+  "file": "panoscope/ui/data_access.py",
+  "old": "return cached(f\"{study.dir} {seen(study)}\", *args, **kw)",
+  "new": "return cached(str(study.dir), *args, **kw)",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "a verdict that was still being read when a build ended is kept for the new build"
+ },
+ {
+  "id": "NR3",
+  "file": "panoscope/ui/data_access.py",
+  "old": "seen(study) or study.stamp, str(cases_dir(study.id)))",
+  "new": "study.stamp, str(cases_dir(study.id)))",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "a session made while a build ended keeps the old numbers under the new build"
+ },
+ {
+  "id": "NR4",
+  "file": "panoscope/data/study.py",
+  "old": "    if new := _SEEN.get(study) not in (None, now):\n        clear_cache()\n    _SEEN[study] = now\n",
+  "new": "    before, _SEEN[study] = _SEEN.get(study), now\n    if new := before not in (None, now):\n        clear_cache()\n    _SEEN[study] = now\n",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "a new build is announced before what was read of the old one is forgotten"
+ },
+ {
+  "id": "NR5",
+  "file": "panoscope/ui/conversation.py",
+  "old": "if st.session_state.setdefault(state.K_LOOKED_AT, now) == now:",
+  "new": "if True:",
+  "tests": [
+   "tests/ui/test_markers.py",
+   "tests/ui/test_conversation.py",
+   "tests/ui/test_case_panel.py",
+   "tests/ui/test_summary.py"
+  ],
+  "what": "a page whose results changed lets the person decide at once, on results nobody saw"
+ },
+ {
+  "id": "NR6",
+  "file": "panoscope/ui/review.py",
+  "old": "disabled=locked or waiting or not seen or proposal",
+  "new": "disabled=waiting or not seen or proposal",
+  "tests": [
+   "tests/ui/test_markers.py"
+  ],
+  "what": "a proposal is accepted on results nobody saw"
+ },
+ {
+  "id": "NR7",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "width=\"stretch\", disabled=locked)\n        put_off",
+  "new": "width=\"stretch\")\n        put_off",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "a reading is signed on results nobody saw"
+ },
+ {
+  "id": "NR8",
+  "file": "panoscope/ui/case_panel.py",
+  "old": "disabled=locked or why is None)\n        with in_words(st):",
+  "new": "disabled=why is None)\n        with in_words(st):",
+  "tests": [
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "a reading is put off on results nobody saw"
+ },
+ {
+  "id": "NR9",
+  "file": "panoscope/ui/summary.py",
+  "old": "key=\"sum_rest_go\", type=\"primary\", disabled=locked):",
+  "new": "key=\"sum_rest_go\", type=\"primary\"):",
+  "tests": [
+   "tests/ui/test_summary.py"
+  ],
+  "what": "the plain calls are accepted together on results nobody saw"
+ },
+ {
+  "id": "NR10",
+  "file": "panoscope/ui/conversation.py",
+  "old": "type=\"primary\", width=\"stretch\", disabled=locked):",
+  "new": "type=\"primary\", width=\"stretch\"):",
+  "tests": [
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "a drafted decision is saved on results nobody saw"
+ },
+ {
+  "id": "NR11",
+  "file": "panoscope/ui/conversation.py",
+  "old": "        if shown() != page:\n            st.rerun()",
+  "new": "        if False:\n            st.rerun()",
+  "tests": [
+   "tests/browser/test_review_by_mouse.py"
+  ],
+  "what": "a part of the page that finds a new build shows it beside the table of the old one"
+ },
+ {
+  "id": "NR12",
+  "file": "panoscope/app.py",
+  "old": "conversation.new_results(st, da.session(), \"page\")",
+  "new": "pass",
+  "tests": [
+   "tests/test_ui_cache_keys.py",
+   "tests/ui/test_case_panel.py"
+  ],
+  "what": "the page does not say that the results changed"
+ },
+ {
+  "id": "NR13",
+  "file": "panoscope/agent/data.py",
+  "old": "table = table.reset_index(level=kept).reset_index(drop=True)",
+  "new": "table = table.reset_index(level=kept)",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the labels that pandas saved beside the rows say which cell a value belongs to"
+ },
+ {
+  "id": "NR14",
+  "file": "panoscope/agent/data.py",
+  "old": "labels = {*_NAMES, *map(str, (schema.pandas_metadata or {}).get(\"index_columns\", ()))}",
+  "new": "labels = {*_NAMES}",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a row label that pandas saved is taken for a gene"
+ },
+ {
+  "id": "NR15",
+  "file": "panoscope/cases/bench.py",
+  "old": "if (who := _who(held, groups)) is not None: ",
+  "new": "if (who := None) is not None: ",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the share of the cells is not even over samples that only a package names"
+ },
+ {
+  "id": "NR16",
+  "file": "panoscope/cases/bench.py",
+  "old": "reads at most {n:,} of the",
+  "new": "reads {n:,} of the",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the page says that more cells were read than there are in a cluster"
+ },
+ {
+  "id": "NR17",
+  "file": "panoscope/ui/results_page.py",
+  "old": "gene, said_of_cells(book.study)), config",
+  "new": "gene), config",
+  "tests": [
+   "tests/ui/test_shell.py"
+  ],
+  "what": "the donor figure does not say that a level rests on a part of the cells"
+ },
+ {
+  "id": "NR18",
+  "file": "panoscope/corpus/window.py",
+  "old": "cosmx|merscope|merfish|smfish",
+  "new": "cosmx|merfish|smfish",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "no paper counts as read by the same kind of method as a MERSCOPE study"
+ },
+ {
+  "id": "NR19",
+  "file": "panoscope/agents/words.py",
+  "old": "cosmx|merscope|merfish|tissue",
+  "new": "cosmx|merscope|tissue",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a sentence on MERFISH is checked without the study's setting"
+ },
+ {
+  "id": "NR20",
+  "file": "panoscope/platforms/__init__.py",
+  "old": "return said if not_rna(said) or not known else known[0]",
+  "new": "return known[0] if known else said",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a run that measured proteins is read as RNA"
+ },
+ {
+  "id": "NR21",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "if platforms.id_of(store.platform or \"\") not in platforms.names():",
+  "new": "if not store.platform:",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "results from a platform without a reader end in a traceback, and nobody is asked"
+ },
+ {
+  "id": "NR22",
+  "file": "panoscope/pipeline/stages/validate.py",
+  "old": "if len(twice := ids[ids.duplicated()]):",
+  "new": "if len(twice := ids[:0]):",
+  "tests": [
+   "tests/test_pipeline.py"
+  ],
+  "what": "a cell that a table lists twice is counted twice"
+ },
+ {
+  "id": "NR23",
+  "file": "panoscope/data/study.py",
+  "old": "return page[1] if page and page[0] == study else _SEEN.get(study)",
+  "new": "return _SEEN.get(study)",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "another window that finds a new build moves this page along half-way"
+ },
+ {
+  "id": "NR24",
+  "file": "panoscope/app.py",
+  "old": "if (study := cfg.current_study()).stamp != seen(study):\n    st.rerun()",
+  "new": "if False:\n    st.rerun()",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "a page that was drawn while a build ended keeps the old results on the screen"
+ },
+ {
+  "id": "NR25",
+  "file": "panoscope/ui/conversation.py",
+  "old": "    st.button(\"I have looked at them\", key=f\"looked_{where}\", on_click=st.session_state.__setitem__, args=(state.K_LOOKED_AT, now))\n",
+  "new": "    if st.button(\"I have looked at them\", key=f\"looked_{where}\"):\n        st.session_state[state.K_LOOKED_AT] = now\n        st.rerun()\n",
+  "tests": [
+   "tests/ui/test_markers.py",
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "saying that one has looked at the new results wipes what was typed below"
+ },
+ {
+  "id": "NR26",
+  "file": "panoscope/ui/conversation.py",
+  "old": "on_click=st.session_state.__setitem__, args=(state.K_LOOKED_AT, now))",
+  "new": "on_click=st.session_state.pop, args=(state.K_LOOKED_AT, None))",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "a tap on the notice about older results also passes the newest ones"
+ },
+ {
+  "id": "NR27",
+  "file": "panoscope/cases/session.py",
+  "old": "self.jobs, self._one_at_a_time, self._slots, self._talk, self._asked = _WORK.setdefault(",
+  "new": "self._asked = []\n        self.jobs, self._one_at_a_time, self._slots, self._talk, _ = _WORK.setdefault(",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "a question that is being answered when a build ends goes out of sight"
+ },
+ {
+  "id": "NR28",
+  "file": "panoscope/ui/summary.py",
+  "old": "key=\"sum_freeze_go\", type=\"primary\", disabled=locked):",
+  "new": "key=\"sum_freeze_go\", type=\"primary\"):",
+  "tests": [
+   "tests/ui/test_summary.py"
+  ],
+  "what": "a report is frozen on results nobody saw"
+ },
+ {
+  "id": "NR29",
+  "file": "panoscope/ui/state.py",
+  "old": "        st.cache_resource.clear() ",
+  "new": "        pass ",
+  "tests": [
+   "tests/test_ui_cache_keys.py"
+  ],
+  "what": "the genes of the cells of every older build stay in memory"
+ },
+ {
+  "id": "NR30",
+  "file": "panoscope/ui/add_result.py",
+  "old": "st.session_state.pop(state.K_LOOKED_AT, None)",
+  "new": "pass",
+  "tests": [
+   "tests/ui/test_results_page.py",
+   "tests/ui/test_shell.py"
+  ],
+  "what": "a person who added a result has to say that they have looked at it"
+ },
+ {
+  "id": "NR31",
+  "file": "panoscope/agent/data.py",
+  "old": "table[c] = as_text(table[c]).reindex(table.index)",
+  "new": "pass",
+  "tests": [
+   "tests/cases/test_bench.py",
+   "tests/test_production_path.py"
+  ],
+  "what": "the 1 of one table is not the \"1\" of another"
+ },
+ {
+  "id": "NR32",
+  "file": "panoscope/agent/data.py",
+  "old": "pd.read_csv(csv_path, usecols=columns, dtype=dict.fromkeys(_NAMES, str))",
+  "new": "pd.read_csv(csv_path, usecols=columns)",
+  "tests": [
+   "tests/cases/test_bench.py",
+   "tests/test_pipeline.py"
+  ],
+  "what": "cells 1.1 and 1.10 are read as one"
+ },
+ {
+  "id": "NR33",
+  "file": "panoscope/agent/data.py",
+  "old": "if n in (\"cell_id\", *names) and n not in table]",
+  "new": "if n in (\"cell_id\", *names)]",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a table whose IDs are also its row labels stops the build"
+ },
+ {
+  "id": "NR34",
+  "file": "panoscope/agent/data.py",
+  "old": "return table.drop(columns=[c for c in table if _LABELS.fullmatch(str(c))])",
+  "new": "return table",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the row labels that pandas wrote as a column are a gene"
+ },
+ {
+  "id": "NR35",
+  "file": "panoscope/agent/data.py",
+  "old": "if c not in labels and not _LABELS.fullmatch(c))",
+  "new": "if c not in labels)",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "the row labels of a table that was saved again are listed as a gene"
+ },
+ {
+  "id": "NR36",
+  "file": "panoscope/pipeline/stages/validate.py",
+  "old": "if nameless := int((ids.isna() | (ids == \"\")).sum()):",
+  "new": "if nameless := int(ids.isna().sum()):",
+  "tests": [
+   "tests/test_pipeline.py"
+  ],
+  "what": "a cell whose ID is blank is built into the study"
+ },
+ {
+  "id": "NR37",
+  "file": "panoscope/pipeline/stages/validate.py",
+  "old": "    if len(named) == 2 and not named[",
+  "new": "    if False and not named[",
+  "tests": [
+   "tests/test_pipeline.py"
+  ],
+  "what": "a study whose genes belong to other cells is built, and every gene looks silent"
+ },
+ {
+  "id": "NR38",
+  "file": "panoscope/pipeline/stages/validate.py",
+  "old": "            if \"expression\" in named:\n",
+  "new": "            if False:\n",
+  "tests": [
+   "tests/test_pipeline.py"
+  ],
+  "what": "a table of genes that names no cell is built into the study"
+ },
+ {
+  "id": "NR39",
+  "file": "panoscope/corpus/window.py",
+  "old": "    mine = id_of(platform) ",
+  "new": "    mine = platform ",
+  "tests": [
+   "tests/test_corpus_window.py"
+  ],
+  "what": "in a study that says XeniumPrime, no paper on Xenium is by the same platform"
+ },
+ {
+  "id": "NR40",
+  "file": "panoscope/platforms/__init__.py",
+  "old": "protein(?!.coding)|proteo",
+  "new": "protein|proteo",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a panel of protein-coding genes is taken for a run that measured proteins"
+ },
+ {
+  "id": "NR41",
+  "file": "panoscope/convert/load.py",
+  "old": "    if proteins := platforms.not_rna((read | said)[\"platform\"]):",
+  "new": "    if proteins := \"\":",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a table of proteins is loaded as if it held RNA"
+ },
+ {
+  "id": "NR42",
+  "file": "panoscope/platforms/__init__.py",
+  "old": "if w.startswith(a)]",
+  "new": "if w == a]",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "XeniumPrime, in one word, is no known platform"
+ },
+ {
+  "id": "NR43",
+  "file": "panoscope/cli.py",
+  "old": "    except KeyboardInterrupt: ",
+  "new": "    except ZeroDivisionError: ",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "Ctrl-C ends in a traceback"
+ },
+ {
+  "id": "NR44",
+  "file": "panoscope/cli.py",
+  "old": "    except EOFError: ",
+  "new": "    except ZeroDivisionError: ",
+  "tests": [
+   "tests/convert/test_load.py"
+  ],
+  "what": "a question that nobody can answer ends in a traceback"
+ },
+ {
+  "id": "NR45",
+  "file": "panoscope/ui/onboarding.py",
+  "old": "for said in st.session_state.pop(\"ob_refused\", ()):",
+  "new": "for said in ():",
+  "tests": [
+   "tests/ui/test_messages.py",
+   "tests/test_onboarding.py"
+  ],
+  "what": "an answer that was not taken disappears without a word"
+ },
+ {
+  "id": "NR46",
+  "file": "panoscope/ui/review.py",
+  "old": "width=\"stretch\", disabled=locked or waiting or why is None):",
+  "new": "width=\"stretch\", disabled=waiting or why is None):",
+  "tests": [
+   "tests/ui/test_markers.py"
+  ],
+  "what": "a cluster is put off on results nobody saw"
+ },
+ {
+  "id": "NR47",
+  "file": "panoscope/ui/review.py",
+  "old": "key=f\"rv_sure_save_{cluster}\", type=\"primary\", disabled=locked):",
+  "new": "key=f\"rv_sure_save_{cluster}\", type=\"primary\"):",
+  "tests": [
+   "tests/ui/test_markers.py"
+  ],
+  "what": "a flagged call is accepted on results nobody saw"
+ },
+ {
+  "id": "NR48",
+  "file": "panoscope/ui/review.py",
+  "old": "type=\"primary\", disabled=locked or not label):",
+  "new": "type=\"primary\", disabled=not label):",
+  "tests": [
+   "tests/ui/test_markers.py"
+  ],
+  "what": "an own call is saved on results nobody saw"
+ },
+ {
+  "id": "NR49",
+  "file": "panoscope/ui/conversation.py",
+  "old": "        if not with_page:\n            state.apply_session_study()",
+  "new": "        if False:\n            state.apply_session_study()",
+  "tests": [
+   "tests/browser/test_review_by_mouse.py"
+  ],
+  "what": "a part of the page that is drawn again by itself does not see that the study was built again"
+ },
+ {
+  "id": "NR50",
+  "file": "panoscope/cases/session.py",
+  "old": "                self._asked.remove(text)\n",
+  "new": "                self._asked.clear()\n",
+  "tests": [
+   "tests/cases/test_record.py"
+  ],
+  "what": "the answer to one window makes the question of another one disappear while it is still being answered"
+ },
+ {
+  "id": "NR51",
+  "file": "panoscope/platforms/base.py",
+  "old": "    if odd.empty or not _plain(odd.iloc[0]): ",
+  "new": "    if True: ",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "cell 7 that R stored as 7.0 is found by nothing, and its genes look silent"
+ },
+ {
+  "id": "NR52",
+  "file": "panoscope/platforms/base.py",
+  "old": "if all(plain.values()) else s",
+  "new": "if any(plain.values()) else s",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a name that is no number is changed because another one in its column is"
+ },
+ {
+  "id": "NR53",
+  "file": "panoscope/results/package.py",
+  "old": "    _same_cells(study, pkg)\n",
+  "new": "    pass\n",
+  "tests": [
+   "tests/results/test_package.py"
+  ],
+  "what": "a result about cells that the study does not have is added, and finds none"
+ },
+ {
+  "id": "NR54",
+  "file": "panoscope/platforms/xenium.py",
+  "old": "usecols=lambda c: c == \"sample\", dtype=str)",
+  "new": "usecols=lambda c: c == \"sample\")",
+  "tests": [
+   "tests/test_manifest_declarations.py"
+  ],
+  "what": "samples 01 and 02 are read as 1 and 2"
+ },
+ {
+  "id": "NR55",
+  "file": "panoscope/agents/guard.py",
+  "old": "tables = [cell_names(*cells)] if any(p.is_file() for p in cells) else []",
+  "new": "tables = []",
+  "tests": [
+   "tests/agents/test_guard.py"
+  ],
+  "what": "the donors named in a table of cells can be sent to a model"
+ },
+ {
+  "id": "NR56",
+  "file": "panoscope/agent/data.py",
+  "old": "        piece.index += before\n",
+  "new": "",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "of a large table, the tests read the genes of other cells than those that were picked"
+ },
+ {
+  "id": "NR57",
+  "file": "panoscope/cases/session.py",
+  "old": "        self.book.look_again = self._look_again\n",
+  "new": "",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a test that another session of the study ran is said to be no longer there"
+ },
+ {
+  "id": "NR58",
+  "file": "panoscope/agents/desk.py",
+  "old": "        if not self.book.stands:\n            raise CaseError(OVERTAKEN)\n        return Case.open_new(",
+  "new": "        return Case.open_new(",
+  "tests": [
+   "tests/cases/test_session.py",
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "work from before a build opens a case behind the decision on the new results"
+ },
+ {
+  "id": "NR59",
+  "file": "panoscope/cases/session.py",
+  "old": "        if not self.book.stands:\n            raise CaseError(OVERTAKEN)\n        case = self.case(unit, analysis)\n",
+  "new": "        case = self.case(unit, analysis)\n",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a session from before a build signs its old results"
+ },
+ {
+  "id": "NR60",
+  "file": "panoscope/cases/session.py",
+  "old": "        if not self.book.stands:                              # the files",
+  "new": "        if False:                              # the files",
+  "tests": [
+   "tests/ui/test_summary.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a report whose files hold two builds is kept"
+ },
+ {
+  "id": "NR61",
+  "file": "panoscope/agents/lead.py",
+  "old": ", evidence=s.book.fingerprint)",
+  "new": ")",
+  "tests": [
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "nobody can tell which results an answer was written on"
+ },
+ {
+  "id": "NR62",
+  "file": "panoscope/ui/conversation.py",
+  "old": "if row.get(\"evidence\", book.fingerprint) != book.fingerprint else \"\")",
+  "new": "if False else \"\")",
+  "tests": [
+   "tests/ui/test_conversation.py"
+  ],
+  "what": "an answer on the old results stands there as if it were about the new ones"
+ },
+ {
+  "id": "NR63",
+  "file": "panoscope/ui/add_result.py",
+  "old": "disabled=s.busy or locked):",
+  "new": "disabled=s.busy):",
+  "tests": [
+   "tests/ui/test_results_page.py"
+  ],
+  "what": "adding a result takes away the notice about a build that nobody has looked at"
+ },
+ {
+  "id": "NR64",
+  "file": "panoscope/agents/evidence.py",
+  "old": "[p.score, p.p_value, p.q_value, p.tier, p.set_size_full,",
+  "new": "[p.score, p.tier,",
+  "tests": [
+   "tests/agents/test_evidence.py"
+  ],
+  "what": "a q-value changes with a build and nobody is told"
+ },
+ {
+  "id": "NR65",
+  "file": "panoscope/convert/load.py",
+  "old": "    if proteins := platforms.not_rna(platform): ",
+  "new": "    if proteins := \"\": ",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a model is paid to map a table of proteins that is then refused"
+ },
+ {
+  "id": "NR66",
+  "file": "panoscope/agents/evidence.py",
+  "old": "self._built = kept and seen(study) or study.stamp",
+  "new": "self._built = study.stamp",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a page that began before a build ended signs the old results as the new ones"
+ },
+ {
+  "id": "NR67",
+  "file": "panoscope/agents/evidence.py",
+  "old": "if found and self.look_again():",
+  "new": "if at and self.look_again():",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a quote that another session of the study found is said to be no longer there"
+ },
+ {
+  "id": "NR68",
+  "file": "panoscope/data/study.py",
+  "old": "given = sorted((self.inputs / \"packages\").glob(\"[!.]*/signoff.json\"))",
+  "new": "given = [self.inputs / \"packages\"]",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "somebody looks into the folder of results, and an answer under way is refused its test"
+ },
+ {
+  "id": "NR69",
+  "file": "panoscope/data/study.py",
+  "old": "given = sorted((self.inputs / \"packages\").glob(\"[!.]*/signoff.json\"))",
+  "new": "given = []",
+  "tests": [
+   "tests/ui/test_results_page.py",
+   "tests/test_ui_cache_keys.py",
+   "tests/cases/test_session.py"
+  ],
+  "what": "a result that was added in a terminal is not seen by an open page"
+ },
+ {
+  "id": "NR70",
+  "file": "panoscope/agent/data.py",
+  "old": "_NAMES = (\"cell_id\", \"sample\", \"donor\", \"cluster\")",
+  "new": "_NAMES = (\"cell_id\", \"sample\", \"cluster\")",
+  "tests": [
+   "tests/agents/test_guard.py"
+  ],
+  "what": "the number of a patient, read as a number, can leave in a sentence"
+ },
+ {
+  "id": "NR71",
+  "file": "panoscope/cases/bench.py",
+  "old": "own = self.cells.reindex(columns=[\"cell_id\", \"sample\", \"cluster\"])",
+  "new": "own = self.cells",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "with a large table and an array of cores, the tests are left without cells"
+ },
+ {
+  "id": "NR72",
+  "file": "panoscope/results/package.py",
+  "old": "return t.drop(columns=\"cell_id\") if \"cell_id\" in t and t[\"cell_id\"].isin([\"\", \"NA\"]).all() else t",
+  "new": "return t",
+  "tests": [
+   "tests/results/test_package.py"
+  ],
+  "what": "a result with one row for each sample and blank cells is refused, or its rows are counted as cells"
+ },
+ {
+  "id": "NR73",
+  "file": "panoscope/cases/bench.py",
+  "old": "out += [by_name(pd.read_csv(own, dtype=str, keep_default_na=False))]",
+  "new": "out += [pd.read_csv(own, dtype=str, keep_default_na=False)]",
+  "tests": [
+   "tests/cases/test_bench.py"
+  ],
+  "what": "a sample that one table calls 1.0 and another 1 has no donor"
+ },
+ {
+  "id": "NR74",
+  "file": "panoscope/platforms/__init__.py",
+  "old": "|multi.?omic",
+  "new": "",
+  "tests": [
+   "tests/test_platform_registry.py"
+  ],
+  "what": "a run of RNA and proteins is taken for one of RNA alone"
+ },
+ {
+  "id": "NR75",
+  "file": "panoscope/cases/bench.py",
+  "old": "            if not self.book.stands:                       # it may have read files",
+  "new": "            if False:                       # it may have read files",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a test that may have read a newer build is filed with the evidence from before it"
+ },
+ {
+  "id": "NR76",
+  "file": "panoscope/cases/session.py",
+  "old": "        code = self.book.fingerprint                  # first, as part of it is read from the files as they are now\n        cases = [c for c in Case.all(self.study.id) if c.opened.get(\"evidence\") == code]",
+  "new": "        cases = [c for c in Case.all(self.study.id) if c.opened.get(\"evidence\") == self.book.fingerprint]",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "a session that asks late for the code of its evidence gets one of two builds mixed"
+ },
+ {
+  "id": "NR77",
+  "file": "panoscope/pipeline/run.py",
+  "old": "        if name != \"records\" and old.exists():\n",
+  "new": "        if False:\n",
+  "tests": [
+   "tests/test_onboarding.py"
+  ],
+  "what": "a rebuild takes away the gene sets of a study and says nothing"
+ },
+ {
+  "id": "NR78",
+  "file": "panoscope/cases/session.py",
+  "old": "            raise NoModel(why)\n        if not self.book.stands:\n            raise CaseError(OVERTAKEN)\n",
+  "new": "            raise NoModel(why)\n",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "paid work begins on results that are gone"
+ },
+ {
+  "id": "NR79",
+  "file": "panoscope/results/package.py",
+  "old": "if (nameless := int((ids == \"\").sum())) > 1:",
+  "new": "if (nameless := int((ids == \"\").sum())) > 1e9:",
+  "tests": [
+   "tests/results/test_package.py"
+  ],
+  "what": "a result about cells loses its regions, because two of its cells have no ID, and nobody is told"
+ },
+ {
+  "id": "NR80",
+  "file": "panoscope/agents/harness.py",
+  "old": "gone = r.agent.name == \"investigator\" and not r.desk.book.stands",
+  "new": "gone = False",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "an investigation that a build cut off is paid for twice, and its answer is blamed"
+ },
+ {
+  "id": "NR81",
+  "file": "panoscope/cases/flow.py",
+  "old": "                if not bench.book.stands:             # the test waits",
+  "new": "                if False:             # the test waits",
+  "tests": [
+   "tests/cases/test_session.py"
+  ],
+  "what": "an objection loses its test to a build and stays unsettled for good"
+ },
+ {
+  "id": "NR82",
+  "file": "panoscope/results/package.py",
+  "old": "if (nameless := int((ids == \"\").sum())) > 1:",
+  "new": "if (nameless := int((ids == \"\").sum())) > 0:",
+  "tests": [
+   "tests/results/test_package.py"
+  ],
+  "what": "a study closes because a result that somebody signed holds one cell without an ID"
  }
 ]

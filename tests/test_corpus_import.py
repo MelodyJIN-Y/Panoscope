@@ -14,7 +14,7 @@ import pytest
 from panoscope.corpus import build as B
 from panoscope.corpus import exchange as X
 from panoscope.corpus.read import RELATIONS, SETTING_FIELDS
-from panoscope.corpus.retrieve import key_state
+from panoscope.corpus.retrieve import CLIENT_ONLY, coverage, key_state
 from panoscope.corpus.store import (
     DISPOSITIONS, Corpus, CorpusUnavailable, CorpusVersion, SourceRecord, corpus_path, load, save,
 )
@@ -59,7 +59,7 @@ def _import(study, path):
     return X.import_file(study, path, today=TODAY, resolver=_resolver)
 
 
-@pytest.mark.req("CORP-A21", "IMPL-6.1-09")
+@pytest.mark.req("CORP-A21", "IMPL-6.1-09", "ARCH-6.5-01")
 def test_an_import_verifies_and_stamps_a_version_built_in_the_users_client(study, tmp_path):
     corpus, receipt = _import(study, _file(tmp_path, study))
     assert [s.span for s in corpus.statements] == [SPAN]
@@ -82,7 +82,7 @@ def test_a_fabricated_pmid_is_rejected_and_never_kept(study, tmp_path):
     assert "  rejected pmid:999 POSTN: paper unresolved" in receipt
 
 
-@pytest.mark.req("IMPL-6.1-11")
+@pytest.mark.req("IMPL-6.1-11", "ARCH-6.5-01")
 def test_the_receipt_states_every_section_for_a_mixed_import(study, tmp_path):
     """IMPL §6.1: the receipt lists accepted and rejected statements with reasons,
     unresolved ids and the rung distribution. One file with one good statement, one
@@ -194,10 +194,10 @@ def test_a_key_reads_complete_only_when_every_brief_line_is_logged_ok(
     rows = [_logged(c, total=2 if c == short else 1) for c in FULL_LOG if c != drop]
     corpus, _ = _import(study, _file(tmp_path, study, *rows))
     k = key_state(corpus, "POSTN", "Fibroblasts")
-    assert k.gaps == ((gap,) if gap else ())
-    # complete with nothing found reads what the in-app path reads: never thin
+    assert k.gaps == ((gap,) if gap else ()) + (CLIENT_ONLY,)
+    # what the client left out is not known, so finding nothing is never thin literature; a complete log saves reading it again
     assert "incomplete search" in k.reads_as and not re.search(r"\bthin\b", k.reads_as)
-    assert ("no saturated stop yet" in k.reads_as) is (gap is None)
+    assert coverage(corpus, ("POSTN",)) == {"POSTN": "" if gap else "full"}
 
 
 def test_a_confirmed_release_paper_requires_a_c0_line(study, tmp_path, monkeypatch):
@@ -205,9 +205,9 @@ def test_a_confirmed_release_paper_requires_a_c0_line(study, tmp_path, monkeypat
         study=s.id, release_status="confirmed", release_pmid="123"))
     rows = [_logged(c) for c in FULL_LOG]
     corpus, _ = _import(study, _file(tmp_path, study, *rows))
-    assert key_state(corpus, "POSTN", "Fibroblasts").gaps == ("client:C0 degraded",)
+    assert key_state(corpus, "POSTN", "Fibroblasts").gaps == ("client:C0 degraded", CLIENT_ONLY)
     corpus, _ = _import(study, _file(tmp_path, study, *rows, _logged("C0")))
-    assert key_state(corpus, "POSTN", "Fibroblasts").gaps == ()
+    assert key_state(corpus, "POSTN", "Fibroblasts").gaps == (CLIENT_ONLY,)
 
 
 @pytest.mark.req("IMPL-6.1-10")
@@ -329,7 +329,7 @@ def test_the_cli_imports_and_prints_the_receipt(study, tmp_path, monkeypatch, ca
     monkeypatch.setattr(B, "refresh_notes", lambda s: None)         # never data/
     cli.main(["corpus", "import", "--study", DEMO_ID, str(_file(tmp_path, study))])
     out = capsys.readouterr().out
-    assert "accepted 1 statement(s)" in out and "built 2026-11-07" in out
+    assert "accepted 1 statement(s)" in out and "collected 2026-11-07" in out
 
 
 @pytest.mark.req("IMPL-6.1-05", "PLAN-P3.3-01")
@@ -365,3 +365,63 @@ def test_a_file_with_two_header_lines_is_refused_by_line(study, tmp_path):
     with pytest.raises(CorpusUnavailable, match="line 1: the first line must be the file's only header"):
         _import(study, p)
     assert not corpus_path(DEMO_ID).exists()
+
+
+@pytest.mark.req("IMPL-6.1-02")
+def test_a_site_that_does_not_answer_refuses_the_import_and_changes_nothing(study, tmp_path):
+    before, _ = _import(study, _file(tmp_path, study))
+
+    def down(pid, day):
+        raise X.SourceUnavailable("timed out")
+    with pytest.raises(CorpusUnavailable, match=r"nothing written: 1 paper\(s\) could not be looked up. Try again later"):
+        X.import_file(study, _file(tmp_path, study, name="again.jsonl"), today=TODAY, resolver=down)
+    assert load(corpus_path(DEMO_ID)) == before
+
+
+def _read_here(**kw):
+    """Papers Panoscope read itself. ``version=None`` is what a stopped build leaves."""
+    from panoscope.corpus.store import QueryRun
+
+    save(Corpus(records=(REC,), queries=(QueryRun("P2 pmid:1 for POSTN", "read", "POSTN", ids=("pmid:1",)),), **kw), corpus_path(DEMO_ID))
+    return load(corpus_path(DEMO_ID))
+
+
+@pytest.mark.req("IMPL-6.1-12")
+@pytest.mark.parametrize("stopped", [False, True])
+def test_an_import_asks_before_it_takes_the_place_of_papers_that_were_paid_for(study, tmp_path, monkeypatch, stopped):
+    monkeypatch.setattr(B, "_context", B.context_for)
+    here = _read_here(moved=stopped, version=None if stopped else CorpusVersion(DEMO_ID, (), (), "in-app", "h"))
+    with pytest.raises(CorpusUnavailable, match=r"the place of 1 paper and 0 checked statements that Panoscope collected \(US\$0.00"):
+        _import(study, _file(tmp_path, study))
+    assert load(corpus_path(DEMO_ID)) == here
+    corpus, _ = X.import_file(study, _file(tmp_path, study), today=TODAY, resolver=_resolver, replace_held=True)
+    kept = {p.stem: load(p) for p in (corpus_path(DEMO_ID).parent / "versions").glob("*.sqlite")}
+    old = [c for name, c in kept.items() if name != corpus.version.content_hash]
+    assert load(corpus_path(DEMO_ID)) == corpus and [c.queries for c in old] == [here.queries]
+
+
+def test_the_command_line_asks_for_it_too(study, tmp_path, monkeypatch):
+    from panoscope import cli
+
+    monkeypatch.setattr(X, "resolve_id", _resolver)
+    monkeypatch.setattr(B, "refresh_notes", lambda s: None)
+    _read_here(version=CorpusVersion(DEMO_ID, (), (), "in-app", "h"))
+    told = ["corpus", "import", "--study", DEMO_ID, str(_file(tmp_path, study))]
+    with pytest.raises(SystemExit, match="--replace on the command line"):
+        cli.main(told)
+    assert cli.main([*told, "--replace"]) == 0 and load(corpus_path(DEMO_ID)).version.generator != "in-app"
+
+
+def test_a_damaged_file_is_put_aside_by_an_import_never_written_over(study, tmp_path):
+    p = corpus_path(DEMO_ID)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"not a database")
+    corpus, _ = _import(study, _file(tmp_path, study))
+    assert load(p) == corpus and [x.read_bytes() for x in p.parent.glob("damaged-*.sqlite")] == [b"not a database"]
+
+
+def test_a_file_that_is_not_text_is_refused_in_words(study, tmp_path):
+    f = tmp_path / "c.jsonl"
+    f.write_bytes(b"PK\x03\x04\xff\xfe")
+    with pytest.raises(CorpusUnavailable, match="nothing written: .* is not plain text"):
+        _import(study, f)

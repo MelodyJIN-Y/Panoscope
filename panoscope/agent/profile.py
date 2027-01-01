@@ -6,19 +6,16 @@ band or call; it only steers which real paper is searched for (grounding still a
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 _MAX_CHARS = 400
 
 
 def _path() -> Path:
-    """``PANOSCOPE_CONTEXT_DIR`` or ``./context``, resolved per call.
+    """Beside the lab notes, resolved per call."""
+    from panoscope.agent.memory import _default_base
 
-    Never under the package: installs may be read-only and .gitignore is repo-anchored.
-    """
-    base = os.getenv("PANOSCOPE_CONTEXT_DIR")
-    return (Path(base) if base else Path.cwd() / "context") / "profile.json"
+    return _default_base() / "profile.json"
 
 
 def load() -> str:

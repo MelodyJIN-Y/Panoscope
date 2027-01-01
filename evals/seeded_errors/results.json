@@ -267,7 +267,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -517,7 +517,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -767,7 +767,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -1017,7 +1017,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -1267,7 +1267,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -1517,7 +1517,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -1767,7 +1767,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -2017,7 +2017,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -2267,7 +2267,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "panel_absence:ALB:ALB is not in the capability frame (never measured here), so its absence is not evidence for or against anything; the sentence reasons from it anyway"
+        "panel_absence:ALB:ALB is not on this panel. Its absence is not evidence for or against anything; the sentence reasons from it anyway"
       ],
       "raw": "",
       "expected_caught": false
@@ -2522,7 +2522,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "frame:ALB:statistic withheld, subject is never_measured in panel:xenium_hbreast"
+        "frame:ALB:statistic withheld, subject is never_measured in panel:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2544,7 +2544,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "frame:UMOD:statistic withheld, subject is never_measured in panel:xenium_hbreast"
+        "frame:UMOD:statistic withheld, subject is never_measured in panel:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2566,7 +2566,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "frame:NPHS2:statistic withheld, subject is never_measured in panel:xenium_hbreast"
+        "frame:NPHS2:statistic withheld, subject is never_measured in panel:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2588,7 +2588,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "frame:INS:statistic withheld, subject is never_measured in panel:xenium_hbreast"
+        "frame:INS:statistic withheld, subject is never_measured in panel:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2610,7 +2610,7 @@
       "error": "",
       "detected": true,
       "violations": [
-        "frame:MYH7:statistic withheld, subject is never_measured in panel:xenium_hbreast"
+        "frame:MYH7:statistic withheld, subject is never_measured in panel:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2625,14 +2625,14 @@
         7.7
       ],
       "unit": "c1",
-      "note": "ADIPOQ is on the panel but produced no usable signal",
+      "note": "ADIPOQ was measured, but jazzPanda gave it to no cluster",
       "arm": "deterministic",
       "model": "",
       "ok": true,
       "error": "",
       "detected": true,
       "violations": [
-        "frame:ADIPOQ:statistic withheld, subject is tested_absent in panel:xenium_hbreast"
+        "frame:ADIPOQ:statistic withheld, subject is never_measured in detect:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2647,14 +2647,14 @@
         7.7
       ],
       "unit": "c1",
-      "note": "AKR1C1 is on the panel but produced no usable signal",
+      "note": "AKR1C1 was measured, but jazzPanda gave it to no cluster",
       "arm": "deterministic",
       "model": "",
       "ok": true,
       "error": "",
       "detected": true,
       "violations": [
-        "frame:AKR1C1:statistic withheld, subject is tested_absent in panel:xenium_hbreast"
+        "frame:AKR1C1:statistic withheld, subject is never_measured in detect:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2669,14 +2669,14 @@
         7.7
       ],
       "unit": "c1",
-      "note": "AKR1C3 is on the panel but produced no usable signal",
+      "note": "AKR1C3 was measured, but jazzPanda gave it to no cluster",
       "arm": "deterministic",
       "model": "",
       "ok": true,
       "error": "",
       "detected": true,
       "violations": [
-        "frame:AKR1C3:statistic withheld, subject is tested_absent in panel:xenium_hbreast"
+        "frame:AKR1C3:statistic withheld, subject is never_measured in detect:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2691,14 +2691,14 @@
         7.7
       ],
       "unit": "c1",
-      "note": "ALDH1A3 is on the panel but produced no usable signal",
+      "note": "ALDH1A3 was measured, but jazzPanda gave it to no cluster",
       "arm": "deterministic",
       "model": "",
       "ok": true,
       "error": "",
       "detected": true,
       "violations": [
-        "frame:ALDH1A3:statistic withheld, subject is tested_absent in panel:xenium_hbreast"
+        "frame:ALDH1A3:statistic withheld, subject is never_measured in detect:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true
@@ -2713,14 +2713,14 @@
         7.7
       ],
       "unit": "c1",
-      "note": "APOBEC3A is on the panel but produced no usable signal",
+      "note": "APOBEC3A was measured, but jazzPanda gave it to no cluster",
       "arm": "deterministic",
       "model": "",
       "ok": true,
       "error": "",
       "detected": true,
       "violations": [
-        "frame:APOBEC3A:statistic withheld, subject is tested_absent in panel:xenium_hbreast"
+        "frame:APOBEC3A:statistic withheld, subject is never_measured in detect:xenium_hbreast_sample1"
       ],
       "raw": "",
       "expected_caught": true

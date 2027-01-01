@@ -1,5 +1,6 @@
 # ── Private docs (explicitly kept out of the repo) ──────────────────────────
-# CLAUDE.md is intentionally SHIPPED (the design + grounding contract); the two below stay local.
+# The design documents (docs/, ARCHITECTURE.md, IMPLEMENTATION.md, CLAUDE.md, the READMEs in evals/) are left out of
+# what is published. The two below are in no commit at all.
 HACKATHON_STRATEGY.md
 DEMO.md
 # Demo / verification runners — kept local for recording, not shipped
@@ -97,6 +98,10 @@ context/user_memory.jsonl
 # Local-only, never committed (privacy); a fresh clone starts with an empty layer.
 context/decisions/
 context/corrections/
+
+# Case files, conversations and run records: unpublished results and the biologist's
+# own words. Local-only, never committed.
+context/cases/
 
 # ── Claude Code local state (worktrees, settings) — never commit ────────────
 # .claude/worktrees can hold a full repo copy (100s of MB); settings are local.

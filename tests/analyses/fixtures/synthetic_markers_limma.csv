@@ -1,0 +1,4 @@
+gene,cluster,logFC,AveExpr,t,P.Value,adj.P.Val,B
+EPCAM,c1,1.9,5.2,9.1,1e-9,1e-7,12.0
+CD3E,c1,-0.8,4.1,-4.0,0.0004,0.002,1.5
+LUM,c2,NA,3.0,NA,NA,NA,NA

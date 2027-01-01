@@ -7,6 +7,10 @@ markers are real) are combined with synthetic notes.
 """
 from __future__ import annotations
 
+import re
+import zipfile
+import zlib
+from dataclasses import replace
 from io import BytesIO
 
 import pytest
@@ -349,6 +353,23 @@ def test_the_panel_absence_rule_reaches_the_document(report) -> None:
     assert "never measured" in body.lower()
 
 
+def test_a_call_of_the_biologists_own_is_driven_by_its_own_markers_or_by_none() -> None:
+    """c5 called Doublets was reported as "driven by" the T cell markers. The markers named must be those of the call:
+    CD4 marks c3, and is on the list of T cells. Where none is, the report says so and gives the strongest markers."""
+    from panoscope.agent import config as cfg
+    from panoscope.agent import memory
+
+    for unit, call in (("c5", "Doublets"), ("c3", "T_Cells")):
+        memory.create_note(claim=f"{unit} is {call} here", scope="cluster", basis="own_validation", cluster=unit, subject_cell_type=call,
+                           note_type="celltype_override", dataset=cfg.DATASET_ID, literature_search=lambda _q: ())
+    said = {s.cluster: R.default_cluster_summary(s) for s in R.build_report_from_sources().sections}
+    assert "driven by" not in said["c5"] and "is Doublets at Low confidence" in said["c5"]
+    assert ("There is no reference marker list for Doublets here, so the rules cannot judge it. Its strongest markers: IL7R (glm_coef"
+            in said["c5"])
+    assert "driven by CD4 (glm_coef 4.02" in said["c3"] and "LYZ" not in said["c3"].split("\n")[0]
+    assert said["c9"].startswith("Identity \u2014 c9 has no call here. Its strongest markers: CPA3 (glm_coef")      # nobody asked to see it
+
+
 def test_an_override_to_an_unannotated_call_keeps_the_panel_absence_block() -> None:
     """Renaming a call must not delete a true never-measured statement.
 
@@ -445,11 +466,13 @@ def test_nothing_in_an_overridden_section_argues_the_replaced_call() -> None:
     * "What would settle it: To tell Macrophages from T Cells in c3: Macrophages
       is supported here by LYZ (glm_coef 11.84)...", carrying real statistics.
 
+    The old name may stand in one place only: the sentence on a program in tension with the new
+    call, which names the types whose markers were measured in it (interface §2.6).
+
     Driven through the real note writer, so it exercises the path the app uses.
     """
     from panoscope.agent import config as cfg
     from panoscope.agent import memory
-    from panoscope.ui import data_access as da
 
     old, new = "Macrophages", "Dendritic"
     memory.create_note(
@@ -467,8 +490,10 @@ def test_nothing_in_an_overridden_section_argues_the_replaced_call() -> None:
     section = next(s for s in rep.sections if s.cluster == "c3")
     assert section.cell_type == new, "the override did not reach the section"
 
+    programs = re.sub(rf"In tension with {new}: [^.]*\.", "", section.enrichment)
+    assert programs != section.enrichment
     body = " ".join(str(x) for x in (
-        section.biology, section.biology_pmid, section.enrichment,
+        section.biology, section.biology_pmid, programs,
         section.settle, section.driver_line,
     ))
     assert old not in body, (
@@ -513,6 +538,7 @@ def test_the_generator_line_describes_the_artifacts_not_the_shell(monkeypatch) -
     )
     # §14 asks for a version and an access date; both come off the manifest.
     assert "pipeline" in with_junk and "built" in with_junk, with_junk
+    assert "cited notes: Claude Opus 5.6, from titles and abstracts" in with_junk and "no person has reviewed them" in with_junk
 
 
 def test_an_overridden_call_does_not_inherit_the_old_calls_cited_biology() -> None:
@@ -568,7 +594,7 @@ def test_the_header_carries_the_provenance_section_14_asks_for() -> None:
     assert "panel:d" in header and "abc123def456"[:12] in header, "frames + hashes"
     # The absent cases must SAY so rather than vanish.
     assert "not consulted" in header, "reference line missing when nothing registered"
-    assert "not built" in header, "corpus line missing when nothing built"
+    assert "papers: none collected" in header, "nothing says that no papers were collected"
     assert "deterministic" in header, "generator line missing when no model ran"
     assert "spec version 0.1" in header
 
@@ -681,33 +707,11 @@ def test_an_excluded_unit_says_so_in_the_document() -> None:
     assert other_heads and not any("EXCLUDED" in t for t in other_heads)
 
 
-def test_the_pdf_overview_table_fits_its_columns() -> None:
-    """A flat 44-CHARACTER truncation against columns 16mm to 68mm wide.
-
-    A 16mm cell holds about a dozen characters at this size, so 44 of them ran
-    through the border and over the neighbour -- and the overflowing value was
-    still cut off, so the reader lost the end of one field and the start of the
-    next. Measured: the old rule overflowed 4 of the 5 columns on a
-    realistically long call.
-    """
-    from fpdf import FPDF
-
-    pdf = FPDF()
-    pdf.add_page()
-    pdf.set_font("Helvetica", "", 7.5)
-    long = "Cancer-Associated Fibroblast (myCAF subtype, inflammatory)"
-
-    # The defect, stated as the baseline it has to beat.
-    flat = long[:44]
-    assert sum(1 for w in R._PDF_COL_W if pdf.get_string_width(flat) > w - 2) >= 3
-
-    for w in R._PDF_COL_W:
-        fitted = R._fit_cell(pdf, long, w)
-        assert pdf.get_string_width(fitted) <= w - 2 + 0.01, (w, fitted)
-        assert fitted, w
-
-    # A value that already fits is untouched -- no gratuitous ellipsis.
-    assert R._fit_cell(pdf, "Tumor", max(R._PDF_COL_W)) == "Tumor"
+def test_the_pdf_overview_table_shows_every_word_of_a_long_call() -> None:
+    """A cell once cut its text, and "Doublets (re-check) (excluded)" lost its last word."""
+    call = "Cancer-Associated Fibroblast (myCAF subtype, inflammatory)  (re-check)  (excluded)"
+    said = _words(R._lines_to_pdf([("overview", "")], overview=[("c5", call, "", "Low", "LUM, POSTN")])).replace("\\", "")
+    assert [w for w in call.split() if w not in said] == []
 
 
 @pytest.mark.req("SKE-S3-01")
@@ -724,7 +728,7 @@ def test_an_enriched_program_never_raises_or_reinforces_the_cell_type_call() -> 
     kw = dict(verdicts=list(v1_verdicts.verdicts().values()), celltype_notes={}, notes=[],
               holistic=None, panel_size=280, generated_at="2026-11-09")
     without = R.build_report(**kw)
-    with_ = R.build_report(**kw, enrichments=enrichments, pathway_notes=_da.pathway_notes())
+    with_ = R.build_report(**kw, enrichments=enrichments, pathway_notes={c: _da.pathway_notes(c) for c in enrichments})
 
     def call(rep):
         return [(s.cluster, s.cell_type, s.confidence, s.verify) for s in rep.sections]
@@ -735,3 +739,233 @@ def test_an_enriched_program_never_raises_or_reinforces_the_cell_type_call() -> 
                       re.IGNORECASE)
     for s in with_.sections:
         assert not lift.search(s.enrichment + " " + s.enrichment_census), (s.cluster, s.enrichment)
+
+
+# --------------------------------------------------------------------------- #
+# What the case files hold (cases/report.py) reaches both documents by both routes:
+# the plain report, and the edited one that the Summary page downloads.
+# --------------------------------------------------------------------------- #
+def _pages(pdf: bytes) -> list[list[str]]:
+    """What each page of a PDF prints, in the order it was drawn: its foot comes last."""
+    out = []
+    for raw in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+        try:
+            raw = zlib.decompress(raw)
+        except zlib.error:
+            continue
+        if said := re.findall(rb"\(((?:\\.|[^\\)])*)\)\s*Tj", raw):
+            out.append([t.decode("latin-1") for t in said])
+    return out
+
+
+def _words(data: bytes) -> str:
+    """The words of a Word or PDF file, as one line."""
+    if data[:2] == b"PK":
+        from docx import Document
+
+        out = [p.text for p in Document(BytesIO(data)).paragraphs]
+    else:
+        out = [t for page in _pages(data) for t in page]
+    return " ".join(" ".join(out).split())
+
+
+def _every_document(rep: R.ReportModel) -> dict[str, str]:
+    edited = [(s.cluster, s.cell_type, s.confidence, s.verify, "My own words.") for s in rep.sections]
+    kw = dict(report_model=rep, dataset=rep.dataset, generated_at="", global_check="Fits.", caveats="Few cells.")
+    return {name: _words(data) for name, data in (
+        ("docx", R.report_to_docx(rep)), ("pdf", R.report_to_pdf(rep)),
+        ("edited docx", R.working_docx(edited, **kw)), ("edited pdf", R.working_pdf(edited, **kw)))}
+
+
+def test_a_case_is_printed_under_its_own_cluster_and_nothing_else_moves(report) -> None:
+    from panoscope.cases.report import Item, Part, Report
+
+    def case(name: str, text: str, **kw) -> Report:
+        return Report(f"{name}: What is this cluster?", (Part("Decision", (Item(text, ("A detail “quoted”.",)),)),), **kw)
+
+    rep = replace(report, cases=Report("", (Part("Said once", (Item("For the whole study."),)),), cases=(
+        case("c2", "Ana left it undecided.", unit="c2"), case("c99", "Kept, although the cluster is gone."))))
+    for name, text in _every_document(rep).items():
+        order = [re.search(x, text) for x in (
+            r"c2 [\u00b7-] ", r"c2: What is this cluster\? ", r"Decision ", r"Ana left it undecided\.", r"A detail .quoted.\.",
+            r"c3 [\u00b7-] ", r"Cross-cluster ", r"c99: What is", r"Kept, although", r"Said once ", r"For the whole study\.")]
+        assert all(order) and [m.start() for m in order] == sorted(m.start() for m in order), (name, order)
+
+    added = {"h3", "h4", "item", "sub"}
+    assert [x for x in R._section_lines(rep) if x[0] not in added and x != ("h2", "Said once")] == R._section_lines(report)
+
+
+def test_the_exported_report_says_who_decided_and_what_was_not_checked(app_tree) -> None:
+    """The real route: a case signed on the study, read back at export."""
+    from panoscope.agent import config as cfg
+    from panoscope.cases.session import Session
+    from panoscope.data.study import Study
+    from tests.agents.fakes import models
+
+    study = Study.open(cfg.BUNDLED_DEMO_ID)
+    assert study.dir.is_relative_to(app_tree)
+    s = Session(study, models(), by="Ana")
+    s.reveal("c8")
+    s.decide("c8", "accept")
+    with cfg.use_study(study):
+        documents = _every_document(R.build_report_from_sources())
+    for name, text in documents.items():
+        c8 = text.split("c8: What is this cluster?", 1)[1].split("c9: What is this cluster?", 1)[0]
+        assert re.search(r"Ana accepted the supplied call on [\d-]+ [\d:]+ UTC: Dendritic", c8), name
+        assert "Not checked: nobody has looked in the papers for this." in c8, name
+        assert "Nothing was tested." in c8 and "Repeat every test, without AI" in c8, name
+        assert not re.search(r"no (literature|papers?) (was |were )?found", text, re.I), name
+        assert "Fixation: unknown" in text and "No model worked on any case." in text, name
+
+
+@pytest.mark.req("UI-5.8.6-01")
+def test_a_call_nobody_asked_to_see_is_nowhere_in_the_export(app_tree) -> None:
+    """c9 is put off without anyone looking at its call. Neither document, nor the table, may name it, and a
+    cluster that was looked at and put off reads as the supplied call, not a decision."""
+    from panoscope.agent import config as cfg
+    from panoscope.cases.session import Session
+    from panoscope.data.study import Study
+    from panoscope.ui import data_access as da
+    from tests.agents.fakes import models
+
+    study = Study.open(cfg.BUNDLED_DEMO_ID)
+    assert study.dir.is_relative_to(app_tree)
+    s = Session(study, models(), by="Ana")
+    for u in study.units[:7]:
+        s.reveal(u)
+        s.decide(u, "accept")
+    s.reveal("c8")
+    s.decide("c8", "defer", basis="Protein staining.")
+    s.decide("c9", "defer")
+    with cfg.use_study(study):
+        rep = R.build_report_from_sources()
+        rows = {r.split(",")[0]: r for r in da.verdict_csv().splitlines()}
+        drafts = [(x.cluster, x.cell_type, x.confidence, x.verify, R.default_cluster_summary(x)) for x in rep.sections]
+        edited = R._working_lines(drafts, dataset="d", generated_at="", decisions=rep.decisions, report_sections=rep.sections,
+                                  cases=rep.cases, global_check=R.global_check_text(da.holistic(da.hidden()), None),
+                                  caveats=R.caveats_text(da.reported_verdicts(), {}, 280, rep.sections))
+    for lines in (R._section_lines(rep), edited, [("row", r) for r in rows.values()],
+                  [("row", " ".join(r)) for r in R.overview_rows(rep)]):
+        said = [t for _, t in lines]
+        assert not [t for t in said if re.search(r"\bc9\b", t) and re.search(r"mast", t, re.I)]
+        if own := [i for i, t in enumerate(said) if t.startswith("c9 \u00b7")]:
+            after = next(i for i, (style, _) in enumerate(lines) if style == "h2" and i > own[0])
+            assert said[own[0]] == "c9 \u00b7 not yet called  [re-check]  [NOT DECIDED]"
+            assert not re.search(r"mast|medium", " ".join(said[own[0]:after]), re.I)
+    text = "\n".join(t for _, t in edited)
+    # The app flags c9 before anyone has seen its call, so the flag gives nothing away and the report keeps it.
+    assert "9 clusters \u00b7 1 flagged for re-check" in _exported_text(rep) and "Flagged for re-check \u2014 c9 not yet called." in text
+    assert rows["c9"].split(",")[rows["cluster"].split(",").index("verify")] == "TRUE" and rep.sections[-1].in_tension == 0
+    assert "It waits for: Protein staining." in text and "The call above is the supplied one, and nobody has accepted it." in text
+    assert "Left undecided (deferred): c8, c9." in text
+    assert "c5 \u00b7 T Cells" in _exported_text(rep) and "Left out of the analysis (1): CD3D." in _exported_text(rep)
+    assert re.search(r"accepted,[A-Z_;]*,marker-analysis--c1--001,", rows["c1"]) and ",deferred," in rows["c9"]
+
+
+@pytest.mark.req("SKE-S3-01", "ARCH-9.11-01")
+def test_the_report_sets_the_programs_against_the_call_as_the_page_does(app_tree) -> None:
+    """The page said that three programs of c5 are in tension with the T cell call. The report called them supported, and
+    its caveats pointed at flags that it did not print."""
+    from panoscope.agent import config as cfg
+    from panoscope.cases.session import Session
+    from panoscope.data.study import Study
+    from tests.agents.fakes import models
+    from tests.ui.screen import open_app, screen_text
+
+    study = Study.open(cfg.BUNDLED_DEMO_ID)
+    s = Session(study, models(), by="Ana")
+    for u in ("c3", "c5", "c1"):
+        s.reveal(u)
+        s.decide(u, "accept")
+    with cfg.use_study(study):
+        rep = R.build_report_from_sources()
+        caveats = R.caveats_text((), {}, 280, rep.sections)
+        pages = {u: screen_text(open_app("pathways", cluster=u)) for u in ("c1", "c3", "c5")}
+    of = {x.cluster: x for x in rep.sections}
+    tension = r"In tension with [^:]+: the reference markers that drive it are those of other cell types: [^.]*\."
+    for u, page in pages.items():
+        said = re.findall(tension, R.default_cluster_summary(of[u]))
+        assert sorted(said) == sorted(re.findall(tension, page)) and len(said) == of[u].in_tension, u
+        for count in re.findall(r"\d+ (?:enriched|suggestive|not enriched|untestable|coherent|in tension|not comparable)", of[u].enrichment_census):
+            assert count in page, (u, count)
+    assert (of["c1"].in_tension, of["c3"].in_tension, of["c5"].in_tension) == (0, 1, 3)
+    assert "supported" not in " ".join(x.enrichment_census for x in rep.sections)
+    assert "Programs in tension with the call: c3 (1), c5 (3)." in caveats and "flagged in the per-cluster programs" not in caveats
+    hidden = of["c9"]                                      # nobody asked to see its call, so nothing is said against it
+    assert "Against the call" not in hidden.enrichment_census and "tension" not in hidden.enrichment and hidden.enrichment
+
+
+@pytest.mark.req("ARCH-7.3-01")
+def test_a_call_without_a_list_says_so_in_the_report_and_in_the_record(app_tree) -> None:
+    """The rules have nothing to judge "Fibroblasts" by. That is not the same as markers that are missing from the cluster."""
+    from panoscope.agent import config as cfg
+    from panoscope.cases.report import case_report, markdown
+    from panoscope.cases.session import Session
+    from panoscope.data.study import Study
+    from panoscope.ui import data_access as da
+    from tests.agents.fakes import models
+
+    study = Study.open(cfg.BUNDLED_DEMO_ID)
+    s = Session(study, models(), by="Ana")
+    s.decide("c2", "override", label="Fibroblasts", basis="our stain")
+    s.decide("c5", "override", label="T cells", basis="our stain")
+    with cfg.use_study(study):
+        rep = R.build_report_from_sources()
+        caveats = R.caveats_text(da.reported_verdicts(), {}, 280, rep.sections)
+        c2, c5 = (next(x for x in rep.sections if x.cluster == u) for u in ("c2", "c5"))
+    no_list = "There is no reference marker list for Fibroblasts here, so the rules cannot judge it."
+    assert (c2.confidence, c2.verify, c2.in_tension) == ("Low", True, 0) and no_list in R.default_cluster_summary(c2)
+    assert "No reference marker of this cell type" not in R.default_cluster_summary(c2)
+    assert "so the rules cannot judge them: c2 Fibroblasts. They stay at Low and flagged for re-check." in caveats
+    assert "c2 Fibroblasts" not in caveats.split("thin or non-specific evidence")[0]
+    record = markdown(case_report(study, "c2", "marker-analysis"))
+    assert f": Fibroblasts\n  - {no_list}\n" in record
+    # The same type in other words has the band of the supplied call, and no such line.
+    assert (c5.confidence, c5.verify) == ("Medium-High", False) and "no reference marker list" not in R.default_cluster_summary(c5)
+    record = markdown(case_report(study, "c5", "marker-analysis"))
+    assert "no reference marker list" not in record and "differs from the supplied call" not in record
+
+
+def test_a_heading_is_never_left_alone_at_the_foot_of_a_pdf_page() -> None:
+    """Every page break in a long run of short parts falls before a heading, not after one."""
+    lines = [x for i in range(120) for x in (("h3", f"Case {i}"), ("h4", f"Part {i}"), ("item", f"Line {i}"))]
+    pages = _pages(R._lines_to_pdf(lines))
+    assert len(pages) > 3 and all(p[-1].isdigit() for p in pages)                     # a draft's foot is the page number
+    last = [p[-3:-1] for p in pages]                                                  # "- Line" and its number
+    assert all(" ".join(x).startswith("- Line") or x[-1].startswith("- Line") for x in last), last
+
+
+def test_a_pdf_spells_out_the_greek_in_a_name() -> None:
+    """Its fonts have no Greek. "IFN-?" and "TGF-?" would not say which one was meant."""
+    pdf = R._lines_to_pdf([("p", "IFN-γ, TGF-β, NF-κB and CD8⁺ T cells, 10 μm apart")])
+    assert "IFN-gamma, TGF-beta, NF-kappaB and CD8+ T cells, 10 µm apart" in _words(pdf)
+
+
+def test_every_page_says_which_report_it_is_from(report) -> None:
+    """A loose page can be placed: which report, when, by whom, made from what, and which page it is."""
+    which = "Report r2, frozen 2026-12-25 by Ana. Study manifest 0123456789ab, evidence ba9876543210."
+    rep = replace(report, stamp=f"{which}\nDecided again since report r1 of 2026-12-24: c3.")
+    edited = [(s.cluster, s.cell_type, s.confidence, s.verify, "My own words. " * 40) for s in rep.sections]
+    kw = dict(report_model=rep, dataset=rep.dataset, generated_at="", global_check="Fits.", caveats="Few cells.")
+    for word in (R.report_to_docx(rep), R.working_docx(edited, **kw)):
+        with zipfile.ZipFile(BytesIO(word)) as z:
+            [foot] = [z.read(n).decode() for n in z.namelist() if n.startswith("word/footer")]
+            assert f"{which} Page " in foot and 'w:instr="PAGE"' in foot and "Decided again" not in foot
+            assert "by Ana. Study manifest 0123456789ab, evidence ba9876543210. Decided again since" in z.read("word/document.xml").decode()
+    for pdf in (R.report_to_pdf(rep), R.working_pdf(edited, **kw)):
+        pages = _pages(pdf)
+        assert len(pages) > 1 and [p[-1] for p in pages] == [f"{which} Page {n}" for n in range(1, len(pages) + 1)]
+
+
+def test_a_report_calls_the_samples_by_codes(study_builder):
+    """A sample can be named after the person it came from, and the report leaves the lab. The screen keeps the names."""
+    from panoscope.agent import config as cfg
+    from panoscope.data.study import Study
+    from panoscope.pipeline import run
+
+    study_builder("s", clusters=["c1", "c5"], samples=["Maria_Rossi", "John_Smith"], clustering="joint")
+    run.run("s")
+    with cfg.use_study(Study(id="s", data_root=study_builder.root)) as study:
+        on_screen = "".join(p.read_text() for p in (study.interp / "records").rglob("c1.json"))
+        text = "\n".join(line for _, line in R._section_lines(R.build_report_from_sources()))
+    assert "Maria_Rossi" in on_screen and "across S2, S1" in text and not re.search("Maria|John", text)

@@ -13,9 +13,9 @@ artifacts for the demo study and fails if any byte of that projection moves:
 
 It is two guarantees at once. For the refactor: 23k lines can be moved, renamed
 and de-singleton-ed, and if a single confidence band, driving marker, CSV cell
-or coherence note changes, this goes red with the field named. For the paper: the
-committed hash IS the reproducibility claim — a fresh clone recomputing these
-artifacts from the committed inputs must land on the same bytes.
+or coherence note changes, this goes red with the field named. And the committed
+hash IS the reproducibility claim — a fresh clone recomputing these artifacts
+from the committed inputs must land on the same bytes.
 
 Design notes:
 
@@ -44,7 +44,7 @@ import pytest
 from panoscope.agent import config as cfg
 from panoscope.core.export import PROFILES
 from panoscope.core.verdict import BANDS
-from panoscope.pipeline import serialize, store
+from panoscope.pipeline import store
 from panoscope.types.outputs import TaskKind
 from tests import golden_projection as G
 
@@ -255,7 +255,7 @@ def test_enrichment_half_reproduces_the_committed_records(projection) -> None:
     """
     committed = store.load_all_enrichments()
     assert committed is not None, "the committed enrichment records are missing"
-    expected = G.normalise({e.cluster: serialize.enrichment_to_dict(e) for e in committed})
+    expected = G.normalise({e.cluster: G.enrichment_view(e) for e in committed})
     assert projection["enrichment"] == expected, (
         "the recomputed enrichment no longer matches data/datasets/<id>/interp/"
         "enrichment/*.json. Either interpretation behaviour changed (regenerate the "

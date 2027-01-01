@@ -2930,6 +2930,16 @@
       ]
     },
     {
+      "rule": "rival:none",
+      "outcome": "none",
+      "because": [
+        "no marker of c5 is a reference marker of a cell type other than T_Cells"
+      ],
+      "refs": [
+        "unit|u=unit:c5"
+      ]
+    },
+    {
       "rule": "claims:never_measured",
       "outcome": "never_measured",
       "because": [
@@ -2943,7 +2953,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:33350431; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:33350431; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD3D:T_Cells"
@@ -2963,7 +2973,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:26861458; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:26861458; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD3E:T_Cells"
@@ -2983,7 +2993,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:19596912; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:19596912; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD4:T_Cells"
@@ -3003,7 +3013,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:19596912; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:19596912; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD8A:T_Cells"
@@ -3023,7 +3033,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:26100671; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:26100671; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:IL7R:T_Cells"
@@ -3043,7 +3053,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:17692374; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:17692374; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:PTPRC:T_Cells"
@@ -3063,7 +3073,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:TRAC:T_Cells"
@@ -3101,7 +3111,7 @@
     ]
   ],
   "undecidable": [
-    "replicate concordance (ARCHITECTURE 9.10) does not apply: the study holds one sample (xenium_hbreast_sample1), so there is no second reading for this unit's profile to be compared against"
+    "the study holds one sample, so nothing shows whether another sample would give the same markers"
   ],
   "spec_version": "0.1",
   "failure_modes": [

@@ -115,7 +115,7 @@ def concordance(unit: str, replicates: tuple[Replicate, ...],
     """
     if not joint:
         raise IndependentClustering(
-            f"{unit}: replicate concordance requires joint clustering (§9.10). Under "
+            f"{unit}: replicate concordance requires joint clustering. Under "
             "independent clustering the same unit id in two samples is two different "
             "units sharing a label, and any comparison is a join on a meaningless key"
         )

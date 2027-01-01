@@ -80,6 +80,7 @@ def _record(cluster: str, obj: dict) -> dict:
         "cell_type_short": str(obj["cell_type_short"]),
         "category": str(obj["category"]),
         "lineage": str(obj["lineage"]),
+        "provenance": "proposed",       # the model's label, never the biologist's call
     }
 
 
@@ -101,11 +102,19 @@ def _load_existing(out_path: Path) -> dict[str, dict]:
     return clusters
 
 
-def _save(out_path: Path, dataset_id: str, clusters: dict[str, dict]) -> None:
+def _spent(dataset_id: str) -> float:
+    from panoscope.agents.models import Ledger
+    from panoscope.cases.store import cases_dir
+
+    return Ledger(cases_dir(dataset_id) / "spend.jsonl").spent
+
+
+def _save(out_path: Path, dataset_id: str, clusters: dict[str, dict], usd: float) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(
         json.dumps(
             {"dataset": dataset_id, "method": "jazzpanda-markers skill (Output 2)",
+             "asked": {"model": cfg.PRIMARY_MODEL, "usd": round(usd, 4)},
              "clusters": clusters},
             indent=2, ensure_ascii=False,
         ) + "\n",
@@ -119,18 +128,19 @@ def run_annotate(
     """Generate (resumable) the per-cluster skill annotation into interp/annotation.json.
 
     Reads an existing file and only fills clusters that are missing or "Unknown"
-    (unless ``force``). Always writes the file, so a build does not re-ask for
-    clusters left not yet called. With no model key it makes no call and writes
-    nothing. Clears the annotation cache.
+    (unless ``force``). With no model key it makes no call and writes nothing.
+    Clears the annotation cache.
     """
+    from panoscope.agents.models import OverBudget
+
     dataset_id = dataset_id or cfg.DATASET_ID
     if not agent_loop.has_model_key():
-        # No call, no file: a rebuild once a key exists asks for these clusters.
         print("  [annotate] no proposal: no model key; every cluster is the biologist's to call",
               flush=True)
         return {}
     out_path = paths.interp_dir(dataset_id, root) / "annotation.json"
     clusters: dict[str, dict] = {} if force else _load_existing(out_path)
+    before = _spent(dataset_id)
 
     for cluster in cfg.CLUSTER_ORDER:
         have = clusters.get(cluster)
@@ -141,6 +151,8 @@ def run_annotate(
         try:
             resp = agent_loop.chat(_prompt(cluster, markers), cluster=cluster)
             obj = _parse(resp.text)
+        except OverBudget:
+            raise                                                    # what was proposed so far is saved
         except Exception as exc:  # noqa: BLE001 - keep going; save what we have
             print(f"  ERROR {cluster}: {exc}", flush=True)
         else:
@@ -152,8 +164,8 @@ def run_annotate(
             continue
         clusters[cluster] = _record(cluster, obj)
         print(f"  {cluster}: {clusters[cluster]['cell_type']}", flush=True)
-        _save(out_path, dataset_id, clusters)
-    _save(out_path, dataset_id, clusters)
+        _save(out_path, dataset_id, clusters, _spent(dataset_id) - before)
+    _save(out_path, dataset_id, clusters, _spent(dataset_id) - before)
 
     agent_annotation.load_annotation.cache_clear()
     study_mod.clear_cache()  # validate cached the label set before this wrote it
@@ -167,6 +179,18 @@ def run_annotate(
             flush=True,
         )
     return clusters
+
+
+def propose(dataset_id: str, force: bool = False) -> dict[str, dict]:
+    """The explicit LIVE step: propose a cell type per open cluster, then rebuild the
+    deterministic tree so it reads the proposal. ``panoscope build`` never calls this."""
+    from panoscope.pipeline import run as pipeline_run
+
+    with cfg.use_study(study_mod.Study.open(dataset_id)):
+        out = run_annotate(dataset_id, force=force)
+    if out:
+        pipeline_run.run(dataset_id)
+    return out
 
 
 if __name__ == "__main__":

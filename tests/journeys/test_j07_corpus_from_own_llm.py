@@ -51,8 +51,8 @@ def test_a_broken_file_is_refused_by_line_and_a_tampered_one_rejects_only_its_li
     with pytest.raises(CorpusUnavailable):
         load(corpus_path(DEMO_ID))
 
-    run(at.text_input(key="ob_corpus_file").input(str(good)))
-    at = run(at.button(key="ob_corpus_import").click())
+    run(at.text_input(key="papers_file").input(str(good)))
+    at = run(at.button(key="papers_import").click())
     lines = at.code[0].value.splitlines()
     assert lines[0] == "accepted 2 statement(s), rejected 2"
     assert any(f"rejected {_FABRICATED} CD4: paper unresolved" in x for x in lines)
@@ -63,7 +63,7 @@ def test_a_broken_file_is_refused_by_line_and_a_tampered_one_rejects_only_its_li
 
     at = go(run(at.button(key="ob_corpus_skip").click()), "markers", "c3")
     text = " ".join(plain(m.value) for m in at.markdown)
-    assert re.search(r"corpus \w+ built 2026-11-07", text), text[:400]
+    assert re.search(r"papers \w+ collected 2026-11-07", text), text[:400]
     card = next(plain(m.value) for m in at.markdown if "literature, per candidate type" in m.value)
     t_cells = card.split("T_Cells:", 1)[1].split("Tumor:", 1)[0] if "T_Cells:" in card else card
     assert "search incomplete" in t_cells and not re.search(r"\bthin\b", t_cells), t_cells

@@ -1,29 +1,25 @@
-"""Start the app with the scripted model client in place of Anthropic's (plan 7.4).
+"""Start the app with scripted agents in place of the models.
 
-``python -m tests.browser.launch <streamlit run options>``. The replies come from
-``PANOSCOPE_FAKE_REPLIES`` (a JSON list of answer strings) and the ids that resolve as
-real from ``PANOSCOPE_FAKE_IDS``. Streamlit runs the app in this process, so the
-patched ``panoscope.agent.loop`` is the one it uses; the app gains no test hook.
+``python -m tests.browser.launch <streamlit run options>``. The Case Lead gives the answers in
+``PANOSCOPE_FAKE_REPLIES``, in order (a JSON list of answers, each a list of statements), and the
+Claim Checker agrees with them all. Streamlit runs the app in this process, so the patched
+session is the one it uses; the app gains no test hook.
 """
 import json
 import os
 import sys
 
-import pytest
-
-from tests.browser.conftest import APP
-from tests.fixtures.fake_model import install
-
-mp = pytest.MonkeyPatch()
-client = install(mp)
-client.script(*json.loads(os.environ.get("PANOSCOPE_FAKE_REPLIES", "[]")))
-client.real_ids |= set(json.loads(os.environ.get("PANOSCOPE_FAKE_IDS", "[]")))
-
-from panoscope.agent import tools  # after the client is in place
-
-mp.setattr(tools, "_LITERATURE_SEARCH_FN", lambda q: [])   # no PubMed from a test
-
 from streamlit.web import cli
+
+from panoscope.agents.outputs import Statement
+from panoscope.cases import session
+from tests.agents.fakes import models, scripted
+from tests.browser.conftest import APP
+from tests.cases.test_session import say, yes
+
+answers = json.loads(os.environ["PANOSCOPE_FAKE_REPLIES"])
+agents = models(case_lead=scripted(*(say(*(Statement(**s) for s in a)) for a in answers)), claim_checker=yes())
+session.Models = lambda *a, **k: agents
 
 sys.argv = ["streamlit", "run", str(APP), *sys.argv[1:]]
 sys.exit(cli.main())

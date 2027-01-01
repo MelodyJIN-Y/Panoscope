@@ -14,7 +14,7 @@ The four properties, each enforced here independently:
 4. *Plots render, they do not derive.* :func:`_no_code` refuses a declaration carrying a
    callable.
 
-No plots: no workflow declares a ``PlotSpec`` yet (R4).
+No plots: a figure cannot be written as text.
 """
 
 from __future__ import annotations
@@ -66,13 +66,13 @@ class Row(Protocol):
     frame: str
 
 
-# ● measured  ◐ measured, not here  ◌ below the floor  ⊘ never measured.
+# ● measured  ◐ measured, not a marker here  ◌ below the floor  ⊘ never measured.
 # The same four glyphs and the same four labels the HTML renderer emits as entities
 # -- written again here from the four states, not imported. The cross-renderer test
 # is what holds them to the same wording.
 _GLYPH: dict[MeasuredState, tuple[str, str]] = {
     MeasuredState.OBSERVED: ("●", "observed"),
-    MeasuredState.TESTED_ABSENT: ("◐", "measured, not here"),
+    MeasuredState.TESTED_ABSENT: ("◐", "measured, not a marker here"),
     MeasuredState.UNDERPOWERED: ("◌", "too little signal"),
     MeasuredState.NEVER_MEASURED: ("⊘", "never measured"),
 }
@@ -136,15 +136,23 @@ def _number(col: ColumnSpec, value: Any) -> str:
     return _num(value, col.precision)
 
 
-def _hatch(row: Row) -> str:
-    """The cell for a row that has no number. Bracketed: not blank, not a zero.
-
-    The brackets are the terminal's hatching. A blank cell reads as *we looked and
-    found nothing*; ``[⊘ never measured]`` reads as *we could not look*, and the
-    difference is the difference between evidence and no evidence.
-    """
+def _said(row: Row) -> tuple[str, str]:
+    """The state's glyph and word. A gene on the panel was measured, also when jazzPanda gave it to no cluster."""
     glyph, label = _GLYPH[row.state]
-    return f"[{glyph} {label}]"
+    given = row.state is not MeasuredState.NEVER_MEASURED or not row.frame.startswith("detect:")
+    return glyph, label if given else "measured, given to no cluster"
+
+
+def _no_number(row: Row) -> str:
+    """The cell for a row that has no number: not blank, not a zero.
+
+    The brackets are the terminal's hatching, and they mean one thing. A blank cell
+    reads as *we looked and found nothing*; ``[⊘ never measured]`` reads as *we could
+    not look*. What was measured and is not here gets a dash, and its state in words
+    in its own column.
+    """
+    glyph, label = _said(row)
+    return f"[{glyph} {label}]" if label == _GLYPH[MeasuredState.NEVER_MEASURED][1] else "—"
 
 
 def cell_text(col: ColumnSpec, row: Row) -> str:
@@ -152,7 +160,7 @@ def cell_text(col: ColumnSpec, row: Row) -> str:
     value = row.values.get(col.key)
 
     if col.kind is ColumnKind.GLYPH:
-        glyph, label = _GLYPH[row.state]
+        glyph, label = _said(row)
         return f"{glyph} {label}"
 
     if col.kind in _NUMERIC_KINDS:
@@ -163,15 +171,18 @@ def cell_text(col: ColumnSpec, row: Row) -> str:
                 "observed; quoting one for an unmeasured thing claims more than the "
                 "measurement permits."
             )
-        if value is None or row.state in col.hatch_when:
-            return _hatch(row)
+        if value is None:
+            return _no_number(row)
         return _number(col, value)
 
     if value is None or value == "" or value == ():
         return "—"
 
+    if col.kind is ColumnKind.COVERAGE_BAR:
+        return _number(col, value)
+
     if col.kind is ColumnKind.CITATION:
-        text, href = value if isinstance(value, tuple) else (value, "")
+        text, href, *_ = value if isinstance(value, tuple) else (value, "")
         tail = href.rstrip("/").rsplit("/", 1)[-1] if href else ""
         return f"{text} ({tail})" if tail else str(text)
 
@@ -199,7 +210,7 @@ def _pad(text: str, width: int, align: str) -> str:
 # --------------------------------------------------------------------------- #
 def row_text(spec: UISpec, row: Row,
              widths: Sequence[int] = ()) -> list[str]:
-    """One row: the cell line, anchored, plus the reason line where a cell hatched.
+    """One row: the cell line, anchored, plus the reason line where there is no number.
 
     Two lines rather than a hover. The reason is the half of the hatch that says
     *why we could not look*, and a renderer that drops it leaves a row saying
@@ -212,7 +223,7 @@ def row_text(spec: UISpec, row: Row,
         for i, (col, cell) in enumerate(zip(spec.columns, cells))
     )
     out = [_anchored("  " + line.rstrip(), row.key, "row")]
-    if row.reason and any(c.startswith("[") for c in cells):
+    if row.reason and row.state in _NO_NUMBER:
         out.append(f"      reason: {row.reason}")
     return out
 
@@ -274,12 +285,11 @@ def ribbon_text(spec: UISpec, rows: Sequence[Row]) -> list[str]:
     total = len(rows)
     bar, keys = "", []
     for state in spec.coverage_ribbon.order:
-        n = sum(1 for r in rows if r.state is state)
-        if not n:
-            continue
-        bar += _FILL[state] * max(1, round(RIBBON_WIDTH * n / total))
-        glyph, label = _GLYPH[state]
-        keys.append(f"{glyph} {n} {label}")
+        said = [_said(r) for r in rows if r.state is state]
+        for glyph, label in dict.fromkeys(said):
+            n = said.count((glyph, label))
+            bar += _FILL[state] * max(1, round(RIBBON_WIDTH * n / total))
+            keys.append(f"{glyph} {n} {label}")
     return ["  " + bar, "  " + " · ".join(keys) + f" · of {total}"]
 
 

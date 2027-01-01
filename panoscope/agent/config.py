@@ -76,6 +76,14 @@ BUNDLED_DEMO_ID: str = "xenium_hbreast_sample1"
 _CURRENT_STUDY: ContextVar[Optional[Study]] = ContextVar("panoscope_study", default=None)
 
 
+def actor() -> str:
+    """Who makes the calls in this session: ``$PANOSCOPE_USER``, else the OS login.
+    Written on every decision and note, so a lab's shared store says whose call it was."""
+    import getpass
+
+    return os.environ.get("PANOSCOPE_USER") or getpass.getuser()
+
+
 def current_study() -> Study:
     """The active study. Environment is read at CALL time, never at import time."""
     s = _CURRENT_STUDY.get()
@@ -231,12 +239,12 @@ def _load_panel_gene_set() -> frozenset[str]:
 
 
 def _derive_demo_markers() -> list[str]:
-    """Top-3 on-panel markers per cluster (c1..c9) by glm_coef, in cluster order.
+    """Top-3 on-panel markers per cluster by glm_coef, in cluster order.
 
     Reads the committed tidy top-marker table (data/jazzpanda/markers_top.csv,
     already thresholded, proper columns) so DEMO_MARKERS derives from committed
     data on a fresh clone / CI. NoSig rows and off-panel genes are excluded.
-    Order within a cluster is glm_coef descending; clusters are emitted c1..c9.
+    Order within a cluster is glm_coef descending; clusters are emitted in the study's order.
     """
     if not _active_markers_csv().exists():
         raise FileNotFoundError(

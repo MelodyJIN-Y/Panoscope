@@ -8,7 +8,6 @@ PMID/DOI is ever stated (no network). Each carries the live answer's
 
 Public API
 ----------
-- :func:`fallback_opening`, the pre-baked opening interpretation for a cluster.
 - :func:`fallback_answer`, a canned answer for a recognized demo-beat question,
   or ``None`` when nothing matches (the caller then uses the generic fallback).
 - :func:`generic_fallback`, the last-resort grounded template for any cluster.
@@ -24,7 +23,7 @@ from dataclasses import replace
 
 from typing import Optional
 
-from panoscope.agent import discriminate
+from panoscope.agent import annotation, discriminate
 from panoscope.agent.types import (
     AgentResponse,
     ClusterVerdict,
@@ -141,25 +140,13 @@ def _computed_call_prefix(cluster: str, shown: str) -> str:
     if not shown or shown == computed:
         return ""
     why = ("" if annotation.canonical_markers(shown)
-           else f", for which this study's annotation carries no canonical "
-                f"marker set")
+           else ", for which this study's annotation carries no canonical "
+                "marker set")
     return (f"Your call for {cluster} is {shown}{why}. The rival check below "
             f"reads the computed call, {computed}. ")
 
 
-def _whose_call(cluster: str, shown: str) -> str:
-    """" -- your call, replacing the computed X" when the biologist overrode it.
-
-    Empty when the shown call IS the computed one, so an unedited cluster reads
-    exactly as it always did.
-    """
-    computed = computed_call(cluster)
-    if not shown or shown == computed:
-        return ""
-    return f" (your call, replacing the computed {computed})"
-
-
-def _not_called(v: ClusterVerdict, opening: bool = False) -> AgentResponse:
+def _not_called(v: ClusterVerdict) -> AgentResponse:
     """A unit with no band: no confidence word and no re-check -- there is no claim."""
     who = ("is not yet called" if v.cell_type == NOT_YET_CALLED
            else f"is your call, {v.cell_type}, which the build had no label to assess")
@@ -167,81 +154,7 @@ def _not_called(v: ClusterVerdict, opening: bool = False) -> AgentResponse:
         text=(f"{v.cluster} {who}: there is no band and nothing to re-check. The "
               "markers table lists what was measured here; the call is yours."),
         sources=(), verify=False, grounding=_sidecar((), ()),
-        used_fallback=True, opening=opening,
-    )
-
-
-# --------------------------------------------------------------------------- #
-# Opening interpretation fallback
-# --------------------------------------------------------------------------- #
-def fallback_opening(cluster: str) -> AgentResponse:
-    """Pre-baked opening interpretation for ``cluster`` (call, confidence, drivers).
-
-    Built from :func:`agent.compose.composed_verdict_for` (override applied). Cites
-    no literature; the live loop fills PMIDs.
-
-    KeyError if ``cluster`` is unknown (propagated from the verdict engine).
-    """
-    v = composed_verdict_for(cluster)
-    if not v.confidence:
-        return _not_called(v, opening=True)
-    op = v.opening
-    drivers = op.driving_markers
-    notes = op.offpanel_notes
-    # The biologist's call WITH the tension visible: say whose call it is and what
-    # the method produced, never a silent swap.
-    whose = _whose_call(cluster, op.cell_type)
-
-    if drivers:
-        lead = (
-            f"{op.cluster} reads as {op.cell_type}{whose}, {op.confidence} "
-            f"confidence, driven by {_driver_phrase(drivers)}."
-        )
-    else:
-        lead = (
-            f"{op.cluster} reads as {op.cell_type}{whose}, {op.confidence} "
-            f"confidence; no canonical marker drives the call, so re-check this."
-        )
-
-    verify_line = (
-        " verify=TRUE, the signal is thin, re-check this call."
-        if op.verify
-        else ""
-    )
-    offpanel_line = _offpanel_line(notes, op.cell_type)
-
-    text = lead + offpanel_line + verify_line
-
-    sources = _marker_sources(drivers) + _offpanel_sources(notes)
-    sidecar = _sidecar(drivers, notes)
-
-    # Proactive "what would settle it": append only when there is a genuine rival
-    # to name — a shaky call (verify) or real mixed signal (a rival marker peaks
-    # here). Deterministic + grounded, so it survives with no network.
-    d = discriminate.discriminate(cluster)
-    if d.alt_B is not None and (op.verify or d.b_here):
-        text += discriminate.settle_line(d)
-        d_sources, d_numbers, d_markers = _discrimination_grounding(d, include_support=False)
-        sources = sources + d_sources
-        sidecar = GroundingSidecar(
-            numbers=sidecar.numbers + d_numbers,
-            markers=sidecar.markers + d_markers,
-            pmids=sidecar.pmids,
-            notes_used=sidecar.notes_used,
-        )
-
-    pin = drivers[0].gene if drivers else None
-
-    return AgentResponse(
-        text=text,
-        sources=sources,
-        verify=op.verify,
-        grounding=sidecar,
-        pin_marker=pin,
-        citations=(),
-        note_written=None,
         used_fallback=True,
-        opening=True,
     )
 
 
@@ -403,26 +316,13 @@ def _offpanel_answer(v: ClusterVerdict) -> Optional[AgentResponse]:
 # --------------------------------------------------------------------------- #
 # "What would settle it" — the discriminator, as a grounded fallback answer
 # --------------------------------------------------------------------------- #
-# Free-text cell-type hints -> canonical map key. Ordered: 'myoepithelial' is
-# checked before generic terms so it wins over a bare 'epithelial'-like match.
-_TYPE_HINTS: tuple[tuple[str, str], ...] = (
-    ("myoepithelial", "Myoepithelial"),
-    ("tumor", "Tumor"),
-    ("tumour", "Tumor"),
-    ("fibroblast", "Stromal"),
-    ("stromal", "Stromal"),
-    ("caf", "Stromal"),
-    ("macrophage", "Macrophages"),
-    ("tam", "Macrophages"),
-    ("t cell", "T_Cells"),
-    ("t-cell", "T_Cells"),
-    ("b cell", "B_Cells"),
-    ("b-cell", "B_Cells"),
-    ("endothelial", "Endothelial"),
-    ("endothelium", "Endothelial"),
-    ("dendritic", "Dendritic"),
-    ("mast", "Mast_Cells"),
-)
+def _type_hints() -> tuple[tuple[str, str], ...]:
+    """Free-text hint -> annotated cell type, from the study: each annotated type's own
+    name, then its reference-view synonyms (the source ``discriminate`` resolves from)."""
+    types = annotation.all_canonical()
+    own = [(t.lower().replace("_", " ").removesuffix("s"), t) for t in types]
+    syn = [(s.lower(), t) for s, t in annotation._view().synonyms() if t in types]
+    return tuple(own + syn)
 
 
 def _alts_from_query(query: str) -> list[str]:
@@ -436,7 +336,7 @@ def _alts_from_query(query: str) -> list[str]:
     # Word boundaries, not substrings: "t cell" is inside "mast cells".
     q = (query or "").lower()
     out: list[str] = []
-    for hint, key in _TYPE_HINTS:
+    for hint, key in _type_hints():
         if key in out:
             continue
         if _names_type(q, hint):
@@ -446,7 +346,9 @@ def _alts_from_query(query: str) -> list[str]:
 
 def _names_type(q: str, hint: str) -> bool:
     """Whether lower-cased ``q`` names ``hint`` as a word (optional plural). Shared by every caller."""
-    return bool(re.search(rf"(?<![a-z0-9]){re.escape(hint)}s?(?![a-z0-9])", q))
+    # A space in the hint also matches a hyphen: "t cell" names "t-cells".
+    words = re.escape(hint).replace(r"\ ", "[ -]")
+    return bool(re.search(rf"(?<![a-z0-9]){words}s?(?![a-z0-9])", q))
 
 
 # "c1 is Hepatocytes, not Tumor": the rival named in a pushback, so an unknown rival
@@ -484,15 +386,13 @@ def _contrasted_rival(query: str) -> Optional[str]:
     return None if rival.lower() in _NOT_A_TYPE else rival
 
 
-def _discrimination_grounding(d, include_support: bool = True):
+def _discrimination_grounding(d):
     """Grounded (sources, numbers, marker-vocab) for a Discrimination.
 
     Numbers are attached ONLY to markers that peak in this cluster (supporting_A /
     b_here); elsewhere / off-panel markers contribute vocabulary but no statistic.
-    ``include_support=False`` omits supporting_A (used when the caller already
-    grounded the drivers, e.g. the opening).
     """
-    numbered = (*(d.supporting_A if include_support else ()), *d.b_here)
+    numbered = (*d.supporting_A, *d.b_here)
     numbers: list[tuple[str, str, float]] = []
     for m in numbered:
         numbers.append((m.gene, "glm_coef", float(m.glm_coef)))
@@ -500,7 +400,7 @@ def _discrimination_grounding(d, include_support: bool = True):
     marker_names = tuple(
         m.gene
         for m in (
-            *(d.supporting_A if include_support else ()),
+            *d.supporting_A,
             *d.b_here,
             *d.b_elsewhere,
             *d.offpanel_absent,
@@ -515,8 +415,8 @@ def _discrimination_grounding(d, include_support: bool = True):
         )
         for m in numbered
     ) + tuple(
-        Source(kind="panel", ref=m.gene, value="off-panel", detail="off-panel — never measured")
-        for m in d.offpanel_absent
+        Source(kind="panel", ref=g, value="off-panel", detail=discriminate._unusable([g], why))
+        for genes, why in discriminate._by_reason(m.gene for m in d.offpanel_absent) for g in genes
     )
     return sources, tuple(numbers), marker_names
 
@@ -529,7 +429,7 @@ def _settle_answer(v: ClusterVerdict, query: str) -> AgentResponse:
     off-panel genes (never recommends an experiment), and always clears the floor.
     """
     q = (query or "").lower()
-    named = [(hint, key) for hint, key in _TYPE_HINTS if _names_type(q, hint)]
+    named = [(hint, key) for hint, key in _type_hints() if _names_type(q, hint)]
     distinct = [key for hint, key in named if key != v.cell_type]
     if distinct:
         alt = distinct[0]
@@ -544,7 +444,7 @@ def _settle_answer(v: ClusterVerdict, query: str) -> AgentResponse:
         same = [hint for hint, key in named if key == v.cell_type]
         alt = same[0] if same else None
     d = discriminate.discriminate(v.cluster, alt)
-    sources, numbers, marker_names = _discrimination_grounding(d, include_support=True)
+    sources, numbers, marker_names = _discrimination_grounding(d)
     sidecar = GroundingSidecar(numbers=numbers, markers=marker_names, pmids=(), notes_used=())
     pin = d.supporting_A[0].gene if d.supporting_A else None
     return AgentResponse(
@@ -557,7 +457,6 @@ def _settle_answer(v: ClusterVerdict, query: str) -> AgentResponse:
         citations=(),
         note_written=None,
         used_fallback=True,
-        opening=False,
         tools_used=("discriminate_call",),  # so the UI shows the rival-test fired offline too
     )
 
@@ -702,7 +601,6 @@ def withheld(query: str, cluster: str) -> AgentResponse:
 
 __all__ = [
     "withheld",
-    "fallback_opening",
     "fallback_answer",
     "generic_fallback",
     "match",

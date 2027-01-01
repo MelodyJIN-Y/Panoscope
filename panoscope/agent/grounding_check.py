@@ -25,8 +25,11 @@ is that gate. It is deliberately paranoid and it is INDEPENDENT OF THE SIDECAR:
 If the checker cannot positively confirm a claim traces to source, the claim is a
 violation and the answer is rejected (``ok == False``). Fail closed, never open.
 
-The only numeric source of truth is ``agent.data.get_marker``; this module never
-reads a data file directly and never writes.
+Numbers come from three places and nowhere else: ``agent.data.get_marker`` for the
+marker statistics, ``agent.enrichment`` for a program's score, q and panel coverage,
+and the capability frames for part-of-whole counts. A statistic with no source wired
+here (a fold change, a q with no program named) is unverifiable and fails closed.
+This module never reads a data file directly and never writes.
 """
 
 from __future__ import annotations
@@ -110,6 +113,48 @@ _STAT_VALUE_RE = re.compile(
 #: gene attached, so an orphan number is not silently dropped.
 _STAT_BIND_WINDOW = 60
 
+# --------------------------------------------------------------------------- #
+# Numbers that are not a marker statistic: programs, contrasts, frame counts
+# --------------------------------------------------------------------------- #
+_SCI_NUMBER = r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_JOIN = r"[\s:=,()\-]*(?:of|at|is|was|=)?[\s:=,()\-]*"
+
+# A program's score or q. No comparator in ``_JOIN``, so a threshold ("q < 0.05")
+# is not read as a value.
+_PROGRAM_STAT_RE = re.compile(
+    rf"(?P<stat>test[\s_-]*statistic|cgst[\s_-]*z|z[\s-]*score|\bz\b|enrichment\s+score"
+    rf"|q[\s_-]*value|\bq\b|p[\s_-]*adj\w*|adjusted\s+p(?:[\s-]*value)?|\bFDR\b)"
+    rf"{_JOIN}(?P<value>{_SCI_NUMBER})\b",
+    re.IGNORECASE,
+)
+_Q_STAT_RE = re.compile(r"^(?:q|p|adjusted|fdr)", re.IGNORECASE)
+
+# A contrast statistic. No DE table is wired to this gate yet, so every one of these
+# is unverifiable. ponytail: fail closed on all of them; resolve against the DE
+# evidence when the Contrasts surface exists and something can say them truthfully.
+_CONTRAST_STAT_RE = re.compile(
+    rf"(?P<stat>log\s*2?[\s_-]*(?:fc|fold[\s-]*change)|fold[\s-]*change)"
+    rf"{_JOIN}(?P<value>{_SCI_NUMBER})\b",
+    re.IGNORECASE,
+)
+
+# "18 of 200 panel genes", "5/100 set genes", "panel 5/100", "1200 of 158379 cells".
+# Genes need a frame word in front, so "2 of 3 leading-edge genes" is left alone.
+_PART_WHOLE_RE = re.compile(
+    r"(?<![\w./-])(?P<k>\d+)\s*(?:/|of(?:\s+the)?|out\s+of(?:\s+the)?)\s*(?P<n>\d+)"
+    r"(?:-gene)?\s+(?P<noun>(?:on-panel\s+|panel\s+|set\s+|measured\s+)+genes?|cells?)\b"
+    r"|\bpanel\s+(?P<k2>\d+)\s*/\s*(?P<n2>\d+)\b",
+    re.IGNORECASE,
+)
+_PERCENT_RE = re.compile(
+    r"(?P<p>\d+(?:\.\d+)?)\s*%\s+of\s+(?:the\s+|all\s+)?"
+    r"(?P<noun>cells|panel(?:\s+genes)?)\b",
+    re.IGNORECASE,
+)
+# A gene-set id as the collections write it: HALLMARK_G2M_CHECKPOINT.
+_SET_TOKEN_RE = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
+_CLUSTER_TOKEN_RE = re.compile(r"\b[cC]\d+\b")
+
 # PMID: "PMID:12345678", "PMID 12345678", "PMID12345678".
 _PMID_RE = re.compile(r"\bPMID[:\s]*?(\d{4,9})\b", re.IGNORECASE)
 
@@ -172,9 +217,11 @@ _NEVER_MEASURED_RE = re.compile(
     r"\b(?:never\s+measured|not\s+measured|was\s+not\s+measured|never_measured"
     r"|off[-\s]?panel|not\s+on\s+the\s+panel|not\s+in\s+the\s+panel"
     r"|outside\s+the\s+(?:panel|frame)|out\s+of\s+frame|not\s+in\s+frame"
-    r"|not\s+in\s+the\s+(?:capability\s+)?frame|no\s+marker\s+row"
+    r"|missing\s+from\s+the\s+panel|no\s+(?:usable\s+)?signal|(?:does\s+not|cannot)\s+rule\s+out"
+    r"|not\s+in\s+the\s+(?:capability\s+)?frame|no\s+marker\s+row|to\s+no\s+cluster"
     r"|argues?\s+nothing|says?\s+nothing|nothing\s+follows|tells\s+us\s+nothing"
     r"|no\s+evidence|not\s+evidence|cannot\s+argue|does\s+not\s+argue"
+    r"|(?:not|no)\s+(?:(?:count|speak|weigh|tell)|(?:an?\s+|any\s+)?(?:argument|point|reason))\s+(?:against|to\s+doubt)"
     r"|uninformative|not\s+informative|underpowered|below\s+the\s+floor)\b",
     re.IGNORECASE,
 )
@@ -182,9 +229,9 @@ _NEVER_MEASURED_RE = re.compile(
 # --------------------------------------------------------------------------- #
 # Fabricated absence -- the SAME rule, the other direction
 # --------------------------------------------------------------------------- #
-# The inverse: "never measured" said of a gene the panel measured AND that produced
-# usable signal -- an invented limitation. TESTED_ABSENT phrasing is not a frame
-# claim and never matches; a no-signal gene really was unmeasurable and is left alone.
+# The inverse: "never measured" said of a gene that is on the panel -- an invented
+# limitation. TESTED_ABSENT phrasing is not a frame claim and never matches. A gene that
+# jazzPanda gave to no cluster was measured like any other, and its cells may well hold it.
 # Scope is a CLAUSE; a clause naming no gene is a CATEGORY claim, resolved through
 # this study's own annotation.
 #
@@ -223,6 +270,10 @@ _FRAME_CLAIM_RE = re.compile(
     r"|out\s+of\s+frame|not\s+in\s+(?:the\s+)?(?:capability\s+)?frame)",
     re.IGNORECASE,
 )
+
+# "Several mast cell markers were not measured" is a claim about some of them, and true when any is off the panel.
+_SOME_OF_THEM_RE = re.compile(
+    r"\b(?:some|several|most|many|few|one|two|three|four|that\s+w(?:ere|as)\s+not|of\s+the)\b", re.IGNORECASE)
 
 # A category claim has to be ABOUT the measurement to count. "Stromal markers
 # were not measured" is one; "this is not stromal" is not.
@@ -301,9 +352,17 @@ class SourceIndex:
     """
 
     # -- gene identity ------------------------------------------------------ #
+    @staticmethod
+    def _row(gene: str) -> Any:
+        """The marker row of ``gene``, or None. A study may hold another method's markers and no jazzPanda table."""
+        try:
+            return data.get_marker(gene)
+        except FileNotFoundError:
+            return None
+
     def is_modeled(self, gene: str) -> bool:
         """True iff jazzPanda has a marker row for ``gene`` (case-insensitive)."""
-        return data.get_marker(gene) is not None
+        return self._row(gene) is not None
 
     def is_on_panel(self, gene: str) -> bool:
         """True iff ``gene`` is on the measured panel (the absence primitive)."""
@@ -317,15 +376,14 @@ class SourceIndex:
         return self.is_modeled(gene) or self.is_on_panel(gene)
 
     def is_detectable(self, gene: str) -> bool:
-        """True iff ``gene`` produced usable spatial signal -- the SECOND gene frame.
+        """True iff jazzPanda gave ``gene`` to a cluster -- the SECOND gene frame.
 
         The panel is one capability frame and detectability is another: 49 of the
-        demo's 280 panel genes carry the ``NoSig`` sentinel and were genuinely
-        unmeasurable here. A sentence calling one of those unmeasured is true, so
-        the fabricated-absence pass asks this as well as ``is_on_panel`` before
-        it calls anything false. False when there is no marker row at all.
+        demo's 280 panel genes carry the ``NoSig`` sentinel. They were measured, and
+        still nothing follows from their absence. False when there is no marker row
+        at all.
         """
-        row = data.get_marker(gene)
+        row = self._row(gene)
         if row is None:
             return False
         return not is_no_signal(row.get("top_cluster", ""))
@@ -350,7 +408,7 @@ class SourceIndex:
         """Return the real value of ``stat`` for ``gene``, or None if unavailable."""
         if stat not in _GROUNDABLE_STATS:
             return None
-        row = data.get_marker(gene)
+        row = self._row(gene)
         if row is None:
             return None
         # A no-signal row carries 0.0 stats; no number for an unmeasured gene, as
@@ -377,6 +435,51 @@ class SourceIndex:
         return _close(value, truth, _places(repr(value)))
 
 
+    # -- programs and frame counts ------------------------------------------ #
+    def programs(self) -> dict[str, dict[str, Any]]:
+        """``gene_set -> {cluster: PathwayEvidence}`` for every set the method tested.
+        Empty when the study has no enrichment result, so every program number in
+        such a study is unverifiable."""
+        try:
+            from panoscope.agent import enrichment
+
+            out: dict[str, dict[str, Any]] = {}
+            for ce in map(enrichment.load_or_compute, cfg.CLUSTER_ORDER):   # what the pages show
+                for prog in ce.all_tested:
+                    out.setdefault(prog.gene_set, {})[ce.cluster] = prog
+            return out
+        except Exception:
+            return {}
+
+    def set_prefixes(self) -> tuple[str, ...]:
+        """The id prefixes of the collections a set can come from (``HALLMARK_``)."""
+        from panoscope.agent.enrichment import _COLLECTION_BY_SET_PREFIX
+
+        return tuple(prefix for prefix, _ in _COLLECTION_BY_SET_PREFIX)
+
+    def gene_pairs(self, clusters: tuple[str, ...]) -> set[tuple[int, int]]:
+        """Every (part, whole) gene count the frames and the marker table define:
+        no-signal and usable genes of the panel, and each cluster's marker count."""
+        try:
+            panel = int(len(data.load_panel()))
+            markers = data.load_markers()
+            nosig = int(markers["top_cluster"].map(is_no_signal).sum())
+            usable = int(len(markers)) - nosig
+            parts = {nosig, usable, panel - nosig}
+            parts |= {int(len(data.get_cluster_markers(c))) for c in clusters}
+            return {(k, n) for k in parts for n in (panel, usable)}
+        except Exception:
+            return set()
+
+    def cell_counts(self) -> dict[str, int]:
+        """Cells per cluster, from the per-cell table."""
+        try:
+            return {str(k): int(v) for k, v in
+                    data.load_cells()["cluster"].value_counts().items()}
+        except Exception:
+            return {}
+
+
 def _places(shown: str) -> int:
     """Decimal places a number was written with ("21.40" -> 2, "21" -> 0)."""
     return len(shown.partition(".")[2])
@@ -385,6 +488,14 @@ def _places(shown: str) -> int:
 def _close(stated: float, truth: float, places: int) -> bool:
     """True iff ``stated`` is ``truth`` rounded to ``places`` decimals."""
     return abs(stated - truth) <= 0.5 * 10.0 ** -places + _FLOAT_SLACK
+
+
+def _matches_as_written(shown: str, truth: float) -> bool:
+    """True iff ``shown`` ("9.46", "1.1e-09") is ``truth`` at the precision it shows."""
+    mantissa, _, exponent = shown.lower().partition("e")
+    half = 0.5 * 10.0 ** (int(exponent or 0) - _places(mantissa))
+    slack = 0.0 if exponent else _FLOAT_SLACK   # an absolute slack would swallow 1e-30
+    return abs(float(shown) - truth) <= half * (1 + 1e-9) + slack
 
 
 # --------------------------------------------------------------------------- #
@@ -681,6 +792,7 @@ class GroundingChecker:
 
         violations: list[Violation] = []
         violations += self._check_numbers(claims)
+        violations += self._check_other_numbers(text, cluster_ctx)
         violations += self._check_markers(claims)
         violations += self._check_citations(claims)
         violations += self._check_notes(claims, cluster_ctx, allowed_notes)
@@ -756,6 +868,109 @@ class GroundingChecker:
                         expected=f"{c.stat}={truth}",
                     )
                 )
+        return out
+
+    # -- program, contrast and count numbers -------------------------------- #
+    def _check_other_numbers(self, text: str, cluster_ctx: Optional[str]) -> list[Violation]:
+        """Numbers that are not a marker statistic, sentence by sentence.
+
+        A program's score, q and K/N must be the record's, for the gene set named in
+        the same sentence and the cluster the sentence (or the turn) is about. A set
+        id no record holds is invented. A contrast statistic has no source here. A
+        part-of-whole count of panel genes or cells must be one the frames define.
+        Anything in these shapes that cannot be resolved is a violation: fail closed.
+        """
+        masked = _mask_spans(text, (_PMID_RE, _PMCID_RE, _DOI_RE, _NOTE_REF_RE,
+                                    _CLAIM_REF_RE, _EDGE_REF_RE))
+        out: list[Violation] = []
+        programs = self._src.programs()
+        prefixes = self._src.set_prefixes()
+        pretty = {name.replace(pre, "").replace("_", " ").lower(): name
+                  for name in programs for pre in prefixes if name.startswith(pre)}
+        known_clusters = {c.lower() for c in cfg.KNOWN_CLUSTERS}
+        flagged: set[str] = set()
+
+        def bad(kind: str, detail: str, ref: str = "", claimed: str = "") -> None:
+            out.append(Violation(kind=kind, severity="CRITICAL", detail=detail,
+                                 ref=ref, claimed=claimed))
+
+        for sentence in _SENTENCE_SPLIT_RE.split(masked):
+            # Which sets this sentence names, by position.
+            mentions: list[tuple[int, str]] = []
+            for m in _SET_TOKEN_RE.finditer(sentence):
+                if m.group(0).startswith(prefixes):
+                    mentions.append((m.start(), m.group(0)))
+            low = sentence.lower()
+            for words, name in pretty.items():
+                for m in re.finditer(rf"\b{re.escape(words)}\b", low):
+                    mentions.append((m.start(), name))
+            mentions.sort()
+            for _, name in mentions:
+                if name not in programs and name not in flagged:
+                    flagged.add(name)
+                    bad("program", f"{name} is not a gene set in this study's "
+                                   "enrichment result", ref=name)
+
+            named = tuple(c.lower() for c in _CLUSTER_TOKEN_RE.findall(sentence)
+                          if c.lower() in known_clusters)
+            clusters = named or ((cluster_ctx,) if cluster_ctx else tuple(sorted(known_clusters)))
+
+            def bound(at: int) -> Optional[str]:
+                before = [name for pos, name in mentions if pos < at]
+                if before:
+                    return before[-1]
+                return mentions[0][1] if len({n for _, n in mentions}) == 1 else None
+
+            for m in _PROGRAM_STAT_RE.finditer(sentence):
+                stat, shown = m.group("stat"), m.group("value")
+                name = bound(m.start())
+                if name is None:
+                    bad("unverifiable", f"'{m.group(0)}' names no gene set in its sentence, "
+                                        "so it cannot be traced to a record", claimed=m.group(0))
+                    continue
+                if name not in programs:
+                    continue                      # the invented set is already reported
+                field = "q_value" if _Q_STAT_RE.match(stat) else "score"
+                truths = [getattr(programs[name][c], field) for c in clusters
+                          if c in programs[name]]
+                truths = [t for t in truths if t is not None]
+                if not any(_matches_as_written(shown, float(t)) for t in truths):
+                    bad("number" if truths else "unverifiable",
+                        f"{name} {stat} stated as {shown} but the enrichment record has "
+                        f"{truths or 'no value for ' + ', '.join(clusters)}",
+                        ref=name, claimed=f"{stat}={shown}")
+
+            for m in _CONTRAST_STAT_RE.finditer(sentence):
+                bad("unverifiable", f"'{m.group(0)}' is a contrast statistic and no "
+                                    "differential-expression source is wired to this gate",
+                    claimed=m.group(0))
+
+            for m in _PART_WHOLE_RE.finditer(sentence):
+                k = int(m.group("k") or m.group("k2"))
+                n = int(m.group("n") or m.group("n2"))
+                noun = (m.group("noun") or "panel genes").lower()
+                if noun.startswith("cell"):
+                    cells = self._src.cell_counts()
+                    allowed = {(v, sum(cells.values())) for v in cells.values()}
+                else:
+                    sets = [name for _, name in mentions if name in programs] or list(programs)
+                    allowed = {(programs[s][c].genes_scored, programs[s][c].set_size_full)
+                               for s in sets for c in clusters if c in programs[s]}
+                    allowed |= self._src.gene_pairs(clusters)
+                if (k, n) not in allowed:
+                    bad("number", f"'{m.group(0)}' is not a count the panel, the marker "
+                                  "table or an enrichment record holds", claimed=m.group(0))
+
+            for m in _PERCENT_RE.finditer(sentence):
+                if m.group("noun").lower().startswith("cell"):
+                    cells = self._src.cell_counts()
+                    pairs = {(v, sum(cells.values())) for v in cells.values()}
+                else:
+                    pairs = self._src.gene_pairs(clusters)
+                if not any(n and _matches_as_written(m.group("p"), 100.0 * k / n)
+                           for k, n in pairs):
+                    bad("number", f"'{m.group(0)}' is not a share the frames define",
+                        claimed=m.group(0))
         return out
 
     # -- marker existence --------------------------------------------------- #
@@ -979,7 +1194,7 @@ class GroundingChecker:
         evidence against anything." The numeric passes cannot see this one -- the
         sentence carries no number -- so the frame is consulted directly.
 
-        Only an entity the frame says was NEVER MEASURED is flagged. A gene that
+        Only an entity that a frame refuses is flagged. A gene that
         is on the panel and was tested and not reported is ``TESTED_ABSENT``, and
         its absence is the productive half of the lattice: it argues, and this
         pass must never touch it.
@@ -988,19 +1203,19 @@ class GroundingChecker:
             return []
         out: list[Violation] = []
         for a in claims.absences:
-            # In the frame means DETECTABLE (marker row AND usable signal), not
+            # In the frame means DETECTABLE (given to a cluster), not
             # merely modeled: a NoSig gene's absence is not evidence either.
             if self._src.is_detectable(a.entity):
                 continue
-            why = ("is on the panel but produced no usable signal here"
-                   if self._src.is_on_panel(a.entity)
-                   else "is not on the panel")
+            why = ("was left out of this analysis" if a.entity.upper() in cfg.current_study().left_out
+                   else "is not on this panel" if not self._src.is_on_panel(a.entity)
+                   else "was measured, but jazzPanda gave it to no cluster" if self._src.is_modeled(a.entity)
+                   else "was measured, but this study has no jazzPanda result for it")
             out.append(Violation(
                 kind="panel_absence",
                 severity="CRITICAL",
                 detail=(
-                    f"{a.entity} {why}, so it is not in the capability frame "
-                    f"(never measured here) and its absence is not evidence for "
+                    f"{a.entity} {why}. Its absence is not evidence for "
                     f"or against anything; the sentence reasons from it anyway"
                 ),
                 ref=a.entity,
@@ -1018,11 +1233,11 @@ class GroundingChecker:
         pass above gives: the word lists find a candidate, the frame decides.
         Two shapes, because the prose comes in two:
 
-        * the clause NAMES genes -- every named gene that is on the panel AND
-          detectable makes the claim false, and those genes are the proof;
+        * the clause NAMES genes -- every named gene that is on the panel
+          makes the claim false, and those genes are the proof;
         * the clause names no gene -- the claim is about a CATEGORY, so this
           study's annotation supplies the category's canonical markers and the
-          claim is false if any of them is on the panel and detectable.
+          claim is false if any of them is on the panel.
 
         A category clause is only read when no gene is named, so "MS4A2, TPSB2 --
         canonical Mast_Cells markers -- are off-panel" is answered by its genes
@@ -1039,8 +1254,7 @@ class GroundingChecker:
             ]
             if named:
                 for gene in named:
-                    if not (self._src.is_on_panel(gene)
-                            and self._src.is_detectable(gene)):
+                    if not self._src.is_on_panel(gene):
                         continue
                     if (gene, clause) in seen:
                         continue
@@ -1049,8 +1263,8 @@ class GroundingChecker:
                         kind="fabricated_absence",
                         severity="CRITICAL",
                         detail=(
-                            f"{gene} is on the measured panel and produced usable "
-                            f"signal; the sentence declares it unmeasured, which "
+                            f"{gene} is on the panel, so it was measured; "
+                            f"the sentence declares it unmeasured, which "
                             f"invents a limitation the assay does not have"
                         ),
                         ref=gene,
@@ -1058,7 +1272,7 @@ class GroundingChecker:
                         expected=f"{gene} is in the capability frame (measured here)",
                     ))
                 continue
-            if not _MEASURED_NOUN_RE.search(clause):
+            if not _MEASURED_NOUN_RE.search(clause) or _SOME_OF_THEM_RE.search(clause):
                 continue
             for cell_type, markers in _measured_types(clause, self._src).items():
                 if (cell_type, clause) in seen:
@@ -1069,7 +1283,7 @@ class GroundingChecker:
                     severity="CRITICAL",
                     detail=(
                         f"{cell_type} markers {', '.join(markers)} are on the "
-                        f"measured panel and produced usable signal; the sentence "
+                        f"panel, so they were measured; the sentence "
                         f"declares the category unmeasured"
                     ),
                     ref=cell_type,
@@ -1086,7 +1300,7 @@ def _measured_types(clause: str, src: "SourceIndex") -> dict[str, tuple[str, ...
     """Cell types this clause names that the study DID measure markers for.
 
     Vocabulary derived from this study's annotation; word-boundary match ("mast
-    cells" contains "t cell"). A type with no detectable canonical marker is
+    cells" contains "t cell"). A type with no canonical marker on the panel is
     omitted: the clause may be true for it, and this gate never guesses.
     """
     low = clause.replace("_", " ").lower()
@@ -1099,7 +1313,7 @@ def _measured_types(clause: str, src: "SourceIndex") -> dict[str, tuple[str, ...
             continue
         in_frame = tuple(
             g for g in annotation.canonical_markers(cell_type)
-            if src.is_on_panel(g) and src.is_detectable(g)
+            if src.is_on_panel(g)
         )
         if in_frame:
             out[cell_type] = in_frame

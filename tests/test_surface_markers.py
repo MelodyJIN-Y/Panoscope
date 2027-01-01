@@ -22,7 +22,7 @@ import inspect
 import pytest
 
 from panoscope.types.measured import MeasuredState
-from panoscope.types.uispec import DegradedUpward
+from panoscope.types.uispec import ColumnKind, DegradedUpward
 from panoscope.ui import evidence_table as et
 from panoscope.ui import surface
 from panoscope.workflows import enrichment as enrichment_workflow
@@ -36,7 +36,13 @@ PATHWAYS = enrichment_workflow.WORKFLOW.uispec()
 UNIT_WITH_ABSENCES = "c2"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(autouse=True)
+def the_call_has_been_asked_for(monkeypatch):
+    """What a hidden call leads one to expect is held back with it: ``tests/ui/test_markers.py``."""
+    monkeypatch.setattr(et.da, "hidden", frozenset)
+
+
+@pytest.fixture
 def rows():
     built = et.unit_build(UNIT_WITH_ABSENCES)
     assert built is not None, "the demo study must produce a record for c2"
@@ -79,7 +85,7 @@ def test_off_panel_and_undetected_are_different_blocks_and_say_so(rows):
     """NEVER_MEASURED is two different sentences, and one header must not pick one.
 
     The marker table read "NEVER MEASURED - 49 off panel" for 49 genes that are all
-    ON the 280-gene panel: they were probed and produced no usable spatial signal.
+    ON the 280-gene panel: they were measured, and jazzPanda gave them to no cluster.
     Seven of the nine demo clusters showed it, and c1's genuinely off-panel count is
     zero. ``platforms/xenium.py`` names that collapse as the four-states-into-a-
     boolean mistake one layer down; this pins the split that prevents it.
@@ -96,10 +102,10 @@ def test_off_panel_and_undetected_are_different_blocks_and_say_so(rows):
         "the 'off panel' block holds a row refused by some other frame"
     )
     assert all(r.frame.startswith("detect:") for r in undetected), (
-        "the 'no usable signal' block holds a row refused by some other frame"
+        "the 'given to no cluster' block holds a row refused by some other frame"
     )
     assert "off panel" in by_key["never_measured"].label_template
-    assert "off panel" not in by_key["undetected"].label_template
+    assert by_key["undetected"].label_template.startswith("MEASURED, GIVEN TO NO CLUSTER")
     assert undetected, "the demo study has undetectable genes; they must have a block"
 
 
@@ -166,8 +172,10 @@ def test_the_header_and_the_rows_use_the_same_grid(rows):
 
     # The track COUNT must match too -- the 19ed6bd shape, where the header was one
     # column narrower than every non-observed row.
-    n = len(re.findall(r"minmax\(", header))
-    assert n == len(MARKERS.columns), f"header declares {n} of {len(MARKERS.columns)}"
+    # A sentence is no column of the grid: it stands under its row, across the whole width.
+    n, beside = len(re.findall(r"minmax\(", header)), [c for c in MARKERS.columns if c.kind is not ColumnKind.CITATION]
+    assert n == len(beside), f"header declares {n} of {len(beside)}"
+    assert all(len(re.findall(r"minmax\(", surface.row_html(MARKERS, row))) == n for row in rows[:5])
 
     src = inspect.getsource(surface.render_surface)
     assert "column_header_html(spec, skip_first=pinnable)" not in src, (
@@ -186,7 +194,7 @@ def test_the_never_measured_cells_hatch_and_name_the_frame_that_refused_them(row
         # The frame is named, not implied: "never measured" without which frame
         # refused it is the blank row with extra words. WHICH frame refused it is
         # the point: `panel:` means the gene was never probed, `detect:` means it
-        # was probed and produced no usable spatial signal, and those are different
+        # was measured and given to no cluster, and those are different
         # facts to a biologist -- so this asserts a real declared frame is named,
         # not one hardcoded prefix.
         assert any(f"frame {name}" in row.reason for name in declared), row.reason
@@ -229,7 +237,7 @@ def test_an_empty_canonical_list_never_claims_every_canonical_marker_is_on_panel
     rows = [r for r in et.rows_for("c1", built)
             if r.state is not MeasuredState.NEVER_MEASURED]
     html = surface.table_html(et.spec_for(built), rows)
-    assert "NEVER MEASURED - 0 off panel" in html
+    assert "NEVER MEASURED - off panel" in html
     assert "every canonical marker for this label is on panel" not in html
     assert "not in reference data for this tissue" in html
 
@@ -237,8 +245,8 @@ def test_an_empty_canonical_list_never_claims_every_canonical_marker_is_on_panel
 @pytest.mark.req("UI-2.3-06")
 def test_the_ribbon_counts_every_state_against_the_unit_total(rows):
     html = surface.ribbon_html(MARKERS, rows)
-    n_never = sum(1 for r in rows if r.state is MeasuredState.NEVER_MEASURED)
-    assert f"{n_never} never measured" in html
+    off, given = (sum(1 for r in rows if r.state is MeasuredState.NEVER_MEASURED and r.frame.startswith(f)) for f in ("panel:", "detect:"))
+    assert (off, given) == (5, 49) and "5 never measured" in html and "49 measured, given to no cluster" in html
     assert f"of {len(rows)}" in html
 
 
@@ -264,15 +272,27 @@ def test_a_unit_not_yet_called_shows_no_band(monkeypatch):
     assert "confidence" not in html
 
 
-def test_the_band_chip_carries_its_audit_and_the_verify_flag_is_read_not_chosen():
+@pytest.mark.req("UI-2.5-02")
+def test_the_band_carries_its_audit_and_the_verify_flag_is_read_not_chosen():
     """``verify`` comes from the deterministic rubric; the surface renders what the
     verdict says and has no way to decide it."""
     c9 = et._header_values("c9")
     assert c9["verify"] is True
     html = surface.header_html(MARKERS, c9)
     assert "re-check this" in html
-    # The demotions that produced the band are the chip's tooltip, not a footnote.
-    assert "fragile" in html
+    # The steps that produced the band are on the page, in the order they were taken, and in no tooltip.
+    steps = ["Set by its strongest reference marker, glm_coef 1.9500 on CPA3: Medium.",
+             "One step down, because that marker follows another cluster more closely: Low.",
+             "Kept at Medium or above, because one of its few markers is a reference marker: Medium."]
+    assert "".join(f"<li>{s}</li>" for s in steps) in html
+
+
+def test_every_rule_that_can_move_the_band_has_its_words():
+    """A rule added to the rubric must say on the page what it did."""
+    from panoscope.types.trace import RULES
+
+    moves = {r.id for r in RULES.values() if r.step == "confidence"} - {"band:not_called", "band:from_effect_size", "band:no_effect_reported"}
+    assert moves == set(et.BAND_STEP)                     # no call shows no band; the other two are a method's own row
 
 
 def test_the_same_header_is_a_category_error_on_the_pathways_surface():

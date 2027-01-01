@@ -2930,6 +2930,16 @@
       ]
     },
     {
+      "rule": "rival:none",
+      "outcome": "none",
+      "because": [
+        "no marker of c1 is a reference marker of a cell type other than Tumor"
+      ],
+      "refs": [
+        "unit|u=unit:c1"
+      ]
+    },
+    {
       "rule": "claims:evaluable",
       "outcome": "evaluable",
       "because": [
@@ -2943,7 +2953,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:26695635; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:26695635; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:EPCAM:Tumor"
@@ -2963,7 +2973,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:17158753; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:17158753; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:ERBB2:Tumor"
@@ -2983,7 +2993,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:28867731; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:28867731; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:FOXA1:Tumor"
@@ -3003,7 +3013,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:24145643; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:24145643; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:GATA3:Tumor"
@@ -3023,7 +3033,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:15376255; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:15376255; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:KRT18:Tumor"
@@ -3043,7 +3053,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:40104919; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:40104919; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:KRT7:Tumor"
@@ -3063,7 +3073,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:22270320; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:22270320; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:KRT8:Tumor"
@@ -3101,7 +3111,7 @@
     ]
   ],
   "undecidable": [
-    "replicate concordance (ARCHITECTURE 9.10) does not apply: the study holds one sample (xenium_hbreast_sample1), so there is no second reading for this unit's profile to be compared against"
+    "the study holds one sample, so nothing shows whether another sample would give the same markers"
   ],
   "spec_version": "0.1",
   "failure_modes": [

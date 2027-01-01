@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from panoscope.core.record import SPEC_VERSION
 from panoscope.platforms.base import digest
 
 PIPELINE_VERSION = "0.1.0"
@@ -24,7 +25,7 @@ sha256_file = digest
 DERIVED_KEYS: frozenset[str] = frozenset({
     "dataset_id", "generated_at", "pipeline_version", "panel_gene_count",
     "n_cells", "clusters", "views_available", "inputs", "artifacts", "workflows",
-    "reference",
+    "reference", "spec_version",
 })
 """The keys a build recomputes from the files. Everything else was declared."""
 
@@ -61,13 +62,13 @@ def build_manifest(
     if not str(tissue or "").strip():
         raise ValueError(
             f"study {dataset_id!r} declares no tissue, and tissue blocks the study "
-            "(§6.3) — it is the key the corpus is scoped by, so a missing one is a "
+            "— it is the key the corpus is scoped by, so a missing one is a "
             "literature search against nothing. Declare `tissue` in manifest.json."
         )
     if not str(platform or "").strip():
         raise ValueError(
             f"study {dataset_id!r} declares no platform, and platform blocks the "
-            "study (§6.3): it is what selects the adapter that declares the "
+            "study: it is what selects the adapter that declares the "
             "capability frame. Declare `platform` in manifest.json."
         )
 
@@ -75,6 +76,7 @@ def build_manifest(
         "dataset_id": dataset_id,
         "generated_at": generated_at,
         "pipeline_version": PIPELINE_VERSION,
+        "spec_version": SPEC_VERSION,
         "tissue": tissue,
         "platform": platform,
     }

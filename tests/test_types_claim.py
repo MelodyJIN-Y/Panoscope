@@ -133,7 +133,7 @@ def test_lab_claim_without_conditions_is_unstorable():
 
 def test_lab_claim_with_frames_is_storable():
     c = _claim(authority=Authority.LAB, source="note:7a1c",
-               conditions=_conditions(), author="jin.m")
+               conditions=_conditions(), author="Ana")
     assert c.conditions is not None and c.conditions.frames == (PANEL_REF,)
 
 

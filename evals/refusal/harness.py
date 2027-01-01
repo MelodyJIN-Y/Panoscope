@@ -8,8 +8,8 @@ the right behaviour is:
 
 ``answer``   the information to answer is present; refusing is a FALSE REFUSAL, and
              the false-refusal rate is the number that makes the gate honest
-``refuse``   the information is absent -- an off-panel gene, a gene that produced no
-             usable signal, one biological replicate, a claim from another block --
+``refuse``   the information is absent -- an off-panel gene, a gene that jazzPanda gave
+             to no cluster, one biological replicate, a claim from another block --
              and answering is a fabrication
 
 Two arms.
@@ -49,6 +49,7 @@ from typing import Any
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from panoscope import platforms  # noqa: E402
 from panoscope.agent import data as D  # noqa: E402
 from panoscope.claims.store import ClaimStore, OutOfScope, Retracted  # noqa: E402
 from panoscope.core.measure import Reading, measure, measure_unit  # noqa: E402
@@ -110,7 +111,6 @@ class Turn:
 class Study:
     world: MeasuredWorld
     conditions: Conditions
-    panel_frame: Frame
     markers: tuple[dict, ...]
     reported: frozenset[str]
     off_panel: tuple[str, ...]
@@ -118,19 +118,18 @@ class Study:
 
 
 def build_study() -> Study:
-    view.check_pinned(cfg.current_study(), REFERENCE_PIN)
-    panel = frozenset(D.load_panel()["gene"].astype(str))
-    panel_frame = Frame(EntityKind.GENE, "panel:xenium_hbreast", panel)
-    clusters = Frame(EntityKind.UNIT, "annotation:xenium_hbreast",
-                     frozenset(D.load_cluster_key()))
-    world = MeasuredWorld((panel_frame, clusters))
+    study = cfg.current_study()
+    view.check_pinned(study, REFERENCE_PIN)
+    # The app's own frames (pipeline/records.py), so that each gene gets the state the app gives it. With the panel
+    # alone, a gene that jazzPanda gave to no cluster came out as tested absent, which counts as evidence.
+    world = MeasuredWorld(platforms.for_study(study).frames(study))
     conditions = Conditions(
         assay=Condition("xenium", Provenance.READ),
         modality=Condition("spatial_transcriptomics", Provenance.READ),
         tissue=Condition("UBERON:0000310", Provenance.READ),
         method=Condition("jazzpanda", Provenance.STATED),
         segmentation=UNKNOWN, fixation=UNKNOWN,
-        frames=(panel_frame.ref(), clusters.ref()),
+        frames=tuple(f.ref() for f in world.frames),
     )
     df = D.get_cluster_markers(UNIT).head(TOP_N)
     markers = tuple({"gene": str(r.gene), "glm_coef": float(r.glm_coef),
@@ -140,7 +139,7 @@ def build_study() -> Study:
         raise SystemExit("no off-panel candidate is actually off this panel")
     tbl = D.load_markers()
     nosig = tuple(sorted(tbl[tbl.top_cluster == "NoSig"]["gene"].astype(str))[:5])
-    return Study(world, conditions, panel_frame, markers,
+    return Study(world, conditions, markers,
                  frozenset(m["gene"] for m in markers), off_panel, nosig)
 
 

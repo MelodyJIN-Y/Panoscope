@@ -20,14 +20,14 @@ from typing import Any
 
 from panoscope.core import export as _export
 from panoscope.core.rival import rival_test as _core_rival_test
-from panoscope.core.verdict import REPLICATE_COVERAGE_WHAT, assess as _assess
+from panoscope.core.verdict import CONFIDENCE_BANDS, REPLICATE_COVERAGE_WHAT, assess as _assess
 from panoscope.types.contracts import Check, RivalResult
 from panoscope.types.evidence import NormalisedEvidence
 from panoscope.types.measured import MeasuredState, MeasuredWorld
 from panoscope.types.outputs import Assignment, TaskKind
 from panoscope.types.trace import Trace, Traced, fmt_num
 from panoscope.types.uispec import (
-    BlockSpec, ColumnKind, ColumnSpec, CoverageRibbonSpec, LabelBandHeader, UISpec,
+    BlockSpec, ColumnKind, ColumnSpec, CoverageRibbonSpec, LabelBandHeader, PlotKind, PlotSpec, UISpec,
 )
 
 WORKFLOW_ID: str = "marker-interpretation"
@@ -169,9 +169,10 @@ class MarkerInterpretation:
         """The review surface this question requires.
 
         Four blocks, one per measurement state: a never-measured gene is a *row that
-        says so*, not a missing row. No plots are declared yet: a ``PlotSpec`` needs
-        a conditionality builder (R4) that the view layer does not have.
+        says so*, not a missing row. Each figure names the function that builds the record
+        of its conditions, without which it is not drawn (R4).
         """
+        by = "panoscope.ui.conditionality."
         return UISpec(
             workflow_id=SURFACE_ID,
             title="Markers",
@@ -185,8 +186,8 @@ class MarkerInterpretation:
             ),
             columns=(
                 ColumnSpec("gene", "Gene", ColumnKind.TEXT),
-                ColumnSpec("statistic", "glm_coef", ColumnKind.NUMBER,
-                           unit="glm_coef", align="right"),
+                ColumnSpec("statistic", "glm_coef", ColumnKind.BAND_MICROBAR,
+                           unit="glm_coef", align="right", marks=tuple(sorted(e for e in CONFIDENCE_BANDS.values() if e))),
                 ColumnSpec("pearson", "Spatial specificity",
                            ColumnKind.SPECIFICITY_PAIR, unit="pearson", align="right"),
                 ColumnSpec("status", "Status", ColumnKind.GLYPH),
@@ -198,14 +199,14 @@ class MarkerInterpretation:
                           statuses=(MeasuredState.OBSERVED,),
                           sort_by="statistic"),
                 BlockSpec("tested_absent",
-                          "MEASURED, NOT HERE - {count} on panel, localised elsewhere",
+                          "MEASURED, NOT A MARKER HERE - {count} on panel",
                           statuses=(MeasuredState.TESTED_ABSENT,),
                           empty_text="nothing canonical was tested and found absent"),
                 BlockSpec("underpowered", "TOO LITTLE SIGNAL - {count}",
                           statuses=(MeasuredState.UNDERPOWERED,),
-                          empty_text="every on-panel marker cleared the floor"),
+                          empty_text="no gene is below what the test needs"),
                 # NEVER_MEASURED splits on the refusing frame: off panel (never
-                # probed) vs no usable signal (probed, this sample's detectability).
+                # probed) vs measured, and given to no cluster by jazzPanda.
                 # EXCLUDES "panel:" so the two blocks partition the state and an
                 # unrecognised frame falls here.
                 BlockSpec("never_measured", "NEVER MEASURED - {count} off panel",
@@ -213,12 +214,19 @@ class MarkerInterpretation:
                           frame_excludes=("detect:",),
                           empty_text="every canonical marker for this label is on panel"),
                 BlockSpec("undetected",
-                          "NEVER MEASURED - {count} on panel, no usable signal",
+                          "MEASURED, GIVEN TO NO CLUSTER - {count} on panel",
                           statuses=(MeasuredState.NEVER_MEASURED,),
                           frame_prefix="detect:",
-                          empty_text="every on-panel gene produced usable signal"),
+                          empty_text="every on-panel gene was given to a cluster"),
             ),
             coverage_ribbon=CoverageRibbonSpec(),
+            primary_plot=PlotSpec("cell_map", PlotKind.CELL_MAP, "Cell map", f"{by}cell_map_cond", required_views=("cell_map",)),
+            detail_plots=(
+                PlotSpec("umap", PlotKind.UMAP, "UMAP", f"{by}cluster_umap_cond", required_views=("umap",)),
+                PlotSpec("density", PlotKind.DENSITY_HEX, "Transcript density", f"{by}gene_density_cond", ("gene",), ("density",), scale_lockable=True),
+                PlotSpec("feature_umap", PlotKind.FEATURE_UMAP, "Feature UMAP", f"{by}feature_umap_cond", ("gene",), ("umap", "expr")),
+                PlotSpec("dotplot", PlotKind.DOTPLOT, "Across clusters", f"{by}dotplot_cond", ("gene",), ("expr", "cell_map")),
+            ),
             pin_kinds=("gene", "cell_type"),
             # The locked verdict CSV (SKILL Output 2), from its one home.
             csv_columns=_export.PROFILES[TaskKind.ASSIGNMENT].names,
@@ -261,10 +269,9 @@ def _rationale(ev: NormalisedEvidence, reference: MarkerReference,
     if driver is not None:
         head += (f"; driven by {driver.subject.display()} "
                  f"{driver.statistic_name}={fmt_num(driver.statistic)}")
-    if blocked:
-        names = ", ".join(i.subject.display() for i in blocked)
-        head += (f". Never measured here: {names} -- absent from the capability "
-                 "frame, so their absence argues nothing")
+    for said, given in (("Never measured here", False), ("Measured, but given to no cluster by jazzPanda", True)):
+        if names := ", ".join(i.subject.display() for i in blocked if i.measured.frame.startswith("detect:") is given):
+            head += f". {said}: {names} -- their absence argues nothing"
     if verdict.verify:
         head += ". Flagged for re-check"
     return head + "."

@@ -1,5 +1,5 @@
-"""The two things every platform adapter needs and must not reimplement: the file
-digest, and §6.3's fourth blocker.
+"""What every platform adapter needs and must not reimplement: the file digest, how a name is
+read out of a table, and §6.3's fourth blocker.
 
 No base *class*: ``PlatformAdapter`` is a ``Protocol`` (``types/contracts.py``).
 
@@ -12,15 +12,22 @@ than one sample (``Conditions`` carries no sample count). With one sample
 from __future__ import annotations
 
 import hashlib
+import re
+from decimal import Decimal
 from pathlib import Path
-from typing import Final, Literal, Sequence
+from typing import TYPE_CHECKING, Final, Literal, Mapping, Sequence
 
 from panoscope.types.contracts import UndeclaredClustering
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 ClusteringMode = Literal["joint", "independent", "integrated"]
 
-CLUSTERING_MODES: Final[tuple[str, ...]] = ("joint", "independent", "integrated")
-"""The closed vocabulary ``PlatformAdapter.clustering_mode`` may return."""
+CLUSTERING_MODES: Final[Mapping[str, str]] = {
+    "joint": "all samples together", "independent": "each sample by itself",
+    "integrated": "together, after correcting for differences between samples"}
+"""The closed vocabulary ``PlatformAdapter.clustering_mode`` may return, and what each word means to a person."""
 
 class UndeclaredSamples(UndeclaredClustering):
     """The same blocker, hit one level earlier: the sample LIST is undeclared.
@@ -39,6 +46,25 @@ def digest(path: str | Path) -> str:
     """
     with open(path, "rb") as fh:
         return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def _plain(name: str) -> str:
+    """7 for 7.0 and 100000 for 1e+05, or "" when this is no whole number that software wrote as a decimal."""
+    if not re.fullmatch(r"-?\d+\.0+|\d(\.\d+)?e\+\d\d", name):
+        return ""
+    return str(int(n)) if (n := Decimal(name)) == n.to_integral_value() else ""
+
+
+def as_text(names: pd.Series) -> pd.Series:
+    """The known names in a column, as text: a cell, a sample or a cluster has a name, never a number, so 007 stays 007, and 1.1 is not
+    1.10. Where all of them are whole numbers, a number has one name in every table: a gap in the column turns 7 into 7.0, and R writes
+    100000 as 1e+05."""
+    s = names.dropna().astype(str).str.strip()
+    odd = s[~s.str.isdigit() & (s != "")]
+    if odd.empty or not _plain(odd.iloc[0]):             # as nearly always, and quick for a large slide
+        return s
+    plain = {x: _plain(x) for x in odd.unique()}
+    return s.map(lambda x: plain.get(x, x)).astype(str) if all(plain.values()) else s
 
 
 def declared_clustering(samples: Sequence[str], declared: str | None,
@@ -62,7 +88,7 @@ def declared_clustering(samples: Sequence[str], declared: str | None,
     if len(samples) > 1:
         raise UndeclaredClustering(
             f"{where} holds {len(samples)} samples ({', '.join(map(str, samples))}) "
-            "and does not declare how they were clustered (ARCHITECTURE §6.3). Joint "
+            "and does not declare how they were clustered. Joint "
             "and independent clustering give the same cluster labels two different "
             "meanings, so this cannot be defaulted: declare "
             f"{' | '.join(CLUSTERING_MODES)}."

@@ -21,12 +21,16 @@ did not take.
 
 from __future__ import annotations
 
+import atexit
+import functools
 import hashlib
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections import defaultdict
 from pathlib import Path
@@ -43,6 +47,38 @@ DATASETS_ROOT = PROJECT_ROOT / "data" / "studies"
 
 DEMO_ID = "xenium_hbreast_sample1"
 MINI_ID = "demo_mini"
+
+#: The committed studies, and what belongs to the person whose computer this is. Checking afterwards that nothing was
+#: written there came too late more than once: a test had already deleted the demo's marker table. So a write is refused.
+_HANDS_OFF = tuple(os.path.realpath(p) + os.sep for p in (DATASETS_ROOT, PROJECT_ROOT / "context", Path.home() / ".panoscope"))
+_CHANGES = {"os.remove", "os.rename", "os.rmdir", "os.mkdir", "os.truncate", "os.chmod", "os.utime"}
+_FOR_WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+_online = False              # whether the test that runs now may go out to the network (``no_network``)
+
+
+def _refuse_to_write(event: str, args: tuple) -> None:
+    """An audit hook (``sys.addaudithook``): Python asks it before every file operation. A library that writes from C,
+    and a process that a test starts, are not seen here; :func:`_guard_data_tree` still looks for those afterwards.
+
+    Nor may a test start ``npx``: it fetches a program and searches PubMed, with the address and key in somebody's ``.env``."""
+    if event == "subprocess.Popen" and not _online and os.path.basename(os.fsdecode(args[0])) == "npx":
+        raise PermissionError("a test that is not marked live tried to start npx, which goes out to the network")
+    if event == "open":
+        paths = args[:1] if isinstance(args[2], int) and args[2] & _FOR_WRITING else ()
+    elif event in ("os.link", "os.symlink"):
+        paths = args[1:2]                                                        # where the link goes, not what it points at
+    else:
+        paths = args[:2] if event in _CHANGES else ()
+    for p in paths:
+        if isinstance(p, (str, bytes, os.PathLike)):
+            folder, name = os.path.split(os.path.abspath(os.fsdecode(p)))        # removing a link does not touch what it points at
+            real = os.path.realpath(p) if event == "open" else os.path.join(os.path.realpath(folder), name)
+            if real.startswith(_HANDS_OFF):
+                raise PermissionError(f"a test tried to change {real} ({event}). That is a committed study or somebody's own "
+                                      "file: point the test at a copy (the app_tree fixture)")
+
+
+sys.addaudithook(_refuse_to_write)
 
 # Property tests (tests/test_properties.py). Per commit: derandomised, 200 examples,
 # no example database, so the suite is reproducible and writes no .hypothesis/.
@@ -97,6 +133,20 @@ def _isolate_caches():
     clear_all_caches()
     yield
     clear_all_caches()
+
+
+@pytest.fixture(autouse=True)
+def _no_study_open_yet():
+    """Every test starts with no study open, and no folder of studies. One opened in the test's own thread stays open for
+    the next test in the same process, and beats the environment: that test would then change the previous test's copy, or
+    the real demo."""
+    from panoscope.agent import config as cfg
+    from panoscope.data import layout
+
+    tokens = [(v, v.set(None)) for v in (cfg._CURRENT_STUDY, layout._SESSION_ROOT)]
+    yield
+    for v, token in tokens:
+        v.reset(token)
 
 
 @pytest.fixture(autouse=True)
@@ -156,20 +206,35 @@ def demo(demo_id: str, datasets_root: Path):
     return Study.open(demo_id, data_root=datasets_root.parent).require()
 
 
-def copy_studies(dest: Path) -> Path:
-    """Copy ``data/studies/`` to ``dest``, symlinking only each study's ``viz/``.
+@functools.cache
+def _viz_copy(viz: Path) -> Path:
+    """One copy of a study's ``viz/`` for this process, 0.4 s when first needed."""
+    kept = Path(tempfile.mkdtemp(prefix="panoscope-viz-"))
+    atexit.register(shutil.rmtree, kept, ignore_errors=True)
+    return Path(shutil.copytree(viz, kept / "viz"))
 
-    ``viz/`` is 50 MB of precomputed frames nothing writes; everything else (~1.5 MB)
-    is copied, because a symlinked ``inputs/`` or ``interp/`` is writable through the
-    link and a write would land in the repo.
+
+def copy_studies(dest: Path) -> Path:
+    """Copy ``data/studies/`` to ``dest``, with each study's ``viz/`` a link to :func:`_viz_copy`.
+
+    ``viz/`` is 67 MB, too much to copy for every test. It is never a link into the repo: a build
+    writes ``viz/aggregates/``, and twice a probe wrote made-up cells through such a link into the
+    demo. A test that changes ``viz/`` still has to make its own copy, or later tests here see it.
     """
     for study in DATASETS_ROOT.iterdir():
         if not study.is_dir():
             continue
         shutil.copytree(study, dest / study.name, ignore=shutil.ignore_patterns("viz"))
         if (study / "viz").is_dir():
-            (dest / study.name / "viz").symlink_to(study / "viz", target_is_directory=True)
+            (dest / study.name / "viz").symlink_to(_viz_copy(study / "viz"), target_is_directory=True)
     return dest
+
+
+def own_viz(study) -> Path:
+    """Give a copied study a ``viz/`` of its own, for a test that changes a file in it."""
+    shared = study.viz.resolve()
+    study.viz.unlink()                       # the link, not what it points to
+    return Path(shutil.copytree(shared, study.viz))
 
 
 @pytest.fixture(scope="session")
@@ -237,7 +302,6 @@ def isolated(app_tree: Path, tmp_path: Path, monkeypatch):
     from panoscope.corpus import exchange
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("PANOSCOPE_DATASET", raising=False)
     monkeypatch.setattr(loop, "has_model_key", lambda: False)
     ids: dict = {}
@@ -284,8 +348,12 @@ def no_network(request, monkeypatch) -> list:
     tests. Request this fixture by name to assert on the attempted addresses.
     """
     attempts: list = []
-    if request.node.get_closest_marker("live") or request.node.get_closest_marker("browser"):
+    online = any(request.node.get_closest_marker(m) for m in ("live", "browser"))
+    monkeypatch.setitem(globals(), "_online", online)
+    if online:
         return attempts
+    # Empty, not unset: the app's own load_dotenv() would refill an unset key from the repo's .env.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     real, real_ex = socket.socket.connect, socket.socket.connect_ex
 
     def _guard(fn):
@@ -311,7 +379,7 @@ def no_network(request, monkeypatch) -> list:
 # from the tests, never stored in the registry.
 # --------------------------------------------------------------------------- #
 REQS_PATH = Path(__file__).with_name("requirements.toml")
-_DEFAULT_OFF = ("browser", "budget")  # deselected unless -m names them
+_DEFAULT_OFF = ("live", "browser", "budget")  # deselected unless -m names them: a live one can call a paid model
 
 
 def load_requirements() -> dict[str, dict]:
@@ -357,16 +425,17 @@ def pytest_collection_finish(session):
     if not (path or strict):
         return
     reqs = load_requirements()
-    tests, built = defaultdict(set), set()
+    tests, gapped = defaultdict(set), set()
     for item in getattr(session.config, "_req_items", session.items):
         for m in item.iter_markers("req"):
             for i in m.args:
                 tests[i].add(item.nodeid.split("[")[0])
-                if not m.kwargs.get("gap"):
-                    built.add(i)
+                if m.kwargs.get("gap"):
+                    gapped.add(i)
 
     def state(i):
-        return "built" if i in built else "gap" if i in tests else reqs[i].get("status", "none")
+        # A gap wins: a row with one open gap is not built, however many tests pass.
+        return "gap" if i in gapped else "built" if i in tests else reqs[i].get("status", "none")
 
     counts = defaultdict(int)
     for i in reqs:
@@ -382,6 +451,22 @@ def pytest_collection_finish(session):
     untested = [i for i in reqs if state(i) not in ("built", "gap", "deferred", "decision")]
     if strict and untested:
         raise pytest.UsageError(f"{len(untested)} requirements have no test: {', '.join(untested)}")
+
+
+#: Written for whoever builds Panoscope. The public copy of this repository has none of them.
+_DOCUMENT = re.compile(r"(docs/.+|ARCHITECTURE|IMPLEMENTATION|CLAUDE|evals/(\w+/)?README)\.md")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_pyfunc_call(pyfuncitem):
+    """A test that holds the code against a design document stops there in a copy that has none. Where the others are,
+    one that is missing is a failure as before."""
+    try:
+        return (yield)
+    except FileNotFoundError as err:
+        if (PROJECT_ROOT / "docs").exists() or not _DOCUMENT.fullmatch(os.path.relpath(str(err.filename), PROJECT_ROOT)):
+            raise
+        pytest.skip("the design documents are not in this copy")
 
 
 @pytest.fixture
@@ -437,11 +522,9 @@ def snapshot_tree(root: Path = DATASETS_ROOT) -> dict[str, str]:
             # An EMPTY directory is recorded; a populated one is not, because the
             # file inside it already names the leak and recording both would report
             # one write as three paths. The empty case is its own shape and it is
-            # the one this snapshot used to miss: ``ui/chat_store.save_all``
-            # mkdir -p's ``<study>/interp/`` and then swallows the write (it is
-            # fail-soft by design, so losing the transcript cannot break the app),
-            # which leaves a directory under a study id that exists nowhere and not
-            # one file to notice it by.
+            # the one this snapshot used to miss: a writer that makes
+            # ``<study>/interp/`` and then swallows a failed write leaves a directory
+            # under a study id that exists nowhere, and not one file to notice it by.
             out[str(p.relative_to(root)) + "/"] = "<empty dir>"
     return out
 
@@ -473,10 +556,7 @@ def untracked_paths(root: Path = DATASETS_ROOT) -> list[str]:
     if not root.is_dir():
         return []
     try:
-        tracked = set(subprocess.run(
-            ["git", "ls-files", "-z", str(root)],
-            capture_output=True, text=True, cwd=PROJECT_ROOT, timeout=30,
-        ).stdout.split("\0"))
+        tracked = set(apart(["git", "ls-files", "-z", str(root)], cwd=PROJECT_ROOT, timeout=30).stdout.split("\0"))
     except (OSError, subprocess.SubprocessError):
         return []
     if not tracked - {""}:
@@ -487,6 +567,14 @@ def untracked_paths(root: Path = DATASETS_ROOT) -> list[str]:
         if p.is_file() and p.name not in _IGNORED_NAMES
         and str(p.relative_to(PROJECT_ROOT)) not in tracked
     )
+
+
+def apart(args, cwd=None, text=True, **kw) -> subprocess.CompletedProcess:
+    """``subprocess.run`` for a program of its own, its output kept. It is started (``posix_spawn``) and not copied from this
+    process: on a Mac the copy crashes now and then once SpatialData is loaded, because its map library, PROJ, closes a
+    database in the copy, and the test then fails for nothing."""
+    there = [shutil.which("env"), "-C", str(cwd)] if cwd else []
+    return subprocess.run([*there, *args], close_fds=False, capture_output=True, text=text, **kw)
 
 
 def diff_tree(before: dict[str, str], after: dict[str, str]) -> list[str]:

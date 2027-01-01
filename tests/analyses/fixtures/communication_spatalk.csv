@@ -1,0 +1,4 @@
+ligand,receptor,species,celltype_sender,celltype_receiver,lr_co_exp_num,lr_co_ratio,lr_co_ratio_pvalue,score
+CXCL12,CXCR4,Human,Fibroblast,T cell,84,0.21,0.002,0.83
+VEGFA,KDR,Human,Tumour cell,Endothelial cell,51,0.17,0.01,0.79
+CCL5,CCR5,Human,T cell,Macrophage,12,0.04,0.03,NA

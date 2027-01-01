@@ -107,45 +107,6 @@ def test_verify_fails_closed_when_the_rubric_cannot_be_computed(monkeypatch):
 
 
 # --------------------------------------------------------------------------- #
-# agent/skeptic.py + loop's deterministic skeptic response
-# --------------------------------------------------------------------------- #
-def test_second_opinion_argues_against_the_tables_call(core_verdicts):
-    """All nine. The call challenged, and the band it is held at, are the table's."""
-    from panoscope.agent import skeptic
-
-    for unit in cfg.CLUSTER_ORDER:
-        v = core_verdicts[unit]
-        report = skeptic.second_opinion(unit)
-        assert report.call == v.cell_type
-        assert report.cluster == unit
-        if report.survives:
-            assert f"Holds at {v.confidence}." in report.verdict_line
-        else:
-            assert v.confidence in report.verdict_line or report.challenges
-
-
-def test_deterministic_skeptic_response_quotes_the_tables_numbers(core_verdicts):
-    """``loop._deterministic_skeptic_response`` swallows a verdict failure into an
-    EMPTY grounding sidecar, so a revert would quietly produce a second opinion
-    citing no numbers at all. Assert the numbers, on every unit that has any."""
-    from panoscope.agent import loop
-
-    agent = loop.PanoscopeAgent()
-    for unit in cfg.CLUSTER_ORDER:
-        expected = [
-            e.gene for e in core_verdicts[unit].evidence if e.role == "supports"
-        ][:5]
-        resp = agent._deterministic_skeptic_response(unit)
-        assert list(resp.grounding.markers) == expected, unit
-        for gene, stat, value in resp.grounding.numbers:
-            match = next(e for e in core_verdicts[unit].evidence if e.gene == gene)
-            assert value == pytest.approx(getattr(match, stat))
-    # Not vacuous: the demo has units with supporting markers.
-    assert any(agent._deterministic_skeptic_response(u).grounding.markers
-               for u in cfg.CLUSTER_ORDER)
-
-
-# --------------------------------------------------------------------------- #
 # pipeline/stages/notes.py -- the cited notes
 # --------------------------------------------------------------------------- #
 def test_celltype_notes_are_written_from_the_tables_call(core_verdicts,
@@ -299,9 +260,9 @@ def test_exported_csv_carries_the_11_frozen_columns(core_verdicts):
     CSV_COLUMNS = PROFILES[TaskKind.ASSIGNMENT].names
 
     rows = list(csv.reader(io.StringIO(da.verdict_csv())))
-    assert tuple(rows[0]) == CSV_COLUMNS
+    assert tuple(rows[0][:11]) == CSV_COLUMNS          # who decided, and why, comes after them
     assert len(rows) == 1 + len(cfg.CLUSTER_ORDER)
-    composed = {v.cluster: v for v in da.composed_verdicts()}
+    composed = {v.cluster: v for v in da.reported_verdicts()}
     for row in rows[1:]:
         cells = dict(zip(CSV_COLUMNS, row))
         v = composed[cells["cluster"]]
@@ -335,8 +296,8 @@ def test_the_export_reads_the_profile_registry_not_a_private_copy(monkeypatch):
     )
 
     rows = list(csv.reader(io.StringIO(da.verdict_csv())))
-    assert rows[0][-1] == "unit_kind"
-    assert rows[1][-1] == rows[1][0] + ":probe"
+    assert rows[0][11] == "unit_kind"
+    assert rows[1][11] == rows[1][0] + ":probe"
 
 
 def _clear(fn) -> None:

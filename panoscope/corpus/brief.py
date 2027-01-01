@@ -17,7 +17,7 @@ from panoscope.corpus import vocab
 from panoscope.corpus.channels import M_CELL, cell_terms
 from panoscope.corpus.exchange import SCHEMA
 from panoscope.corpus.store import corpus_path
-from panoscope.corpus.window import gene_terms
+from panoscope.corpus.window import gene_terms, plain_name
 from panoscope.reference.sources import SourceUnavailable
 
 SKILL: Final = Path(__file__).resolve().parents[1] / "skills" / "corpus-building" / "SKILL.md"
@@ -81,8 +81,9 @@ def _gene(symbol: str) -> dict[str, Any]:
 def context(study: Any, genes: tuple[str, ...] = ()) -> dict[str, Any]:
     """study_context.json: the window contract the client searches within (D2 scope by default)."""
     ctx = B.context_for(study)
-    tissue = list(B.tissue_terms(study, ctx))
     label = study.manifest.get("tissue_label") or ""
+    # The client searches with these, so they pass the same check as an in-app search's terms.
+    tissue = [t for t in B.tissue_terms(study, ctx) if t == label or plain_name(t, ctx.own_names)]
     try:
         organ, status = (list(organ_disease_terms(label)), "ok") if label else \
             ([], "no tissue label at intake")
@@ -106,10 +107,11 @@ def context(study: Any, genes: tuple[str, ...] = ()) -> dict[str, Any]:
         "cell_types": [{"label": e.label, "ontology_id": e.ontology_id,
                         "terms": list(dict.fromkeys(s for c in cell_terms(e)
                                                     for s in spellings(c)))}
-                       for e in ctx.cell_types],
+                       for e in sorted(ctx.searched_cells, key=lambda e: e.label.casefold())],   # or they give calls away
         "assay_terms": list(M_CELL),
         "genes": [_gene(g) for g in
-                  genes or B.scope(study, tuple(e.label for e in ctx.cell_types))],
+                  B.as_written_here(study, genes, ctx.own_names)
+                  or B.scope(study, tuple(e.label for e in ctx.cell_types))],
     }
 
 

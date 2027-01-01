@@ -31,7 +31,7 @@
         "channel": {"type": "string", "minLength": 1, "description": "why it was screened: the query or route that returned it"},
         "disposition": {
           "type": "string",
-          "pattern": "^(PREFILTER_NO_ALIAS|RETRACTED|REVIEW_CHASE_ONLY|NON_TISSUE|OUT_OF_LADDER|NOT_SCREENED_TRUNCATED|NOT_READ_BUDGET|SAME_DATASET_READ|(DEDUP_OF|P1_EXCLUDED|READ):.+)$"
+          "pattern": "^(PREFILTER_NO_ALIAS|RETRACTED|REVIEW_CHASE_ONLY|NON_TISSUE|OUT_OF_LADDER|NOT_SCREENED_TRUNCATED|NOT_READ_BUDGET|TITLE_ONLY|SAME_DATASET_READ|(DEDUP_OF|P1_EXCLUDED|READ):.+)$"
         }
       }
     },
@@ -83,7 +83,7 @@
         "cell_type": {"type": "string", "description": "the frame label the query covers; \"\" for gene-level"},
         "total": {"type": "integer", "minimum": 0},
         "retrieved": {"type": "integer", "minimum": 0},
-        "status": {"enum": ["OK", "TRUNCATED", "FAILED"]}
+        "status": {"enum": ["OK", "NARROWED", "TRUNCATED", "FAILED"], "description": "NARROWED: over the limit, and run again narrower; the narrower line for the same gene, cell type and channel comes after it and decides"}
       }
     }
   }

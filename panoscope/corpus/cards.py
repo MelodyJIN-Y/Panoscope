@@ -2,22 +2,26 @@
 
 Headline first (the in-window count at the study's modality), then in-window
 statements with consensus and dissent both cited, then wider rungs, each labelled.
-The study's own dataset papers render apart and are never counted. Absence reads
-"incomplete search" (no SATURATED stop exists yet, so never "thin"); never as novelty. A card supplies no value to the
-measurement, and dissent is a display flag: it never reaches ``verify``.
+The study's own dataset papers render apart and are never counted. Absence reads as
+``KeyState`` words it: thin only after a full search that ran to its end, never as novelty.
+A card supplies no value to the measurement, and dissent is a display flag: it never
+reaches ``verify``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from collections import Counter
+from dataclasses import dataclass, field
 from typing import Final
 
-from panoscope.corpus.retrieve import KeyState, Support, key_state
-from panoscope.corpus.store import Corpus, Statement
+from panoscope.corpus.retrieve import KeyState, Support, key_state, key_states, type_key
+from panoscope.corpus.store import WIDE, Corpus, QueryStatus, Statement
 
 WINDOW: Final = ("W0", "W0*")
 STUDY_MODALITY: Final = ("SAME_PLATFORM", "SAME")
 NOT_COUNTED: Final = ("SAME_DATASET", "SPECIES_UNSTATED")
+NAMED: Final = 12           # a cell type's card names this many genes; past that it counts them
 RUNG_LABELS: Final = {
     "W1": "W1 the setting, no cell-type resolution",
     "W2": "W2 same tissue, other disease state or treatment",
@@ -35,6 +39,8 @@ class Card:
     cell_type: str
     platform: str
     state: KeyState
+    papers: dict[str, str] = field(default_factory=dict)     # a paper -> whose it is, its tissue and its assay
+    wide: dict[str, str] = field(default_factory=dict)       # a rung that was searched on purpose -> how much of it was taken
 
     @property
     def own(self) -> tuple[Statement, ...]:
@@ -84,31 +90,64 @@ class Card:
         for title, got in groups:
             if got:
                 out.append(f"{title}:")
-                out += [cite(s) for s in got]
+                out += [cite(s, self.papers.get(s.uri, "")) for s in got]
+        if self.wide:
+            out.append("Searched wider, because too few papers here say something: "
+                       + "; ".join(f"{RUNG_LABELS[r]} ({n})" for r, n in sorted(self.wide.items())) + ".")
         return out
 
 
-def cite(s: Statement) -> str:
+def cite(s: Statement, paper: str = "") -> str:
+    """One statement with its paper. ``paper`` says whose it is and where it was done: other tissue, or another
+    assay, is no support from this one."""
     badges = "".join(f" [{f}]" for f in s.flags
                      if f in ("SPECIES_UNSTATED", "PREPRINT", "ABSTRACT_ONLY"))
+    badges += " [LIGHT_SEARCH]" if s.depth == "light" else ""
     return (f'{s.gene} in {s.cell_type or "the tissue"}, {s.predicate.lower()}: '
-            f'"{s.span}" [{s.uri}]{badges}')
+            f'"{s.span}"{f" ({paper})" if paper else ""} [{s.uri}]{badges}')
+
+
+def _papers(corpus: Corpus, state: KeyState) -> dict[str, str]:
+    return {u: corpus.about(u) for u in dict.fromkeys(s.uri for s in state.statements)}
+
+
+def _wide(corpus: Corpus, cell_type: str, gene: str = "") -> dict[str, str]:
+    """What was searched outside the study's own setting for this type, for one gene or for all, and how much of it was
+    taken: the newest few papers of however many there are."""
+    c, sums = type_key(cell_type), {}
+    for q in corpus.queries:
+        if q.channel.startswith(WIDE) and type_key(q.cell_type) == c and gene in ("", q.gene) and q.status is not QueryStatus.NARROWED:
+            of = sums.setdefault(q.channel[len(WIDE):], {}).setdefault(q.gene, [0, 0])
+            of[0], of[1] = of[0] + q.retrieved, of[1] + q.total
+    return {r: "; ".join(f"{g}: {f'the newest {n} of {total:,}' if n < total else total or 'no'} paper{'s' * (total != 1)}"
+                         for g, (n, total) in by.items()) for r, by in sums.items()}
 
 
 def card(corpus: Corpus, gene: str, cell_type: str, platform: str = "") -> Card:
-    return Card(cell_type, platform, key_state(corpus, gene, cell_type))
+    state = key_state(corpus, gene, cell_type)
+    return Card(cell_type, platform, state, _papers(corpus, state), _wide(corpus, cell_type, gene))
 
 
 def cell_type_card(corpus: Corpus, cell_type: str, platform: str = "") -> Card:
-    """Every gene's statements about one cell type in this tissue, gaps unioned."""
-    c = cell_type.casefold()
+    """Every gene's statements about one cell type in this tissue, gaps unioned. "Nothing
+    found" needs every gene searched to its end, and is only as deep as the shallowest."""
+    c = type_key(cell_type)
     genes = tuple(dict.fromkeys(q.gene for q in corpus.queries
-                                if q.cell_type.casefold() == c and q.gene))
-    states = [key_state(corpus, g, cell_type) for g in genes]
+                                if type_key(q.cell_type) == c and q.gene))
+    states = key_states(corpus, genes, cell_type)
     found = tuple(s for k in states for s in k.statements)
-    gaps = tuple(dict.fromkeys(f"{k.gene}: {g}" for k in states for g in k.gaps))
-    state = Support.NOT_BUILT if not genes else Support.FOUND if found else Support.NONE_FOUND
-    return Card(cell_type, platform, KeyState(", ".join(genes), cell_type, state, found, gaps))
+    state = (Support.FOUND if found else Support.NONE_FOUND if states and all(
+        k.state is Support.NONE_FOUND for k in states) else Support.NOT_BUILT)
+    depths = {k.depth for k in states}
+    if len(genes) <= NAMED:
+        named = ", ".join(genes)
+        gaps = tuple(dict.fromkeys(f"{k.gene}: {g}" for k in states for g in k.gaps))
+    else:
+        named = f"{len(genes)} genes"
+        gaps = tuple(f"{g} for {n} gene(s)" for g, n in Counter(
+            re.sub(r"^\d+ ", "", g) for k in states for g in k.gaps).most_common())
+    key = KeyState(named, cell_type, state, found, gaps, "light" if "light" in depths else next(iter(depths), ""))
+    return Card(cell_type, platform, key, _papers(corpus, key), _wide(corpus, cell_type))
 
 
 def note(c: Card, corpus: Corpus) -> dict:
@@ -142,6 +181,6 @@ def stance_toward(corpus: Corpus, genes: tuple[str, ...], cell_type: str
 
     In-window statements only; the study's own dataset papers never count either way.
     """
-    cards = [card(corpus, g, cell_type) for g in genes]
+    cards = [Card(cell_type, "", k) for k in key_states(corpus, genes, cell_type)]
     return (tuple(s for c in cards for s in c.consensus),
             tuple(s for c in cards for s in c.dissent), tuple(c.state for c in cards))

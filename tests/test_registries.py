@@ -32,6 +32,7 @@ reason, which is the quietest way for a registration test to stop testing anythi
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -39,6 +40,7 @@ from typing import Any, Literal
 import pytest
 
 from panoscope import methods, workflows
+from panoscope.analyses import ANALYSES, methods_for
 from panoscope.core.interpret import interpret
 from panoscope.methods import jazzpanda
 from panoscope.types.conditions import UNKNOWN, Condition, Conditions, Provenance
@@ -186,6 +188,12 @@ def test_jazzpanda_is_registered_into_the_marker_workflow():
     assert m in methods.for_workflow(WORKFLOW_ID)
 
 
+def test_jazzpanda_comes_first_among_the_marker_methods():
+    """The build, the app and the papers all take the first. A marker method whose name sorts
+    before it would silently take over the confidence rules."""
+    assert [m.name for m in methods.for_workflow(WORKFLOW_ID)] == ["jazzpanda_spatial_glm", "seurat_de"]
+
+
 def test_registered_members_satisfy_their_protocols():
     """Parameterised over the registries, not over a hand-written list: a member
     added later is covered without anyone remembering to add it here."""
@@ -197,9 +205,9 @@ def test_registered_members_satisfy_their_protocols():
 
 def test_a_second_method_registers_into_the_same_workflow(isolated_registries):
     """The extensibility claim: one entry, no type change, same question."""
-    methods.register(MeanExpressionDE())
-    answering = {m.name for m in methods.for_workflow(WORKFLOW_ID)}
-    assert answering == {"jazzpanda_spatial_glm", "stub_mean_expression_de"}
+    before = methods.for_workflow(WORKFLOW_ID)
+    methods.register(stub := MeanExpressionDE())
+    assert set(methods.for_workflow(WORKFLOW_ID)) == {*before, stub}
     # Same workflow object, same task kind: the question did not fork.
     assert workflows.get(WORKFLOW_ID).task_kind is TaskKind.ASSIGNMENT
 
@@ -572,9 +580,24 @@ def test_every_source_declares_licence_and_conditions_and_unfetched_reads_unavai
 _ADAPTED = [(sid, Study.open(sid).platform) for sid in sorted(layout.available_studies())]
 
 
-@pytest.mark.req("ARCH-4-01")
-def test_every_registered_platform_is_exercised_by_a_committed_study():
-    assert set(platforms.names()) <= {p.strip().lower() for _s, p in _ADAPTED if p}
+@pytest.mark.req("ARCH-4-01", "IMPL-3-02")
+@pytest.mark.parametrize("name", platforms.names())
+def test_the_results_of_every_registered_platform_open_and_build(name, study_builder):
+    """The tables of the demo, said to come from each platform in turn. Until 2026-12-25 only Xenium was registered, and a
+    result from another platform could not be opened at all."""
+    from panoscope.pipeline import run
+
+    title = platforms.get(name).title
+    study_builder("s", platform=title, panel=["ERBB2", "KRT8", "LUM", "CD3E", "BLANK_1"], clusters=["c1", "c2"])
+    study = Study.open("s")
+    adapter = platforms.for_study(study)
+    assert (adapter.name, adapter.for_sample("a").name, adapter.coordinate_system(study)) == (name, name, (f"{name}_microns", 1.0))
+    assert adapter.validate(study) == [] and adapter.is_control(study, "SystemControl12")
+    said = adapter.reads(study)
+    assert (said["assay"].value, said["modality"].value) == (title, "imaging_spatial_transcriptomics")
+    run.run("s")
+    built = json.loads((study.dir / "manifest.json").read_text())
+    assert built["platform"] == title and {p.stem for p in (study.interp / "records" / "assignment").glob("c*.json")} == {"c1", "c2"}
 
 
 @pytest.mark.req("ARCH-4-01", "ARCH-5.1-01", "IMPL-3-02")
@@ -593,21 +616,28 @@ def test_every_adapter_reads_never_infers_and_derives_the_panel_from_the_file(si
 
 
 # --------------------------------------------------------------------------- #
-# Every workflow names its skill, and the skill exists (CLAUDE.md Structure)
+# Every analysis and every method has its skill (CLAUDE.md Structure)
 # --------------------------------------------------------------------------- #
+@pytest.mark.req("CLAUDE-ST-02")
+@pytest.mark.parametrize("analysis", ANALYSES)
+def test_a_case_gets_the_skill_of_its_analysis_and_of_each_method(analysis):
+    """``skill_paths`` picks what an agent reads in a case, and refuses a skill with no file."""
+    from panoscope.agents.registry import agents, skill_paths
+
+    methods_here = tuple(m.skill for m in methods_for(analysis))
+    picked = skill_paths(agents()["investigator"], analysis, methods_here)
+    assert methods_here and [p.name for p in picked][-1 - len(methods_here):] == [analysis, *methods_here]
+    assert all((p / "SKILL.md").read_text().strip() for p in picked)
+
+
 _REPO = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.req("CLAUDE-ST-02")
-@pytest.mark.parametrize("wid", [w for w in sorted(workflows.WORKFLOWS) if w != "de-interpretation"])
+@pytest.mark.parametrize("wid", sorted(workflows.WORKFLOWS))
 def test_every_workflow_has_its_skill_file(wid):
+    """The two older skills that stay for now (docs/analysis-skills.md §3) carry their workflow's name.
+    ``de-interpretation`` never had one: conditions are read with ``differential-expression``."""
     path = _REPO / workflows.get(wid).skill_path
-    assert path.name == "SKILL.md" and path.parent.name == wid
+    assert path.name == "SKILL.md" and path.parent.name == {"de-interpretation": "differential-expression"}.get(wid, wid)
     assert path.is_file() and path.read_text().strip()
-
-
-@pytest.mark.req("CLAUDE-ST-02", gap=True)
-def test_the_de_workflow_has_its_skill_file():
-    """``skills/de-interpretation/SKILL.md`` is the DE question's review contract; the
-    workflow points at it and it is not written yet."""
-    assert (_REPO / workflows.get("de-interpretation").skill_path).is_file()

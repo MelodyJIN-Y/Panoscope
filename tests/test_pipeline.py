@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+from contextlib import nullcontext
 
 import pandas as pd
 
@@ -20,6 +21,7 @@ from panoscope.agent import data
 from panoscope.agent import enrichment as agent_enrichment
 from panoscope.agent import enrichment_themes as agent_enrichment_themes
 from panoscope.agent import holistic as agent_holistic
+from panoscope.data.study import Study
 from panoscope.pipeline import v1_verdicts
 
 from panoscope.pipeline import paths
@@ -36,6 +38,7 @@ from panoscope.pipeline.serialize import (
     verdict_to_dict,
 )
 from panoscope.pipeline.stages.validate import validate
+from tests.conftest import clear_all_caches, own_viz
 
 _HAS_ENRICHMENT = agent_enrichment._jz_enrichment_csv().exists()
 
@@ -169,16 +172,15 @@ def _fresh_study(tmp_path, monkeypatch) -> None:
 
 def _no_band_anywhere(cluster: str) -> None:
     """Chat, Summary and report say "not yet called" with no confidence word and no re-check."""
-    from panoscope.agent import fallback, skeptic
+    from panoscope.agent import fallback
     from panoscope.ui import report, summary
 
-    for r in (fallback.fallback_opening(cluster), fallback.match("how confident?", cluster),
-              fallback.generic_fallback(cluster)):
+    for r in (fallback.match("how confident?", cluster), fallback.generic_fallback(cluster)):
         assert "not yet called" in r.text and not r.verify, r.text
         assert "confidence" not in r.text and "re-check this" not in r.text, r.text
     v = summary.da.composed_verdicts()[0]
-    head = summary._ws_head_html(v.cluster, v.cell_type, v.confidence, v.verify)
-    assert "re-check" not in head and 'class="cf' not in head and summary._conf_badge("") == ""
+    row = summary.table_html([v], {}, set()).split("<tbody>")[1]          # below the column names
+    assert "not yet called" in row and "pano-cfb" not in row and 'class="cav"' not in row, row
     rep = report.build_report_from_sources()
     text = report.default_cluster_summary(rep.sections[0]) + "".join(
         t for k, t in report._section_lines(rep) if k != "meta")  # meta: study-wide counts
@@ -187,13 +189,12 @@ def _no_band_anywhere(cluster: str) -> None:
     edited = report._working_lines([(v.cluster, v.cell_type, v.confidence, v.verify, "x")],
                                    dataset="d", generated_at="")
     assert [t for k, t in edited if k == "h2"] == [f"{v.cluster} · {v.cell_type}"]
-    sk = skeptic.second_opinion(cluster)  # the live tool: nothing to challenge, no verify
-    assert not sk.challenges and "no band" in sk.verdict_line, sk.verdict_line
 
 
-@pytest.mark.req("ARCH-6.3-04", "PLAN-P1C-01")
+@pytest.mark.req("ARCH-6.3-04", "PLAN-P1C-01", "CLAUDE-CMD-01")
 def test_a_study_with_no_labels_builds_with_every_cluster_not_yet_called(tmp_path, monkeypatch):
-    """No label set is the starting state: the build passes and the biologist calls."""
+    """No label set is the starting state: the build passes and the biologist calls.
+    With a key set the build still asks the model nothing (CLAUDE.md: deterministic)."""
     from panoscope.agent import loop as agent_loop
     from panoscope.data.study import NOT_YET_CALLED, Study
     from panoscope.platforms.xenium import XeniumAdapter
@@ -210,7 +211,8 @@ def test_a_study_with_no_labels_builds_with_every_cluster_not_yet_called(tmp_pat
     monkeypatch.setattr(agent_loop, "has_model_key", lambda: True)
     pipeline_run.run("fresh")
     clusters = json.loads(paths.manifest_json("fresh").read_text())["clusters"]
-    assert len(clusters) == 9 and len(asked) == 9
+    assert len(clusters) == 9 and asked == []
+    assert not (paths.interp_dir("fresh") / "annotation.json").exists()
     for c in clusters:
         v = store.load_verdict(c, "fresh")
         assert v.cell_type == NOT_YET_CALLED, c
@@ -222,21 +224,22 @@ def test_a_study_with_no_labels_builds_with_every_cluster_not_yet_called(tmp_pat
         ("", "", "FALSE")}
     recs = list((paths.interp_dir("fresh") / "records" / "assignment").glob("*.json"))
     assert len(recs) == 9 and all('"band:not_called"' in p.read_text() for p in recs)
-    assert store.load_review_state("fresh") == {}  # nothing signed off: every unit OPEN
+    assert store.load_decisions("fresh") == {}     # every unit OPEN
     assert EntityKind.CELL_TYPE not in {f.kind for f in XeniumAdapter().frames(Study.open("fresh"))}
     with cfg.use_study("fresh"):  # the chat's opening reads the label; none is not a crash
         assert data.cell_type_for("c1") == NOT_YET_CALLED
         _no_band_anywhere("c1")
 
-    pipeline_run.run("fresh")  # the proposal already ran; a rebuild does not re-ask
-    assert len(asked) == 9
 
 
-def test_a_proposal_written_during_the_build_is_what_that_build_reads(tmp_path, monkeypatch):
-    """Validate caches the (empty) label set first; the build must not serve it stale."""
+@pytest.mark.req("CLAUDE-CMD-01")
+def test_the_explicit_step_writes_a_proposal_the_rebuilt_tree_reads(tmp_path, monkeypatch):
+    """``panoscope annotate`` is the only caller of the model; its labels are marked
+    proposed, and the tree is rebuilt so it does not serve the empty label set stale."""
     from types import SimpleNamespace
 
     from panoscope.agent import loop as agent_loop
+    from panoscope.pipeline.stages import annotate
 
     _fresh_study(tmp_path, monkeypatch)
     body = json.dumps({"cell_type": "T cell", "cell_type_short": "T", "category": "Immune",
@@ -244,29 +247,31 @@ def test_a_proposal_written_during_the_build_is_what_that_build_reads(tmp_path, 
     monkeypatch.setattr(agent_loop, "chat", lambda *a, **k: SimpleNamespace(text=body))
     monkeypatch.setattr(agent_loop, "has_model_key", lambda: True)
     pipeline_run.run("fresh")
+    got = annotate.propose("fresh")
+    assert {r["provenance"] for r in got.values()} == {"proposed"}
     clusters = json.loads(paths.manifest_json("fresh").read_text())["clusters"]
     assert {store.load_verdict(c, "fresh").cell_type for c in clusters} == {"T cell"}
 
 
 @pytest.mark.req("PLAN-P1.3-01")
-def test_with_no_model_key_the_build_asks_nothing_until_a_key_exists(tmp_path, monkeypatch):
-    """No key: no proposal call, and nothing written that would stop a later build asking."""
+def test_with_no_model_key_the_explicit_step_asks_nothing_until_a_key_exists(tmp_path, monkeypatch):
+    """No key: no proposal call, and nothing written that would stop a later run asking."""
     from panoscope.agent import loop as agent_loop
+    from panoscope.pipeline.stages import annotate
 
     _fresh_study(tmp_path, monkeypatch)
     asked: list[str] = []
     monkeypatch.setattr(agent_loop, "chat", lambda m, cluster=None, **_: asked.append(cluster))
     monkeypatch.setattr(agent_loop, "has_model_key", lambda: False)
     pipeline_run.run("fresh")
-    assert asked == []
+    assert annotate.propose("fresh") == {} and asked == []
     monkeypatch.setattr(agent_loop, "has_model_key", lambda: True)
-    pipeline_run.run("fresh")
+    annotate.propose("fresh")
     assert len(asked) == 9
 
 
-@pytest.mark.req("PLAN-P1.5-01")
-def test_a_de_only_folder_builds_without_marker_inputs(tmp_path, monkeypatch):
-    """No marker table: only the DE workflow is available, and only it builds."""
+def _one_table(tmp_path, monkeypatch, sid: str, file: str, columns: str) -> None:
+    """A study whose only result is one small table with a row for each of two clusters."""
     import shutil
 
     import pandas as pd
@@ -274,25 +279,78 @@ def test_a_de_only_folder_builds_without_marker_inputs(tmp_path, monkeypatch):
     from panoscope.data import layout
 
     demo = paths.inputs_dir(cfg.BUNDLED_DEMO_ID)
-    inputs = tmp_path / "studies" / "deonly" / "inputs"
+    inputs = tmp_path / "studies" / sid / "inputs"
     inputs.mkdir(parents=True)
     shutil.copyfile(demo / "panel.parquet", inputs / "panel.parquet")
     g1, g2 = pd.read_parquet(demo / "panel.parquet")["gene"][:2]
-    (inputs / "de_seurat.csv").write_text(
-        f"gene,cluster,avg_log2FC,p_val_adj\n{g1},c1,2.0,1e-4\n{g2},c2,1.1,1e-3\n")
+    (inputs / file).write_text(f"{columns}\n{g1},c1,2.0,1e-4\n{g2},c2,1.1,1e-3\n")
     (inputs.parent / "manifest.json").write_text(json.dumps(
-        {"dataset_id": "deonly", "tissue": "human breast cancer", "platform": "Xenium"}))
+        {"dataset_id": sid, "tissue": "human breast cancer", "platform": "Xenium"}))
     monkeypatch.setenv(layout.ENV_DATA_ROOT, str(tmp_path))
     layout.clear_cache()
 
+
+@pytest.mark.req("PLAN-P1.5-01")
+def test_a_de_only_folder_builds_without_marker_inputs(tmp_path, monkeypatch):
+    """No marker table: only the DE workflow is available, and only it builds."""
+    _one_table(tmp_path, monkeypatch, "deonly", "de_edger.csv", "gene,cluster,logFC,FDR")
     pipeline_run.run("deonly")
     man = json.loads(paths.manifest_json("deonly").read_text())
     assert man["workflows"] == ["de-interpretation"] and man["clusters"] == ["c1", "c2"]
-    assert man["inputs"]["de_seurat.csv"]["file"] == "de_seurat.csv"
+    assert man["inputs"]["de_edger.csv"]["file"] == "de_edger.csv"
     recs = paths.interp_dir("deonly") / "records"
     assert sorted(p.name for p in recs.rglob("*.json")) == ["c1.json", "c2.json"]
-    assert (recs / "comparison" / "de_seurat").is_dir()
+    assert (recs / "comparison" / "de_edger").is_dir()
     assert not paths.verdicts_csv("deonly").exists()
+
+
+@pytest.mark.req("ARCH-9.4-01")
+def test_a_folder_with_only_seurats_marker_table_starts_no_marker_build_and_says_so(tmp_path, monkeypatch, capsys):
+    """The marker build reads jazzPanda's table. Promising it here would stop on a missing file."""
+    _one_table(tmp_path, monkeypatch, "seuratonly", "findallmarkers.csv", "gene,cluster,avg_log2FC,p_val_adj")
+    pipeline_run.run("seuratonly")
+    assert json.loads(paths.manifest_json("seuratonly").read_text())["workflows"] == []
+    assert "findallmarkers.csv: the build does not read Seurat results" in capsys.readouterr().out
+    assert not paths.verdicts_csv("seuratonly").exists()
+
+
+@pytest.mark.parametrize("name, what", [("cells.csv", "cells"), ("expr.parquet", "expression")])
+def test_a_table_that_lists_a_cell_twice_is_refused_in_a_sentence(app_tree, name, what):
+    """Two samples that both begin at cell 1, put together by hand. A test would count such a cell twice."""
+    table = own_viz(cfg.current_study()) / name
+    read, write = (pd.read_csv, pd.DataFrame.to_csv) if name.endswith("csv") else (pd.read_parquet, pd.DataFrame.to_parquet)
+    t = read(table)
+    write(pd.concat([t, t.head(3)]), table, index=False)
+    clear_all_caches()
+    with pytest.raises(ValueError, match=fr"the table of {what} has the same cell_id more than once, such as {t.cell_id[0]} \(3 in all\). A cell is found"):
+        validate()
+
+
+TWICE = r"the table of cells has the same cell_id more than once, such as 7 \(1 in all\)"
+NO_ID = ("has no column cell_id, so nothing says which genes belong to which cell. Where pandas keeps it as the label of each row, save the "
+         r"table with reset_index\(\)")
+
+
+@pytest.mark.parametrize("ids, genes, said", [
+    (["7", "8", "7"], ["7", "8"], TWICE), (["7", "8", "7"], None, TWICE), (["7", "7", "8"], None, TWICE),
+    (["7", "8", ""], None, r"the table of cells has rows without a cell_id \(1 in all\)"),
+    (["7", "8", "9"], ["7", " ", None], r"the table of expression has rows without a cell_id \(2 in all\)"),
+    (["1.1", "1.10", "123456789012345678"], ["1.1", "1.10", "123456789012345678"], None), (["7", "8", "07"], ["07", "7"], None),
+    (["7", "8", "9"], ["a7", "a8"], "no cell of the table of expression is in the table of cells: one has IDs such as a7, and the other such as 7"),
+    (["7", "8", "9"], [], "one has IDs such as none"), (["7", "8", "9"], ["8", "9", "10"], None),
+    (None, ["7"], f"the table of cells {NO_ID}"), (["7", "8", "9"], ..., f"the table of expression {NO_ID}"), (None, None, None)])
+def test_a_cell_is_known_by_the_name_it_has_in_the_file(app_tree, ids, genes, said):
+    """A right table was refused, because its names were read as numbers. Tables that name no cell alike were built, and every gene
+    looked silent. Two samples that both began at cell 1 were built when no genes were there, and the regions of one went to the other."""
+    study = Study.open("synthetic_multisample_fixture")
+    study.viz.mkdir()
+    pd.DataFrame({**({"cell_id": ids} if ids else {}), "sample": ["sampleA", "sampleA", "sampleB"], "cluster": "c1", "x": 0.0, "y": 0.0}).to_csv(
+        study.viz / "cells.csv", index=False)
+    if genes is not None:
+        pd.DataFrame({"EPCAM": [1.0]} if genes is ... else {"cell_id": pd.Series(genes, dtype=str), "EPCAM": 1.0}).to_parquet(
+            study.viz / "expr.parquet", index=False)
+    with pytest.raises(ValueError, match=said) if said else nullcontext():
+        validate(study.id)
 
 
 def test_an_enrichment_only_folder_builds_with_its_clusters_not_yet_called(tmp_path, monkeypatch):

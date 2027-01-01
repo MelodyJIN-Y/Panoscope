@@ -81,15 +81,52 @@ def call_it(at, cluster: str, *, pick: str | None = None, free: str | None = Non
     return run(at.button(key=f"rv_save_{cluster}").click())
 
 
-def accept(at, cluster: str):
+def accept(at, cluster: str, checked: str = "the stain on the next section"):
+    """Look at the supplied call, then accept it. A flagged one takes a second tap, with what was checked."""
     at = go(at, "markers", cluster)
     run(at.toggle(key=f"rv_reveal_{cluster}").set_value(True))
-    return run(at.button(key=f"rv_accept_{cluster}").click())
+    at = run(at.button(key=f"rv_accept_{cluster}").click())
+    if f"rv_sure_save_{cluster}" not in {b.key for b in at.button}:
+        return at
+    run(at.text_input(key=f"rv_words_sure_{cluster}").input(checked))
+    return run(at.button(key=f"rv_sure_save_{cluster}").click())
 
 
 def defer(at, cluster: str):
     at = go(at, "markers", cluster)
     return run(at.button(key=f"rv_defer_{cluster}").click())
+
+
+def ask(at, text: str):
+    """Type into the one conversation, and wait for the answer."""
+    from panoscope.ui import data_access as da
+
+    run(at.chat_input[0].set_value(text))
+    da.session().wait()
+    return run(at)
+
+
+def freeze(at):
+    """The report goes out: freeze it, read what is still unsettled, confirm."""
+    at = go(at, "summary")
+    run(at.toggle(key="sum_freeze").set_value(True))
+    return run(at.button(key="sum_freeze_go").click())
+
+
+def document(at):
+    """The Word file that was frozen last, as the lab's own folder keeps it: the very bytes the download button serves."""
+    import docx
+
+    from panoscope.cases.store import context_dir
+
+    assert any(b.key == "dl_docx" for b in at.download_button)
+    return docx.Document(max(context_dir().glob("cases/*/reports/*/*.docx"), key=lambda p: p.stat().st_mtime_ns))
+
+
+def word(at) -> str:
+    """Its text: the paragraphs, then every table cell."""
+    d = document(at)
+    return "\n".join([p.text for p in d.paragraphs] + [c.text for t in d.tables for r in t.rows for c in r.cells])
 
 
 # --------------------------------------------------------------------------- #
@@ -139,5 +176,5 @@ def import_corpus(at, study_id: str, path: Path):
     """The corpus step after Build: import the client's file; returns the AppTest."""
     at.session_state["ob_corpus"] = study_id
     at = go(at, "upload")
-    run(at.text_input(key="ob_corpus_file").input(str(path)))
-    return run(at.button(key="ob_corpus_import").click())
+    run(at.text_input(key="papers_file").input(str(path)))
+    return run(at.button(key="papers_import").click())

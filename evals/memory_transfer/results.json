@@ -1,0 +1,343 @@
+{
+  "data": "synthetic studies, not public datasets",
+  "n": 33,
+  "counts": {
+    "rightly applied": 7,
+    "rightly withheld": 24,
+    "wrongly applied": 0,
+    "wrongly withheld": 2
+  },
+  "exact_verdict": 31,
+  "rows": [
+    {
+      "pair": "same conditions",
+      "differs": "nothing",
+      "claim": "gene",
+      "expected": "applies",
+      "got": "applies",
+      "reason": "every recorded condition matches this study",
+      "on_pages": "noted in the first study",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "same conditions",
+      "differs": "nothing",
+      "claim": "lineage",
+      "expected": "applies",
+      "got": "applies",
+      "reason": "every recorded condition matches this study",
+      "on_pages": "noted in the first study",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "same conditions",
+      "differs": "nothing",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to kidney",
+      "differs": "tissue",
+      "claim": "gene",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is human kidney); disease differs (noted in breast cancer, this study is normal)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to kidney",
+      "differs": "tissue",
+      "claim": "lineage",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is human kidney); disease differs (noted in breast cancer, this study is normal)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to kidney",
+      "differs": "tissue",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to lung",
+      "differs": "tissue",
+      "claim": "gene",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is human lung)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to lung",
+      "differs": "tissue",
+      "claim": "lineage",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is human lung)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "breast to lung",
+      "differs": "tissue",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "smaller panel without POSTN",
+      "differs": "panel",
+      "claim": "gene",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "POSTN was never measured in this study; panel differs (noted in a 4-gene panel, this study is a 3-gene panel)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "smaller panel without POSTN",
+      "differs": "panel",
+      "claim": "lineage",
+      "expected": "applies_with_difference",
+      "got": "applies_with_difference",
+      "reason": "panel differs (noted in a 4-gene panel, this study is a 3-gene panel)",
+      "on_pages": "noted in the first study; panel differs (noted in a 4-gene panel, this study is a 3-gene panel)",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "smaller panel without POSTN",
+      "differs": "panel",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "larger panel",
+      "differs": "panel",
+      "claim": "gene",
+      "expected": "applies_with_difference",
+      "got": "applies_with_difference",
+      "reason": "panel differs (noted in a 4-gene panel, this study is a 6-gene panel)",
+      "on_pages": "noted in the first study; panel differs (noted in a 4-gene panel, this study is a 6-gene panel)",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "larger panel",
+      "differs": "panel",
+      "claim": "lineage",
+      "expected": "applies_with_difference",
+      "got": "applies_with_difference",
+      "reason": "panel differs (noted in a 4-gene panel, this study is a 6-gene panel)",
+      "on_pages": "noted in the first study; panel differs (noted in a 4-gene panel, this study is a 6-gene panel)",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "larger panel",
+      "differs": "panel",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "human to mouse breast",
+      "differs": "species",
+      "claim": "gene",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is mouse breast); species differs (noted in human, this study is mouse)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "human to mouse breast",
+      "differs": "species",
+      "claim": "lineage",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is mouse breast); species differs (noted in human, this study is mouse)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "human to mouse breast",
+      "differs": "species",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "species declared apart from tissue",
+      "differs": "species",
+      "claim": "gene",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "species differs (noted in human, this study is mouse)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "species declared apart from tissue",
+      "differs": "species",
+      "claim": "lineage",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "species differs (noted in human, this study is mouse)",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "species declared apart from tissue",
+      "differs": "species",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "FFPE to fresh frozen",
+      "differs": "fixation",
+      "claim": "gene",
+      "expected": "applies_with_difference",
+      "got": "applies_with_difference",
+      "reason": "fixation differs (noted in FFPE, this study is fresh frozen)",
+      "on_pages": "noted in the first study; fixation differs (noted in FFPE, this study is fresh frozen)",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "FFPE to fresh frozen",
+      "differs": "fixation",
+      "claim": "lineage",
+      "expected": "applies_with_difference",
+      "got": "applies_with_difference",
+      "reason": "fixation differs (noted in FFPE, this study is fresh frozen)",
+      "on_pages": "noted in the first study; fixation differs (noted in FFPE, this study is fresh frozen)",
+      "outcome": "rightly applied"
+    },
+    {
+      "pair": "FFPE to fresh frozen",
+      "differs": "fixation",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "fixation not recorded",
+      "differs": "fixation",
+      "claim": "gene",
+      "expected": "cannot_tell",
+      "got": "cannot_tell",
+      "reason": "fixation is not recorded for this study",
+      "on_pages": "noted in the first study; fixation is not recorded for this study",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "fixation not recorded",
+      "differs": "fixation",
+      "claim": "lineage",
+      "expected": "cannot_tell",
+      "got": "cannot_tell",
+      "reason": "fixation is not recorded for this study",
+      "on_pages": "noted in the first study; fixation is not recorded for this study",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "fixation not recorded",
+      "differs": "fixation",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "tissue not recorded",
+      "differs": "tissue",
+      "claim": "gene",
+      "expected": "cannot_tell",
+      "got": "cannot_tell",
+      "reason": "tissue and species are not recorded for this study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "tissue not recorded",
+      "differs": "tissue",
+      "claim": "lineage",
+      "expected": "cannot_tell",
+      "got": "cannot_tell",
+      "reason": "tissue and species are not recorded for this study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "tissue not recorded",
+      "differs": "tissue",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    },
+    {
+      "pair": "same tissue, worded differently",
+      "differs": "wording only",
+      "claim": "gene",
+      "expected": "applies",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is breast, human)",
+      "on_pages": "",
+      "outcome": "wrongly withheld"
+    },
+    {
+      "pair": "same tissue, worded differently",
+      "differs": "wording only",
+      "claim": "lineage",
+      "expected": "applies",
+      "got": "does_not_apply",
+      "reason": "tissue differs (noted in human breast, this study is breast, human)",
+      "on_pages": "",
+      "outcome": "wrongly withheld"
+    },
+    {
+      "pair": "same tissue, worded differently",
+      "differs": "wording only",
+      "claim": "cluster",
+      "expected": "does_not_apply",
+      "got": "does_not_apply",
+      "reason": "it is about a cluster, which means nothing in another study",
+      "on_pages": "",
+      "outcome": "rightly withheld"
+    }
+  ]
+}

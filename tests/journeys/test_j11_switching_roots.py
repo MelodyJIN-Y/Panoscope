@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from tests.journeys.flow import DEMO_INPUTS, accept, call_it, folder_with, go, onboard, upload
-from tests.ui.screen import plain, raw_markdown, run
+from tests.conftest import MINI_ID
+from tests.journeys.flow import DEMO_INPUTS, accept, ask, call_it, folder_with, go, onboard, upload
+from tests.ui.screen import open_app, plain, raw_markdown, run
 
 
 def _decision(at, cluster: str) -> str:
@@ -16,7 +17,7 @@ def _decision(at, cluster: str) -> str:
 
 @pytest.mark.req("PLAN-P1.4-01")
 def test_switching_between_the_demo_and_my_study_never_leaks_a_call(
-        isolated, tmp_path, no_progress_sleep):
+        isolated, tmp_path):
     """Given a biologist who explores the demo and accepts c9,
     When they build their own folder, Then their own c9 is open (no bleed);
     When they call their c1 and go back to the demo, Then the demo's c1 is open, its c9
@@ -47,15 +48,17 @@ def test_switching_between_the_demo_and_my_study_never_leaks_a_call(
 
 
 @pytest.mark.req("PLAN-P1.4-01", "ARCH-11.1-01")
-def test_a_reloaded_chat_thread_keeps_its_fallback_label_and_renders():
-    """A thread saved with a fallback turn reloads with that label (and the attributes
-    the bubble reads); before, a reload crashed the chat pane on the missing field."""
-    from types import SimpleNamespace as NS
+def test_a_conversation_outlives_the_app_and_stays_in_its_own_study(isolated):
+    """Given a question about the demo answered without a model,
+    When the app is closed and opened again, Then the question and the answer are still
+    there, and the answer still says it was written without AI;
+    When another study is opened, Then neither is in its conversation."""
+    from panoscope.ui import data_access as da
 
-    from panoscope.ui import chat_store
-
-    resp = NS(text="c1 is called Tumor.", sources=(), verify=True, used_fallback=True,
-              opening=False)
-    back = chat_store._msg_from_dict(chat_store._msg_to_dict(
-        {"role": "agent", "text": resp.text, "resp": resp}))["resp"]
-    assert (back.used_fallback, back.verify, back.opening) == (True, True, False)
+    asked, by_code = "is KRT8 a marker of c1?", "Written from the evidence, without AI"
+    ask(open_app("markers", cluster="c1"), asked)
+    da._session.clear()                                     # the app was closed
+    page = raw_markdown(open_app("markers", cluster="c1"))
+    assert asked in page and by_code in page
+    other = raw_markdown(open_app("markers", cluster="c1", study=(str(isolated.root.parent), MINI_ID)))
+    assert "Conversation" in other and asked not in other and by_code not in other

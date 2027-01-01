@@ -28,7 +28,6 @@ loop — it degrades to a fallback instead.
 
 from __future__ import annotations
 
-import os
 from typing import Any, Callable, Iterable, Optional, get_args
 
 from panoscope.agent import config as cfg
@@ -36,6 +35,7 @@ from panoscope.agent import data
 from panoscope.agent import discriminate
 from panoscope.agent import memory
 from panoscope.agent.types import Basis, Citation, NoteType, Scope, Source, Status
+from panoscope.platforms.xenium import is_no_signal
 
 # --------------------------------------------------------------------------- #
 # Envelope helpers
@@ -177,9 +177,9 @@ def panel_lookup(gene: str) -> Envelope:
     """Is ``gene`` on the analyzed panel, and what is its panel annotation?
 
     THE panel-absence primitive surfaced as a tool. ``on_panel=False`` means the
-    gene was never measured — its absence is NOT evidence against any cell type,
-    and the caller must say so. No statistic is invented; only membership + the
-    panel's own annotation string are returned.
+    gene was never measured, or measured and left out of this analysis — either way its
+    absence is NOT evidence against any cell type, and the caller must say so. No statistic
+    is invented; only membership + the panel's own annotation string are returned.
 
     ``control=True`` is a control probe: off-panel yet measured (the noise floor),
     so never reported as "never measured". ``on_panel`` stays False either way.
@@ -201,7 +201,9 @@ def panel_lookup(gene: str) -> Envelope:
         )
     else:
         annotation = None
-        detail = "off-panel — never measured; absence is not evidence against a cell type"
+        detail = ("off-panel — " + ("measured by the instrument, but left out of this analysis"
+                                    if g.upper() in cfg.current_study().left_out else "never measured")
+                  + "; absence is not evidence against a cell type")
     payload = {
         "gene": g.upper(),
         "on_panel": on_panel,
@@ -253,6 +255,9 @@ def marker_lookup(cluster: Optional[str] = None, gene: Optional[str] = None) -> 
         row = data.get_marker(gn)
         if row is None:
             return _ok({"gene": gn.upper(), "found": False, "marker": None})
+        if is_no_signal(row["top_cluster"]):              # its stored 0.0 is not a measurement of anything
+            return _ok({"gene": gn.upper(), "found": False, "marker": None,
+                        "why": "measured, but jazzPanda gave it to no cluster, so there is no number and its absence says nothing"})
         payload = {
             "gene": str(row["gene"]),
             "top_cluster": str(row["top_cluster"]),
@@ -520,12 +525,14 @@ def literature_fetch(pmids: list[str] | str) -> Envelope:
 # --------------------------------------------------------------------------- #
 # 6. memory_read
 # --------------------------------------------------------------------------- #
-def _note_payload(note) -> dict[str, Any]:
-    """Flatten a Note (with its tension) to a JSON-safe dict for the tool payload."""
+def _note_payload(note, here) -> dict[str, Any]:
+    """Flatten a Note (with its tension) to a JSON-safe dict for the tool payload. ``here`` is the study
+    (``knowledge.applies.Here``): what is different or not known in it goes with the claim."""
     tension = note.tension
     return {
         "id": note.id,
         "claim": note.claim,
+        "differs": here.differs(note),
         "scope": note.scope,
         "cluster": note.scope_ref.cluster,
         "dataset": note.scope_ref.dataset,
@@ -544,6 +551,7 @@ def _note_payload(note) -> dict[str, Any]:
             # searched" (claims.notes.lookup_state). Dropping it collapses the
             # two, and the empty case is the productive half.
             "looked_up_at": tension.looked_up_at,
+            "papers": tension.papers,
         },
     }
 
@@ -561,12 +569,14 @@ def memory_read(cluster: Optional[str] = None, dataset: str | None = None) -> En
     if cl and cl not in cfg.KNOWN_CLUSTERS:
         return _fail(f"unknown cluster {cl!r}; known: {sorted(cfg.KNOWN_CLUSTERS)}")
 
-    notes = memory.apply_notes(cl, dataset=dataset, base_dir=_MEMORY_BASE_DIR)
+    from panoscope.knowledge.applies import Here
+
+    notes, here = memory.apply_notes(cl, dataset=dataset, base_dir=_MEMORY_BASE_DIR), Here(dataset, _MEMORY_BASE_DIR)
     payload = {
         "cluster": cl,
         "dataset": dataset,
         "n_notes": len(notes),
-        "notes": [_note_payload(n) for n in notes],
+        "notes": [_note_payload(n, here) for n in notes],
     }
     sources = [memory.cite_note(n) for n in notes]
     return _ok(payload, sources)
@@ -620,6 +630,7 @@ def _draft_payload(draft) -> dict[str, Any]:
             # what gets PERSISTED, and without this the thin case saves as
             # never-looked-up.
             "looked_up_at": t.looked_up_at,
+            "papers": t.papers,
         },
     }
 
@@ -709,19 +720,17 @@ def _discriminator_sources(d) -> tuple[Source, ...]:
                 detail=f"top_cluster {m.top_cluster}, glm_coef {m.glm_coef:.4f}, pearson {m.pearson:.4f}",
             )
         )
-    for m in d.b_elsewhere:  # measured, localizes elsewhere -> a fact, not a number here
+    for m in d.b_elsewhere:  # measured, and it marks another cluster -> a fact, not a number here
         srcs.append(
             Source(
                 kind="jz",
                 ref=m.gene,
                 value=str(m.top_cluster),
-                detail=f"on panel; localizes to {m.top_cluster}, not {d.cluster}",
+                detail=f"on panel; marks {m.top_cluster}, not {d.cluster}",
             )
         )
-    for m in d.offpanel_absent:  # never measured -> panel-absence
-        srcs.append(
-            Source(kind="panel", ref=m.gene, value="False", detail="off-panel — never measured")
-        )
+    for genes, why in discriminate._by_reason(m.gene for m in d.offpanel_absent):  # could not be used
+        srcs += [Source(kind="panel", ref=g, value="False", detail=discriminate._unusable([g], why)) for g in genes]
     return tuple(srcs)
 
 
@@ -732,7 +741,7 @@ def discriminate_call(cluster: str, alt_cell_type: Optional[str] = None) -> Enve
     Buckets: markers supporting the call here (with numbers), alternative-type
     markers that are on the panel but localize to another cluster (measured, argue
     against the alternative — no number here), and alternative-type markers that
-    are OFF-PANEL (never measured, only flagged). If ``alt_cell_type`` is omitted,
+    could not be used (off-panel, or given to no cluster; only flagged). If ``alt_cell_type`` is omitted,
     the strongest rival evident in the cluster's own markers is used (or none).
     """
     cl = str(cluster).strip() if cluster else None
@@ -827,7 +836,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "description": (
             "Return jazzPanda's precomputed marker numbers (glm_coef, pearson, "
             "max_gg_corr, max_gc_corr) for a cluster's assigned markers and/or a specific "
-            "gene. Provide a cluster (c1..c9) to list its markers glm_coef-descending, a "
+            "gene. Provide a cluster id to list its markers glm_coef-descending, a "
             "gene to get that gene's top-marker row, or both to look one gene up inside a "
             "cluster. These are the ONLY numbers you may state; never invent a statistic."
         ),
@@ -836,7 +845,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {
                 "cluster": {
                     "type": "string",
-                    "description": "Cluster id c1..c9. Optional if gene is given.",
+                    "description": "Cluster id, as this study names it (e.g. 'c1'). Optional if gene is given.",
                 },
                 "gene": {
                     "type": "string",
@@ -889,7 +898,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "Free-text query, e.g. 'LUM lumican fibroblast marker breast'.",
+                    "description": "Free-text query, e.g. 'LUM lumican fibroblast marker'.",
                 },
                 "max_results": {
                     "type": "integer",
@@ -933,7 +942,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {
                 "cluster": {
                     "type": "string",
-                    "description": "Cluster id c1..c9 to read in-scope notes for.",
+                    "description": "Cluster id to read in-scope notes for.",
                 }
             },
         },
@@ -990,7 +999,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 },
                 "cluster": {
                     "type": "string",
-                    "description": "Required when scope is 'cluster'. The cluster c1..c9.",
+                    "description": "Required when scope is 'cluster'. The cluster id.",
                 },
                 "subject_cell_type": {
                     "type": "string",
@@ -1036,21 +1045,21 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "When a cluster's cell-type call is ambiguous — the biologist asks 'could this be X?' or "
             "'what would settle it?', or the call is flagged verify — return the markers that separate "
             "the call from an alternative, each classified against what was actually measured. Give the "
-            "cluster (c1..c9) and, if the biologist named one, the alternative cell type. The tool returns: "
+            "cluster id and, if the biologist named one, the alternative cell type. The tool returns: "
             "supports_call (markers backing the call HERE, with jazzPanda numbers you may quote), "
             "alt_markers_here (alternative-type markers that are also top markers here — genuine rival "
-            "signal, numbers quotable), alt_markers_elsewhere (alternative-type markers on the panel but "
-            "localizing to another cluster — measured, so they argue AGAINST the alternative; there is NO "
+            "signal, numbers quotable), alt_markers_elsewhere (alternative-type markers that were measured and "
+            "mark another cluster, so they argue AGAINST the alternative; there is NO "
             "number for this cluster, never quote one), and alt_markers_offpanel (alternative-type markers "
-            "that are OFF-PANEL — never measured). Rules: quote numbers ONLY from supports_call / "
-            "alt_markers_here; for off-panel markers say 'never measured' and DO NOT suggest experiments or "
+            "that could not be used; the summary says why for each). Rules: quote numbers ONLY from supports_call / "
+            "alt_markers_here; for the unusable ones give the summary's reason and DO NOT suggest experiments or "
             "bench assays — only flag them; then add ONE citation looked up via literature_search (never from memory) for the claim "
             "that these markers distinguish the two cell types."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
-                "cluster": {"type": "string", "description": "Cluster id c1..c9."},
+                "cluster": {"type": "string", "description": "Cluster id."},
                 "alt_cell_type": {
                     "type": "string",
                     "description": (

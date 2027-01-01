@@ -8,10 +8,8 @@ life of the session:
     A: xenium_hbreast_sample1        panel 280   c1 "Tumor"
     B: synthetic_multisample_fixture panel 280   c1 "Tumor"      <- A's values
 
-Nothing in the app can switch studies today (there is no picker), which is exactly
-why this file exists: the defect is invisible until the picker lands, and then it is
-a measured value from the wrong study under another study's plot. These tests fail
-if that ever comes back.
+One session can open one study after another, so this is a measured value from the
+wrong study under another study's plot. These tests fail if that ever comes back.
 
 ``test_study_plurality.py`` pins the same class of bug one layer down, for the pure
 loaders; nothing pinned it for the cached UI readers the pages actually call.
@@ -22,6 +20,9 @@ that difference is the whole assertion.
 """
 
 from __future__ import annotations
+
+import json
+import os
 
 import pytest
 
@@ -116,7 +117,7 @@ def test_each_cached_reader_keeps_its_own_cache_namespace() -> None:
 
 
 def test_unit_build_is_keyed_on_the_study_tree_not_its_id(tmp_path, monkeypatch) -> None:
-    """``evidence_table._builds`` held an ``lru_cache`` keyed on the study ID, so two
+    """What is kept of a study was once keyed on the study ID, so two
     stores holding the same id under different data roots shared ONE entry: the second
     tree's rows would render the first tree's builds, and a build is where every row's
     MEASUREMENT STATE comes from -- the difference between "tested and not reported,
@@ -134,7 +135,7 @@ def test_unit_build_is_keyed_on_the_study_tree_not_its_id(tmp_path, monkeypatch)
     monkeypatch.setattr(records, "build_all", _fake_build_all)
     one = Study(id="same_id", data_root=tmp_path / "root_one")
     two = Study(id="same_id", data_root=tmp_path / "root_two")
-    et._builds.cache_clear()
+    records.kept.cache_clear()
     try:
         with cfg.use_study(one):
             a = et.unit_build("c1")
@@ -145,92 +146,210 @@ def test_unit_build_is_keyed_on_the_study_tree_not_its_id(tmp_path, monkeypatch)
         with cfg.use_study(one):
             assert et.unit_build("c1") == a and len(seen) == 2  # still cached per store
     finally:
-        et._builds.cache_clear()  # the cache is module-global; leave it as found
+        records.kept.cache_clear()  # the cache is module-global; leave it as found
 
 
-def _summary_edits_path(study_id: str):
-    """Where the Summary page's saved edits live for ``study_id``."""
-    from panoscope.pipeline import paths as pipeline_paths
+def test_the_pages_share_one_reading_of_a_study_and_read_it_again_after_a_build(app_tree, monkeypatch) -> None:
+    """The Summary used to read all evidence twice on every draw, and three modules each kept their own: eleven seconds a
+    click on a panel of 5,000 genes."""
+    from panoscope.pipeline import records, v1_verdicts
+    from tests.ui.screen import open_app, run
 
-    return pipeline_paths.summary_edits_json(study_id)
+    read, build_all = [], records.build_all
+    monkeypatch.setattr(records, "build_all", lambda s, *a: read.append(s.id) or build_all(s, *a))
+    at = open_app("summary")
+    for page in ("markers", "summary"):
+        at.query_params["page"] = page
+        run(at)
+    assert v1_verdicts.verdict_for("c1").cluster == "c1" and read == [DEMO]
+
+    manifest = Study.open(DEMO).dir / "manifest.json"
+    os.utime(manifest, ns=(1, manifest.stat().st_mtime_ns + 1))
+    run(at)
+    assert read == [DEMO, DEMO]
 
 
-def test_switching_studies_does_not_carry_summary_prose_into_the_next_tree() -> None:
+CHANGED = "This study’s results have changed since they were shown here."
+
+
+def built_again(study: Study, glm_coef: float) -> None:
+    """TCL1A marks c8 with another number, and the manifest is written last, as a build does."""
+    import pandas as pd
+
+    table, manifest = study.inputs / "markers_top.csv", study.dir / "manifest.json"
+    t = pd.read_csv(table)
+    t.loc[t["gene"] == "TCL1A", "glm_coef"] = glm_coef
+    t.to_csv(table, index=False)
+    os.utime(manifest, ns=(1, manifest.stat().st_mtime_ns + 1))
+
+
+def _read_as() -> set[float]:
+    """The number that the session, the evidence table, the verdicts and the files give."""
+    from panoscope.agents.evidence import Book
+    from panoscope.pipeline import v1_verdicts
+    from panoscope.ui import evidence_table as et
+
+    study = Study.open(DEMO)
+    with cfg.use_study(study):
+        return {dict(da.session().book.get("TCL1A@c8").values)["glm_coef"], dict(Book(study).get("TCL1A@c8").values)["glm_coef"],
+                next(i.statistic for i in et.unit_build("c8").evidence.items if i.subject.display() == "TCL1A"),
+                next(e.glm_coef for e in v1_verdicts.verdict_for("c8").evidence if e.gene == "TCL1A")}
+
+
+@pytest.mark.parametrize("found_first_by", ["this page", "another window"])
+def test_a_build_that_ends_while_a_page_is_drawn_is_read_by_the_next_page(app_tree, monkeypatch, found_first_by) -> None:
+    """The session was filed under the new build and filled with what had been read before it. The table then showed one number,
+    and a signature stored another. Another window that found the build did the same: it moved this page along half-way. A page
+    goes by one build to its last line, then finds that there is a newer one, is drawn again and says so."""
+    import threading
+
+    from panoscope.data import study as study_mod
+    from tests.ui.screen import looked, open_app, run, screen_text
+
+    study, drawn, verdicts = Study.open(DEMO), [], da.composed_verdicts
+    at = open_app("summary")
+    [before] = _read_as()
+    assert before == pytest.approx(1.878, abs=1e-3) and CHANGED not in screen_text(at)
+
+    def while_it_is_drawn():
+        if not drawn:
+            session = da.session()
+            built_again(study, 1.5)
+            assert da.session() is session                          # and not one more, half-way down the page
+            if found_first_by == "another window":
+                window = threading.Thread(target=study_mod.changed, args=(study,))
+                window.start()
+                window.join()
+                assert study_mod.seen(study) != study.stamp         # what this page goes by has not moved
+        drawn.append(1)
+        return verdicts()
+
+    monkeypatch.setattr(da, "composed_verdicts", while_it_is_drawn)
+    said = screen_text(run(at))
+    assert len(drawn) > 1 and _read_as() == {1.5} and CHANGED in said
+    assert CHANGED in screen_text(run(at)) and CHANGED not in screen_text(looked(at))      # it stays until they have looked
+
+
+@pytest.mark.parametrize("module, reader, shown_by", [
+    ("panoscope.pipeline.records", "build_all", "panoscope.pipeline.v1_verdicts"), ("panoscope.pipeline.store", "load_verdict", "panoscope.ui.data_access")])
+def test_what_one_window_was_still_reading_when_a_build_ended_is_not_kept(app_tree, monkeypatch, module, reader, shown_by) -> None:
+    """Another window notices the build and forgets everything. The slow reading ends after that, and must not come back."""
+    import importlib
+    import threading
+
+    from panoscope.data import study as study_mod
+
+    study, real, ask = Study.open(DEMO), getattr(importlib.import_module(module), reader), importlib.import_module(shown_by).verdict_for
+    started, go_on, read = threading.Event(), threading.Event(), []
+
+    def reading(*a):
+        got = real(*a)
+        read.append(threading.current_thread().name)
+        if read[-1] == "slow":
+            started.set()
+            go_on.wait(60)
+        return got
+
+    def first_window():
+        with cfg.use_study(study):
+            ask("c8")
+
+    monkeypatch.setattr(f"{module}.{reader}", reading)
+    study_mod.changed(study)
+    window = threading.Thread(target=first_window, name="slow")
+    window.start()
+    assert started.wait(60)
+    built_again(study, 1.5)
+    assert study_mod.changed(study)                          # the second window
+    go_on.set()
+    window.join()
+    with cfg.use_study(study):
+        ask("c8")
+    assert len(read) > 1 and read[0] == "slow" != read[-1]
+
+
+def test_a_tap_on_the_notice_is_about_the_results_it_spoke_of(app_tree) -> None:
+    """The results changed once more before the tap, and nobody has looked at those."""
+    from tests.ui.screen import looked, open_app, run, screen_text
+
+    at = open_app("summary")
+    for glm_coef in (1.5, 1.4):
+        built_again(Study.open(DEMO), glm_coef)
+        at = run(at) if glm_coef == 1.5 else looked(at)
+        assert CHANGED in screen_text(at)
+    assert CHANGED not in screen_text(looked(at))
+
+
+def test_a_session_of_an_older_build_is_let_go(app_tree) -> None:
+    """It holds the genes of the cells that its tests read. For a large slide that is gigabytes, and eight sessions were kept."""
+    import gc
+    import weakref
+
+    from tests.ui.screen import open_app, run
+
+    at = open_app("markers", cluster="c8")
+    with cfg.use_study(Study.open(DEMO)):
+        old = weakref.ref(da.session())
+    gc.collect()
+    assert old() is not None
+    built_again(Study.open(DEMO), 1.5)
+    run(at)
+    gc.collect()
+    assert old() is None
+
+
+def test_a_new_build_is_gone_by_only_when_the_old_one_is_forgotten(app_tree, monkeypatch) -> None:
+    """The other way round, a second window could file what is still kept of the old build under the new one."""
+    import threading
+
+    from panoscope.data import study as study_mod
+
+    study, went_by = Study.open(DEMO), []
+    study_mod.changed(study)
+    old = study.stamp
+
+    def forget():
+        window = threading.Thread(target=lambda: went_by.append(study_mod.seen(study)))
+        window.start()
+        window.join()
+
+    monkeypatch.setattr(study_mod, "clear_cache", forget)
+    built_again(study, 1.5)
+    assert study_mod.changed(study) and went_by == [old] and study_mod.seen(study) == study.stamp != old
+
+
+def test_text_typed_in_one_study_never_reaches_the_next(app_tree, monkeypatch) -> None:
     """The worst shape in this area, pinned on the REAL switch path.
 
-    The Summary page's working-space keys (``_sum_seeded``, ``wsval_*``,
-    ``_sum_saved_snapshot``) were study-agnostic. Switch study inside one session and
-    the seeding block is skipped (``_sum_seeded`` is already set), so every region
-    still holds study A's prose; every region then differs from study B's defaults,
-    and the autosave persists **A's text into B's tree as biologist-authored edits**.
-    Not a display bug: one study's prose written into another study's record.
+    The Summary's text boxes once had the same keys in every study. After a switch inside
+    one session the box still held study A's words, and they were saved into study B's
+    tree as if its biologist had typed them: one study's prose in another study's record.
 
-    The switch is driven the way a picker would drive it -- a second script run of the
-    same session with a different active study -- because the keys only collide across
-    RERUNS, which is exactly what a hand-built session dict would fail to reproduce.
-
-    Both halves are asserted: B's region must hold B's own draft (the visible half),
-    and B's tree must still have no ``summary_edits.json`` (the half that persists).
+    So: type in A, open B from the page that opens a study, and read the same cluster
+    there. The box holds what a fresh session on B shows, B's tree has no saved text, and
+    A's words are still in A's.
     """
-    import pytest
-
-    try:
-        from streamlit.testing.v1 import AppTest
-    except Exception:  # noqa: BLE001 - Streamlit testing API absent
-        pytest.skip("streamlit.testing.v1 unavailable")
-
     from panoscope.ui import summary
+    from tests.journeys.flow import go
+    from tests.ui.screen import open_app, run, widget_keys
 
-    b_edits = _summary_edits_path(FIXTURE)
-    if b_edits.exists():
-        pytest.skip("a real saved edit is on the second study; not clobbering it")
+    a, b = Study.open(FIXTURE), Study.open(DEMO)
 
-    # The body runs as its own script (no closure over this frame): the active study
-    # comes from session state, which is how an in-app picker would set it.
-    def _run(first: str = "") -> None:
-        import streamlit as _st
+    def c1_box(at, study):
+        at.session_state["sum_active_section"] = "c1"
+        go(at, "summary")
+        if "sum_show_c1" in widget_keys(at):        # the text names the call, so the call comes first
+            run(at.button(key="sum_show_c1").click())
+        with cfg.use_study(study):
+            return at.text_area(key=summary._skey("ws_c1"))
 
-        from panoscope.agent import config as _cfg
-        from panoscope.ui import state as _state
-        from panoscope.ui import summary as _summary
-
-        _state.init_state()
-        with _cfg.use_study(_st.session_state.get("picked_study") or first):
-            _summary.render_summary_page()
-
-    at = AppTest.from_function(_run, kwargs={"first": DEMO})
-    at.run(timeout=180)
-    if at.exception and "unexpected keyword argument 'key'" in str(at.exception[0].value):
-        pytest.skip("Streamlit too old for st.container(key=...)")
-    assert not at.exception, [str(e.value) for e in at.exception]
-
-    with cfg.use_study(DEMO):
-        a_key = summary._skey("wsval_caveats")
-    with cfg.use_study(FIXTURE):
-        b_key = summary._skey("wsval_caveats")
-    planted = "STUDY A PROSE — MUST NOT REACH STUDY B"
-    at.session_state[a_key] = planted          # as a keystroke in A's editor would
-    at.session_state["picked_study"] = FIXTURE  # the switch
-
-    try:
-        at.run(timeout=180)
-        assert not at.exception, [str(e.value) for e in at.exception]
-        # the half that persists, asserted FIRST: nothing A's biologist typed may
-        # land in B's tree as B's edits.
-        assert not b_edits.exists(), f"the switch wrote {b_edits}"
-        b_text = at.session_state[b_key]
-        assert planted not in b_text
-        # and it is B's OWN draft, not merely "not A's": the ground truth is what a
-        # FRESH session opened straight on B seeds, read off the same page rather than
-        # re-derived here (a re-derivation would be this page's logic written twice).
-        fresh = AppTest.from_function(_run, kwargs={"first": FIXTURE})
-        fresh.run(timeout=180)
-        assert not fresh.exception, [str(e.value) for e in fresh.exception]
-        assert b_text == fresh.session_state[b_key]
-        assert at.session_state[a_key] == planted  # A's own edit is still A's
-    finally:
-        if b_edits.exists():
-            b_edits.unlink()
+    at = open_app("summary", study=(str(app_tree.parent), FIXTURE))
+    run(c1_box(at, a).input("Typed in study A."))
+    run(go(at, "upload").button(key="ob_analyze").click())
+    there = c1_box(at, b).value
+    assert "Typed in study A." not in there and there == c1_box(open_app("summary"), b).value
+    assert not (b.interp / "summary_edits.json").exists()
+    assert json.loads((a.interp / "summary_edits.json").read_text())["edits"] == {"c1": "Typed in study A."}
 
 
 def test_a_plot_caption_never_carries_another_studys_conditionality() -> None:

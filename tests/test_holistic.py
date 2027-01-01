@@ -225,6 +225,14 @@ def test_two_clusters_sharing_a_cell_type_is_reported_not_raised(
     assert "Synthetic Type A" in joined
 
 
+def test_one_cell_type_written_two_ways_is_one_shared_call() -> None:
+    from panoscope.agent import holistic
+
+    calls = dict.fromkeys(cfg.CLUSTER_ORDER, "Unknown") | {"c5": "T cells", "c6": "T Cell"}
+    said, _ = holistic._redundancy_note({c: {"cell_type": t} for c, t in calls.items()})
+    assert "c5, c6 all carry T cells" in said and "No redundancy" not in said
+
+
 @pytest.mark.req("SKM-S4-01")
 def test_set_is_coherent_is_computed_not_asserted(
     shared_call_review: HolisticReview,
@@ -285,4 +293,4 @@ def test_redundancy_note_covers_all_nine_demo_units(review: HolisticReview) -> N
     joined = " ".join(review.coherence_notes)
     assert len(cfg.CLUSTER_ORDER) == 9
     for cluster in cfg.CLUSTER_ORDER:
-        assert cfg.CLUSTER_KEY[cluster]["cell_type"] in joined, cluster
+        assert cfg.CLUSTER_KEY[cluster]["cell_type"].replace("_", " ") in joined, cluster

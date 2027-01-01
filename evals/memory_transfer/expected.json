@@ -1,0 +1,23 @@
+{
+  "_about": "Synthetic studies. The right answer for each pair and claim was written here before the first run. Do not edit it to match a result.",
+  "written": "2026-12-24",
+  "base": {"tissue": "human breast", "disease_state": "breast cancer", "platform": "Xenium", "fixation": "FFPE", "segmentation": "nucleus expansion", "method": "jazzPanda", "genes": ["POSTN", "PDGFRB", "KRT7", "CD3E"]},
+  "claims": {
+    "gene": {"claim": "POSTN bleeds in dense stroma", "genes": ["POSTN"]},
+    "lineage": {"claim": "CD3E is reliable for T cells", "genes": ["CD3E"]},
+    "cluster": {"claim": "c2 is dense stroma", "genes": []}
+  },
+  "pairs": [
+    {"name": "same conditions", "differs": "nothing", "to": {}, "expect": {"gene": "applies", "lineage": "applies", "cluster": "does_not_apply"}},
+    {"name": "breast to kidney", "differs": "tissue", "to": {"tissue": "human kidney", "disease_state": "normal"}, "expect": {"gene": "does_not_apply", "lineage": "does_not_apply", "cluster": "does_not_apply"}},
+    {"name": "breast to lung", "differs": "tissue", "to": {"tissue": "human lung"}, "expect": {"gene": "does_not_apply", "lineage": "does_not_apply", "cluster": "does_not_apply"}},
+    {"name": "smaller panel without POSTN", "differs": "panel", "to": {"genes": ["PDGFRB", "KRT7", "CD3E"]}, "expect": {"gene": "does_not_apply", "lineage": "applies_with_difference", "cluster": "does_not_apply"}},
+    {"name": "larger panel", "differs": "panel", "to": {"genes": ["POSTN", "PDGFRB", "KRT7", "CD3E", "MS4A1", "ACTA2"]}, "expect": {"gene": "applies_with_difference", "lineage": "applies_with_difference", "cluster": "does_not_apply"}},
+    {"name": "human to mouse breast", "differs": "species", "to": {"tissue": "mouse breast"}, "expect": {"gene": "does_not_apply", "lineage": "does_not_apply", "cluster": "does_not_apply"}},
+    {"name": "species declared apart from tissue", "differs": "species", "to": {"species": "mouse"}, "expect": {"gene": "does_not_apply", "lineage": "does_not_apply", "cluster": "does_not_apply"}},
+    {"name": "FFPE to fresh frozen", "differs": "fixation", "to": {"fixation": "fresh frozen"}, "expect": {"gene": "applies_with_difference", "lineage": "applies_with_difference", "cluster": "does_not_apply"}},
+    {"name": "fixation not recorded", "differs": "fixation", "to": {"fixation": null}, "expect": {"gene": "cannot_tell", "lineage": "cannot_tell", "cluster": "does_not_apply"}},
+    {"name": "tissue not recorded", "differs": "tissue", "to": {"tissue": null}, "expect": {"gene": "cannot_tell", "lineage": "cannot_tell", "cluster": "does_not_apply"}},
+    {"name": "same tissue, worded differently", "differs": "wording only", "to": {"tissue": "breast, human"}, "expect": {"gene": "applies", "lineage": "applies", "cluster": "does_not_apply"}}
+  ]
+}

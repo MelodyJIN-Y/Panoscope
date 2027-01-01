@@ -30,7 +30,7 @@ from panoscope.types.subject import gene_set, subject
 from panoscope.types.trace import Trace, Traced, fmt_num, ref
 from panoscope.types.uispec import (
     BlockSpec, CensusHeader, CensusLine, ColumnKind, ColumnSpec,
-    CoverageRibbonSpec, UISpec,
+    CoverageRibbonSpec, PlotKind, PlotSpec, UISpec,
 )
 
 WORKFLOW_ID: str = "enrichment-interpretation"
@@ -179,8 +179,8 @@ class EnrichmentInterpretation:
         """The review surface this question requires.
 
         A ``CensusHeader`` (no band slot) and four blocks, one per measurement state.
-        No plots yet: a ``PlotSpec`` needs a conditionality builder (R4).
         """
+        by = "panoscope.ui.conditionality."
         return UISpec(
             workflow_id=SURFACE_ID,
             title="Pathways",
@@ -199,6 +199,14 @@ class EnrichmentInterpretation:
                         denominator_field="n_scored",
                         denominator_template="of {value} sets scored",
                     ),
+                    # Another question than the call's, so a program never agrees with a call.
+                    CensusLine(
+                        "AGAINST THE CALL",
+                        counts=(("coherent", "n_coherent"), ("in tension", "n_tension"),
+                                ("not comparable", "n_not_comparable")),
+                        denominator_field="n_measured",
+                        denominator_template="of {value} with a measurement",
+                    ),
                 ),
                 top_item_template=(
                     "top {gene_set} {statistic_name} {statistic} on "
@@ -211,13 +219,12 @@ class EnrichmentInterpretation:
                            unit="cgst_z", align="right"),
                 ColumnSpec("p_adj_bh", "q", ColumnKind.NUMBER,
                            unit="q", precision=3, align="right"),
-                # TEXT, not COVERAGE_BAR, on purpose. A numeric kind must hatch
-                # every row with no statistic -- and those are exactly the rows
-                # whose K of N is the REASON there is no statistic. Hatching it
-                # would hide the panel-coverage rule on the only rows it decided.
-                ColumnSpec("coverage", "On panel (K of N)", ColumnKind.TEXT),
+                # On every row, also those with no statistic: K of N is the reason
+                # that there is none.
+                ColumnSpec("coverage", "On panel (K of N)", ColumnKind.COVERAGE_BAR),
                 ColumnSpec("leading_edge", "Driving genes", ColumnKind.NOTE_CHIP),
                 ColumnSpec("status", "Status", ColumnKind.GLYPH),
+                ColumnSpec("against_call", "Against the call", ColumnKind.CITATION, sortable=False),
                 ColumnSpec("citation", "Biology", ColumnKind.CITATION,
                            sortable=False),
             ),
@@ -230,15 +237,23 @@ class EnrichmentInterpretation:
                           statuses=(MeasuredState.TESTED_ABSENT,),
                           empty_text="every scored set cleared the reporting bar"),
                 BlockSpec("underpowered",
-                          "TOO LITTLE OF THE SET ON PANEL - {count}",
+                          "TOO FEW GENES TO JUDGE - {count}",         # of the set on the panel, or of those that drive it
                           statuses=(MeasuredState.UNDERPOWERED,),
-                          empty_text="every scored set cleared the capability floors"),
+                          empty_text="every scored set had enough genes to be judged"),
                 BlockSpec("never_measured",
                           "NEVER SCORED - {count} outside this collection",
                           statuses=(MeasuredState.NEVER_MEASURED,),
                           empty_text="every set asked about was in the collection"),
             ),
             coverage_ribbon=CoverageRibbonSpec(),
+            primary_plot=PlotSpec("plane", PlotKind.TESTABILITY_PLANE, "Gene sets", f"{by}gene_set_plane_cond"),
+            detail_plots=(
+                PlotSpec("cell_map", PlotKind.CELL_MAP, "Cell map", f"{by}cell_map_cond", required_views=("cell_map",)),
+                PlotSpec("umap", PlotKind.UMAP, "UMAP", f"{by}cluster_umap_cond", required_views=("umap",)),
+                PlotSpec("density", PlotKind.DENSITY_HEX, "Transcript density", f"{by}set_density_cond", ("gene_set",), ("density",), scale_lockable=True),
+                PlotSpec("feature_umap", PlotKind.FEATURE_UMAP, "Feature UMAP", f"{by}leading_edge_umap_cond", ("gene_set",), ("umap", "expr")),
+                PlotSpec("dotplot", PlotKind.DOTPLOT, "Across clusters", f"{by}dotplot_cond", ("gene_set",), ("expr", "cell_map")),
+            ),
             pin_kinds=("gene_set", "cell_type"),
             csv_columns=("unit", "cell_type", "gene_set", "tier", "verify",
                          "statistic", "p_adj_bh", "coverage", "status"),

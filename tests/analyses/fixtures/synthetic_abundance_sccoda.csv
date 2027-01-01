@@ -1,0 +1,4 @@
+Covariate,Cell Type,Final Parameter,HDI 3%,HDI 97%,SD,Inclusion probability,Expected Sample,log2-fold change
+Condition[T.treated],Macrophage,1.1,0.5,1.7,0.3,0.98,320.0,1.2
+Condition[T.treated],T cell,0.0,-0.4,0.3,0.1,0.3,180.0,-0.3
+Condition[T.treated],Mast cell,NA,NA,NA,NA,NA,NA,NA

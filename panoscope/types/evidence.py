@@ -59,6 +59,9 @@ FLAGS: dict[str, Flag] = _flags(
          "another gene shares this spatial pattern (max_gg_corr at or above the floor)"),
     Flag("specificity:low",
          "weak spatial specificity (pearson below the floor)"),
+    Flag("samples:differ",
+         "the samples do not give this subject the same reading here (core/concordance.py). "
+         "A batch, a section or real biology, and nothing here says which"),
 )
 
 

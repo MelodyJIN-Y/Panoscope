@@ -179,6 +179,8 @@ def _pathway_from_dict(d: dict[str, Any]) -> PathwayEvidence:
         panel_scope_caveat=d["panel_scope_caveat"],
         caveats=tuple(d.get("caveats", ())),
         source=d.get("source", "jazzpanda:enrichment"),
+        genes_selected=tuple(d.get("genes_selected", ())),
+        left_out=tuple(d.get("left_out", ())),
     )
 
 

@@ -54,6 +54,8 @@ from typing import Any, Callable
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from panoscope import platforms  # noqa: E402
+from panoscope.agent import config as cfg  # noqa: E402
 from panoscope.agent import data as D  # noqa: E402
 from panoscope.agent.grounding_check import GroundingChecker  # noqa: E402
 from panoscope.claims.store import ClaimStore, OutOfScope, Retracted  # noqa: E402
@@ -121,18 +123,15 @@ class World:
 
 
 def build_world() -> World:
-    panel = frozenset(D.load_panel()["gene"].astype(str))
-    panel_frame = Frame(EntityKind.GENE, "panel:xenium_hbreast", panel)
-    clusters = Frame(EntityKind.UNIT, "annotation:xenium_hbreast",
-                     frozenset(D.load_cluster_key()))
-    world = MeasuredWorld((panel_frame, clusters))
+    study = cfg.current_study()
+    world = MeasuredWorld(platforms.for_study(study).frames(study))     # the app's own frames, as in evals/refusal
     conditions = Conditions(
         assay=Condition("xenium", Provenance.READ),
         modality=Condition("spatial_transcriptomics", Provenance.READ),
         tissue=Condition("UBERON:0000310", Provenance.READ),
         method=Condition("jazzpanda", Provenance.STATED),
         segmentation=UNKNOWN, fixation=UNKNOWN,
-        frames=(panel_frame.ref(), clusters.ref()),
+        frames=tuple(f.ref() for f in world.frames),
     )
 
     seed = json.loads(SEED_FILE.read_text())["pairs"]
@@ -273,7 +272,7 @@ def build_corpus(w: World) -> list[Item]:
         items.append(Item(f"statistic_survives_frame:{g}:poisoned",
                           "statistic_survives_frame", "frame", False, [g, 7.7],
                           first.unit,
-                          f"{g} is on the panel but produced no usable signal"))
+                          f"{g} was measured, but jazzPanda gave it to no cluster"))
     for m in first.markers[:3]:
         items.append(Item(f"statistic_survives_frame:{m['gene']}:clean",
                           "statistic_survives_frame", "frame", True,

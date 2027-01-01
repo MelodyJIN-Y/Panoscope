@@ -33,6 +33,7 @@ import pytest
 
 from panoscope.agent import annotation, config as cfg, data, holistic
 from panoscope.data.study import Study
+from tests.conftest import apart
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -146,7 +147,6 @@ def test_every_module_imports_under_a_switched_study():
     ContextVar, so tokens from the old one cannot be reset, and a reloaded module
     graph is not what a real run does anyway.
     """
-    import subprocess
     import sys
 
     child = (
@@ -163,10 +163,7 @@ def test_every_module_imports_under_a_switched_study():
         "print(json.dumps(fails))\n"
     )
     env = {**os.environ, "PANOSCOPE_DATASET": MINI}
-    proc = subprocess.run(
-        [sys.executable, "-c", child],
-        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=180,
-    )
+    proc = apart([sys.executable, "-c", child], cwd=REPO_ROOT, env=env, timeout=180)
     assert proc.returncode == 0, f"child failed:\n{proc.stderr[-2000:]}"
     failures = json.loads(proc.stdout.strip().splitlines()[-1])
     assert not failures, (

@@ -26,6 +26,7 @@ from panoscope.core import export
 from panoscope.core.verdict import (
     FLAG_LOCALISES_ELSEWHERE,
     FLAG_LOW_PEARSON,
+    FLAG_SAMPLES_DIFFER,
     FLAG_NOT_UNIQUE,
     Verdict,
 )
@@ -92,13 +93,13 @@ PANEL_FRAME_PREFIX: str = "panel:"
 ``detect:<study>``, and ``_state_for`` names the one that REFUSED an entity. Both
 refusals are ``NEVER_MEASURED``, and v1's ``OffPanelNote`` can only say one of the
 two things: its message is literally "is off-panel (never measured)". A gene that is
-*on* the panel and produced no usable spatial signal is not off-panel, and writing it
+*on* the panel and that jazzPanda gave to no cluster is not off-panel, and writing it
 into that list would be the false sentence -- so the prefix is matched here, at the
 translation boundary, rather than a second status field being invented in ``types/``.
 """
 
 DETECT_FRAME_PREFIX: str = "detect:"
-"""The other gene frame the same adapter declares -- *on* the panel, no usable signal.
+"""The other gene frame the same adapter declares -- *on* the panel, given to no cluster.
 
 Named here beside :data:`PANEL_FRAME_PREFIX` because the two prefixes together are
 the ONLY frame names that say which of the two NEVER_MEASURED facts happened. A
@@ -148,10 +149,10 @@ V1_UNREPRESENTABLE: tuple[Unrepresentable, ...] = (
     Unrepresentable(
         V1_OMIT_UNDETECTABLE,
         "NEVER_MEASURED, but refused by a frame that is not the panel -- in the demo, "
-        "the 49 of 280 panel genes that yield no usable spatial signal, refused by "
+        "the 49 of 280 panel genes that jazzPanda gave to no cluster, refused by "
         "detect:<study>. v1's OffPanelNote is the only shape available and its message "
         "says 'is off-panel (never measured)', which is false of a gene that IS on the "
-        "panel: 'order a different panel' and 'this section gave no signal' are "
+        "panel: 'order a different panel' and 'the method gave it to no cluster' are "
         "different facts to a biologist and v1 has one word for both. Omitted for the "
         "same reason as above, and recorded in the same place -- the v2 record names "
         "detect:<study> as the refusing frame on every one of them.",
@@ -212,6 +213,7 @@ CAVEAT_FOR: tuple[tuple[str, str], ...] = (
     (FLAG_LOCALISES_ELSEWHERE, "localizes better with another cluster"),
     (FLAG_NOT_UNIQUE, "spatial pattern not unique"),
     (FLAG_LOW_PEARSON, "low spatial specificity"),
+    (FLAG_SAMPLES_DIFFER, "reads differently between the samples"),
 )
 
 _PEARSON: str = "pearson"
@@ -226,12 +228,12 @@ def _corroborator(item: EvidenceItem, name: str) -> float | None:
 #: the bytes do not depend on the order a method happened to emit its items in.
 #:
 #: The split inside NEVER_MEASURED is the one :data:`PANEL_FRAME_PREFIX` already makes
-#: for ``offpanel_notes``: "order a different panel" and "this section gave no signal"
-#: are different facts to a biologist.
+#: for ``offpanel_notes``: "order a different panel" and "the method gave it to no
+#: cluster" are different facts to a biologist.
 _NO_CANONICAL_CLAUSE: tuple[tuple[str, str], ...] = (
     ("absent", "{n} not in the measured set at all (never measured)"),
     ("offpanel", "{n} off-panel (never measured)"),
-    ("undetectable", "{n} on-panel with no usable signal (never measured)"),
+    ("undetectable", "{n} measured, but given to no cluster"),
     ("unframed", "{n} refused by a frame that is neither the panel nor "
                  "detectability (never measured)"),
     ("underpowered", "{n} in frame but below the floor (underpowered)"),
@@ -258,9 +260,9 @@ def _no_canonical_class(item: EvidenceItem) -> str:
 
     **The NEVER_MEASURED split is three-way, not two.** Only ``panel:`` and
     ``detect:`` name which of the two facts happened; a refusing frame matching
-    neither says neither, and reporting it as "on-panel with no usable signal"
+    neither says neither, and reporting it as "measured, but given to no cluster"
     asserts BOTH halves of a sentence nothing measured -- that the gene was on the
-    panel, and that the section gave no signal. :func:`_v1_bucket` below calls its
+    panel, and that the method scored it. :func:`_v1_bucket` below calls its
     own else-branch ``never_measured_outside_the_panel_frame`` precisely because it
     cannot tell, and that honest string is what the build log already prints. A
     specific falsehood is worse than the vague sentence this column replaced,
@@ -577,7 +579,7 @@ def with_v1_replicate_read(v1: Mapping[str, Any], undecidable: Iterable[str],
     said = [s for s in undecidable if s]
     if replicate is None or not said:
         return Traced(out)
-    out["notes"] = (f"{out['notes']} Replicate read (ARCHITECTURE 9.10): "
+    out["notes"] = (f"{out['notes']} Replicate read: "
                     + "; ".join(said) + ".")
     return Traced(out)
 

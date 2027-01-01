@@ -3,7 +3,7 @@
 Read by the chat, the prose fallback, the cited notes, the UI fallback and the
 golden projection, so the band the chat speaks is the band the table shows.
 
-A projection, not a second engine: ``records.build_all`` -> ``records.to_v1_dict``
+A projection, not a second engine: ``records.kept`` -> ``records.to_v1_dict``
 -> ``serialize.verdict_from_dict``, the same calls ``stages/verdicts.py`` makes.
 Cached per study with ``data._per_study`` (cleared by ``tests/conftest.py``).
 """
@@ -25,7 +25,7 @@ def verdicts() -> dict[str, ClusterVerdict]:
     from panoscope.pipeline import records
     from panoscope.pipeline.serialize import verdict_from_dict
 
-    built = records.build_all(cfg.current_study())
+    built = records.kept(cfg.current_study())
     return {unit: verdict_from_dict(records.to_v1_dict(b)) for unit, b in built.items()}
 
 

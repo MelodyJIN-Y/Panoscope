@@ -1,0 +1,23 @@
+# Streamlit reads this file because it lies beside app.py, wherever the app is started from.
+# Panoscope theme — matches ui/theme.py design tokens (wireframe).
+[theme]
+primaryColor = "#0F7B87"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F4F6"
+textColor = "#161B20"
+borderColor = "#838D95"          # the edge of a box to type in: 3 to 1 against the page
+showWidgetBorder = true
+
+[browser]
+gatherUsageStats = false
+
+# Only this computer can open the app: unpublished results stay off the network. To share it with a lab, set
+# STREAMLIT_SERVER_ADDRESS. Watching thousands of source files made the app take ten seconds to stop; while
+# you change the code, set STREAMLIT_SERVER_FILE_WATCHER_TYPE=auto.
+# Seurat .Rds objects are large (cells + clusters + UMAP), so do not cap the upload.
+# Set very high rather than a small default; the dropzone limit text is hidden in the UI.
+[server]
+address = "localhost"
+fileWatcherType = "none"
+enableStaticServing = true          # the fonts, in panoscope/static
+maxUploadSize = 100000

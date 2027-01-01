@@ -5,9 +5,10 @@ Every member is a read; none computes a statistic. The adapter declares the
 apparatus and the method declares what it found.
 
 **Two gene frames, not one.** The panel says which genes the assay *could* report;
-detectability says which of those produced usable spatial signal (49 of the demo's
-280 did not). ``_state_for`` requires *every* frame of a kind to admit an entity, so
-an undetectable gene resolves ``NEVER_MEASURED`` rather than a tested absence.
+detectability says which of those jazzPanda gave to a cluster (49 of the demo's 280
+it did not). Those 49 were measured, and the cells may well hold them. ``_state_for``
+requires *every* frame of a kind to admit an entity, so such a gene resolves
+``NEVER_MEASURED`` rather than a tested absence: nothing follows from its absence.
 
 **The panel size is derived, never asserted**: counted from ``panel.parquet``, not
 read from the manifest's ``panel_gene_count``.
@@ -27,10 +28,12 @@ from typing import Final
 
 import pandas as pd
 
+from panoscope import platforms
 from panoscope.data.study import Study
 from panoscope.platforms.base import (
     ClusteringMode,
     UndeclaredSamples,
+    as_text,
     declared_clustering,
 )
 from panoscope.types.conditions import (
@@ -41,7 +44,7 @@ from panoscope.types.measured import Frame
 from panoscope.types.subject import EntityKind
 
 NO_SIGNAL: Final[str] = "NoSig"
-"""The unit-column sentinel for a gene that produced no usable spatial signal.
+"""The unit-column sentinel for a gene that jazzPanda gave to no cluster.
 
 A value in the unit column that is not a unit. It has to be named somewhere, and the
 store is where it appears, so the adapter owns it: the tidy reader takes it as
@@ -51,7 +54,7 @@ sentinel, from one declaration.
 
 
 def is_no_signal(value: object) -> bool:
-    """True if a unit-column ``value`` says *no usable spatial signal*, in ANY case.
+    """True if a unit-column ``value`` says *given to no cluster*, in ANY case.
 
     The one predicate every reader of this sentinel uses, so they agree; the
     spelling is whatever the upstream run emitted. **Blank and NaN count as no
@@ -63,10 +66,12 @@ def is_no_signal(value: object) -> bool:
 
 
 CONTROL_PREFIXES: Final[tuple[str, ...]] = (
-    "NEGCONTROLPROBE", "NEGCONTROLCODEWORD", "NEGPRB", "BLANK", "ANTISENSE",
-    "UNASSIGNEDCODEWORD", "DEPRECATEDCODEWORD",
+    "NEGCONTROL", "NEGPRB", "NEGATIVE", "BLANK", "ANTISENSE", "UNASSIGNED", "DEPRECATED",
+    "SYSTEMCONTROL", "FALSECODE", "INTERGENIC", "GENOMICCONTROL",
 )
-"""Xenium puts its negative controls in the same table as the panel.
+"""Xenium, CosMx and MERSCOPE put their controls in the same table as the panel. This is the
+one list of their names: the frames, the readers, the converter, the panel audit and the
+check of a method result all ask ``is_control_probe``.
 
 **Prefix FAMILIES, not spellings** (``BLANK`` matches ``BLANK_0003`` and
 ``BlankCodeword_0001``), each the longest string that is still only the family:
@@ -87,22 +92,23 @@ _CONTROL_PREFIXES_UPPER: Final[tuple[str, ...]] = tuple(
 
 
 def is_control_probe(name: str) -> bool:
-    """True if ``name`` is a Xenium control probe rather than a panel gene, in ANY case.
+    """True if ``name`` is a control probe rather than a panel gene, in ANY case, and with
+    or without the underscore that some releases write inside it (``System_Control1``).
 
     Lets a caller say *why* a name is off-panel. Case-insensitive like every other
     gene-identity comparison here; ``agent.data.is_control`` delegates here so the
     frame and the readers share one rule.
     """
-    return str(name).strip().upper().startswith(_CONTROL_PREFIXES_UPPER)
+    return str(name).strip().upper().replace("_", "").startswith(_CONTROL_PREFIXES_UPPER)
 
 
 CONTROL_ANNOTATION_TOKENS: Final[tuple[str, ...]] = ("CONTROL", "CODEWORD")
 """Words in ``panel.parquet``'s ``annotation`` column that mark a row as a probe.
 
-The half of the control rule a vendor cannot rename: a control named
-``IntergenicRegion_0001`` matches no prefix family but is annotated
-``negative control``. Matched as substrings of the upper-cased annotation and kept to
-two terms already used as control vocabulary; widening it risks deleting real genes.
+The half of the control rule a vendor cannot rename: a control whose name matches no
+prefix family is still annotated ``negative control``. Matched as substrings of the
+upper-cased annotation and kept to two terms already used as control vocabulary;
+widening it risks deleting real genes.
 
 Name OR annotation: either one marks a control.
 """
@@ -158,6 +164,14 @@ def _read_parquet(path):
         ) from exc
 
 
+def _read_csv(path: Path, **kw) -> pd.DataFrame | None:
+    """A method's table, or ``None`` when it cannot be read to its end; ``validate`` then names it."""
+    try:
+        return pd.read_csv(path, **kw)
+    except (ValueError, OSError):
+        return None
+
+
 @lru_cache(maxsize=16)
 def _annotated_controls_cached(path: str, mtime_ns: int, size: int) -> frozenset[str]:
     """``panel.parquet``'s control rows BY ANNOTATION, memoised on the file itself.
@@ -188,6 +202,7 @@ class XeniumAdapter:
     """
 
     name = "xenium"
+    title = "Xenium"         # as a person writes it
 
     def __init__(self, sample: str | None = None) -> None:
         self.sample = sample
@@ -199,7 +214,7 @@ class XeniumAdapter:
         ``PlatformAdapter`` Protocol yet; its one caller is
         ``pipeline/records.py::_concordance``.
         """
-        return XeniumAdapter(sample)
+        return type(self)(sample)
 
     # ---- frames ----------------------------------------------------------- #
     def _panel_genes(self, store: Study) -> frozenset[str] | None:
@@ -286,7 +301,7 @@ class XeniumAdapter:
         nosig = sum(1 for u in df["top_cluster"] if is_no_signal(u))
         parts = []
         if nosig:
-            parts.append(f"{nosig} of {total} row(s) carry the no-signal sentinel")
+            parts.append(f"{nosig} of {total} row(s) name no cluster")
         if controls:
             parts.append(f"{controls} of {total} name a control probe rather than "
                          "a gene")
@@ -296,7 +311,7 @@ class XeniumAdapter:
         return "; ".join(parts) or f"none of its {total} row(s) names a panel gene"
 
     def _detectable_genes(self, store: Study) -> frozenset[str] | None:
-        """Panel genes with usable spatial signal; ``None`` when nothing declares it.
+        """Panel genes that jazzPanda gave to a cluster; ``None`` when nothing declares it.
 
         ``None`` rather than an empty frozenset: "no detectability file" and "no gene
         was detectable" are different statements.
@@ -312,9 +327,9 @@ class XeniumAdapter:
         p = self._markers_path(store)
         if not p.is_file():
             return None
-        if not {"gene", "top_cluster"} <= set(pd.read_csv(p, nrows=0).columns):
-            return None      # a table nothing recognises declares no detectability
-        df = pd.read_csv(p, usecols=["gene", "top_cluster"])
+        df = _read_csv(p, usecols=["gene", "top_cluster"])
+        if df is None:
+            return None      # a table without these columns, or that cannot be read, declares no detectability
         by_note = self._annotated_controls(store)
         return frozenset(
             str(g).strip() for g, u in zip(df["gene"], df["top_cluster"])
@@ -367,8 +382,8 @@ class XeniumAdapter:
         from panoscope import methods
 
         return frozenset(u for p, m in methods.recognise_inputs(store.inputs).items()
-                         if m is not None
-                         for u in m.detect_unit(pd.read_csv(p)).units)
+                         if m is not None and (table := _read_csv(p)) is not None
+                         for u in m.detect_unit(table).units)
 
     # ---- what the store says about itself --------------------------------- #
     def unit_labels(self, store: Study) -> dict[str, str]:
@@ -391,22 +406,11 @@ class XeniumAdapter:
             p = store.dir / rel
             if not p.is_file():
                 continue
-            if p.suffix == ".parquet":
-                head = _read_parquet(p)
-                col = head["sample"] if "sample" in head.columns else None
-            else:
-                names = pd.read_csv(p, nrows=0).columns
-                col = (pd.read_csv(p, usecols=["sample"])["sample"]
-                       if "sample" in names else None)
-            if col is None:
+            head = _read_parquet(p) if p.suffix == ".parquet" else pd.read_csv(p, usecols=lambda c: c == "sample", dtype=str)
+            if "sample" not in head:
                 break
-            # ``pd.notna`` first: a null reads back as the float NaN, and
-            # ``str(nan)`` is the non-empty string "nan", which passed this
-            # filter. A vendor export whose sample column is present but
-            # unfilled was accepted as a study with one sample literally named
-            # "nan", and every per-sample view then described it.
-            found = sorted({str(v).strip() for v in col
-                            if pd.notna(v) and str(v).strip()})
+            # As every other reader names them: 01 is not 1, and 1.1 is not 1.10. A blank is no sample.
+            found = sorted({v for v in as_text(head["sample"]) if v})
             if found:
                 return found
             break
@@ -465,14 +469,13 @@ class XeniumAdapter:
         )
 
     def coordinate_system(self, store: Study) -> tuple[str, float]:
-        """Xenium writes cell centroids in micrometres, so the scale is 1.
+        """Positions in the tidy layout are in micrometres, so the scale is 1.
 
-        A vendor fact about the instrument's output, which is precisely what a
-        platform adapter is for -- and the reason it is declared rather than measured
-        is that a spatial statistic read at the wrong scale is wrong by a constant
-        nobody can see in the figure.
+        Xenium writes them so. Another platform's raw data are converted first, and a person
+        confirms the unit there. It is declared rather than measured because a spatial statistic
+        read at the wrong scale is wrong by a constant nobody can see in the figure.
         """
-        return ("xenium_microns", 1.0)
+        return (f"{self.name}_microns", 1.0)
 
     def reads(self, store: Study) -> dict[str, Condition]:
         """What the store states about the experiment, with provenance.
@@ -489,14 +492,15 @@ class XeniumAdapter:
             prov = Provenance.STATED if key in stated else Provenance.READ
             return Condition(str(v), prov) if v else UNKNOWN
 
-        # Modality follows from the platform and is not a guess. A Xenium store is
-        # imaging-based spatial transcriptomics by construction -- the same kind of
+        # Modality follows from the platform and is not a guess. Every platform registered
+        # here is imaging-based spatial transcriptomics by construction (a run that says it
+        # measured proteins is not one of them, see ``platforms.id_of``) -- the same kind of
         # vendor fact as coordinate_system()'s micron scale, which nobody calls an
         # inference. It derives from `platform`, which IS read from the manifest, so
         # it is READ. Reporting it UNKNOWN threw away something certain and made
         # every downstream check carry "modality unknown" for no reason.
         modality = read("modality")
-        if modality is UNKNOWN and (store.manifest.get("platform") or "").strip().lower() == "xenium":
+        if modality is UNKNOWN and platforms.id_of(store.manifest.get("platform") or "") in platforms.ADAPTERS:
             modality = Condition("imaging_spatial_transcriptomics", Provenance.READ)
 
         return {
@@ -534,10 +538,10 @@ class XeniumAdapter:
 
         problems: list[str] = []
         platform = str(store.manifest.get("platform", "")).strip()
-        if platform.lower() != "xenium":
+        if platforms.id_of(platform) != self.name:
             problems.append(
-                f"manifest platform is {platform or '(unset)'!r}, not Xenium; this "
-                "adapter declares the capability frame of a Xenium store"
+                f"manifest platform is {platform or '(unset)'!r}, not {self.title}; this "
+                f"adapter declares the capability frame of a {self.title} store"
             )
 
         frames = self.frames(store)
@@ -550,27 +554,34 @@ class XeniumAdapter:
         panel = next((f for f in frames if f.name.startswith("panel:")), None)
         detect = next((f for f in frames if f.name.startswith("detect:")), None)
         if panel is None:
-            problems.append(
-                f"no measured set: {store.inputs / 'panel.parquet'} is missing or has "
-                "no usable gene column. The panel IS the capability frame (§6.3)"
-            )
+            problems.append("no measured set: " + (
+                "panel.parquet cannot be read, or has no column called gene" if (store.inputs / "panel.parquet").is_file() else
+                "there is no panel.parquet, and nothing else says which genes were measured. Add a list of them to the folder "
+                "with the results, one gene a line and by the same names, or the panel file from 10x, and say which file it is"))
         elif not panel.members:
             problems.append(
                 f"the measured set is empty: {store.inputs / 'panel.parquet'} lists no "
                 "gene that is not a negative control, so the store declares no "
-                "capability for any gene (§6.3)"
+                "capability for any gene"
             )
-        if not any(methods.recognise_inputs(store.inputs).values()):
+        results = {p: m for p, m in methods.recognise_inputs(store.inputs).items() if m}
+        if not results:
             problems.append(
                 f"no method result: nothing in {store.inputs} is a table a registered "
                 "method reads, so there is no result to interpret"
             )
+        problems += [f"{p.name} is laid out as a {m.display_name} result, but it cannot be read to its end"
+                     for p, m in results.items() if _read_csv(p) is None]
+        # The build reads these by name, whatever is in them.
+        problems += [f"{p.relative_to(store.inputs)} cannot be read as a table. Replace it, or take it out of the folder"
+                     for p in (store.inputs / "enrichment.csv", *store.inputs.glob("samples/*/markers_top.csv"))
+                     if p.is_file() and p not in results and _read_csv(p) is None]
         if detect is not None and not detect.members:
             problems.append(
                 f"the detectability frame is empty: {self._markers_path(store)} "
-                f"leaves no gene with usable spatial signal -- "
+                f"gives no gene to a cluster -- "
                 f"{self._why_detect_empty(store)}. That is a fact about the study "
-                "and it blocks it (§6.3): no absence here is evidence of anything, "
+                "and it blocks it: no absence here is evidence of anything, "
                 "every gene resolves NEVER_MEASURED, and the result is "
                 "uninterpretable rather than negative"
             )
@@ -580,7 +591,7 @@ class XeniumAdapter:
         for field in ("tissue", "platform"):
             if not str(store.manifest.get(field, "")).strip():
                 problems.append(
-                    f"{field} is not declared, and it blocks the study (§6.3)"
+                    f"{field} is not declared, and it blocks the study"
                 )
 
         # Both sample-shaped blockers come out of one call, because ``samples``
@@ -613,7 +624,7 @@ class XeniumAdapter:
                 else:
                     cost = (
                         "fewer than two sections are readable, so replicate "
-                        "concordance (ARCHITECTURE §9.10) has nothing to run on and "
+                        "concordance has nothing to run on and "
                         "a divergence between samples cannot be seen at all"
                     )
                 problems.append(
@@ -628,3 +639,17 @@ class XeniumAdapter:
         except UndeclaredClustering as exc:
             problems.append(str(exc))
         return problems
+
+
+# Finished results from these platforms come in the same tables as Xenium's, and one list names the controls of all. What
+# differs in their raw data, such as the unit of the positions, a person confirms when panoscope.convert reads them.
+class CosMxAdapter(XeniumAdapter):
+    name, title = "cosmx", "CosMx"
+
+
+class MerscopeAdapter(XeniumAdapter):
+    name, title = "merscope", "MERSCOPE"
+
+
+class MerfishAdapter(XeniumAdapter):
+    name, title = "merfish", "MERFISH"

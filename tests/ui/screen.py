@@ -21,9 +21,10 @@ _TEXT_KINDS = ("markdown", "caption", "header", "subheader", "title", "info", "w
                "success", "error", "code")
 _WIDGET_KINDS = ("button", "toggle", "checkbox", "selectbox", "radio", "multiselect",
                  "text_input", "text_area", "button_group", "download_button")
-#: One evidence-table row: its anchor and the cells inside it.
-_ROW = re.compile(r'<div class="pano-sf-anchor" data-claim="([^"]*)">'
-                  r'<div class="pano-sf-row"[^>]*>(.*?)</div></div></div>'
+#: One evidence-table row: its anchor, the cells inside it, and what it opens onto.
+_ROW = re.compile(r'<div class="pano-sf-anchor" data-claim="([^"]*)">(?:<details class="pano-sf-open"><summary>)?'
+                  r'<div class="pano-sf-row"[^>]*>(.*?)</div></div>'
+                  r'(?:</summary><div class="why"><ul>(.*?)</ul></div></details>)?</div>'
                   r'(?!<div class="pano-sf-cell)', re.DOTALL)   # the row's end, not a cell's
 _CELL = re.compile(r'<div class="pano-sf-cell[^"]*">(.*?)</div>', re.S)
 
@@ -77,11 +78,11 @@ def figure_values(at) -> dict[str, list[dict]]:
 
 
 def evidence_rows(at) -> dict[str, dict]:
-    """The evidence table's rows by subject key: visible ``cells``, ``text`` and ``html``."""
+    """The evidence table's rows by subject key: visible ``cells``, ``text`` and ``html``, and what each ``opens`` onto."""
     rows: dict[str, dict] = {}
-    for key, inner in _ROW.findall(raw_markdown(at)):
+    for key, inner, opens in _ROW.findall(raw_markdown(at)):
         cells = [plain(c) for c in _CELL.findall(inner)]
-        rows[key] = {"cells": cells, "text": plain(inner), "html": inner}
+        rows[key] = {"cells": cells, "text": plain(inner), "html": inner, "opens": plain(opens)}
     return rows
 
 
@@ -101,6 +102,17 @@ def open_app(page: str, *, cluster: str | None = None, markers: str | None = Non
     if markers:
         at.query_params["m"] = markers
     return run(at)
+
+
+def late(button):
+    """A tap that was made before the button was drawn grey: the second of a double click, or one while the page was being drawn."""
+    button.proto.disabled = False
+    return run(button.click())
+
+
+def looked(at):
+    """The person says that they have looked at the results that changed under their page."""
+    return run(next(b for b in at.button if str(b.key).startswith("looked_")).click())
 
 
 def run(x):

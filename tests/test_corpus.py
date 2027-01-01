@@ -34,6 +34,7 @@ import dataclasses
 import inspect
 import socket
 import typing
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,7 @@ from panoscope.corpus import retrieve as R
 from panoscope.corpus import store as S
 from panoscope.corpus.retrieve import Hit, Retrieval, Support, search
 from panoscope.corpus.store import (
-    CITATION_SCHEMES, Corpus, CorpusUnavailable, HollowRecord, Miss, Resolution,
+    CITATION_SCHEMES, Corpus, CorpusUnavailable, HollowRecord, Miss, QueryRun, Resolution,
     Resolved, SourceRecord, corpus_path, fetch, load, resolve, save,
 )
 from panoscope.reference.sources import NotRedistributable, cache_root
@@ -89,6 +90,14 @@ REAL_RECORDS: tuple[SourceRecord, ...] = (
 )
 
 REAL_CORPUS = Corpus(records=REAL_RECORDS, built="2026-11-02")
+
+
+def _searched(gene: str) -> tuple[QueryRun, ...]:
+    """The log of a full search for ``gene`` that ran to its end and found no paper."""
+    return (QueryRun(f"hgnc {gene}", "vocab:hgnc", gene, total=1, retrieved=1),
+            QueryRun(f'"{gene}"[tiab]', "census", gene),
+            QueryRun(f'"{gene}"[tiab] AND fibroblast', "C1", gene, "Fibroblasts"),
+            QueryRun(f"prefilter gate for {gene}", "gate", gene))
 
 
 # --------------------------------------------------------------------------- #
@@ -385,36 +394,58 @@ def test_a_title_term_outweighs_a_body_term():
 @pytest.mark.req("ARCH-10.4-02")
 def test_searched_and_found_nothing_is_not_the_same_as_never_built():
     """The retrieval-layer form of the same split. Two empty answers, two sentences."""
-    nothing = search(REAL_CORPUS, ["ZZZQQX9"]).value
+    nothing = search(replace(REAL_CORPUS, queries=_searched("ZZZQQX9")), ["ZZZQQX9"]).value
     assert nothing.state is Support.NONE_FOUND
     assert nothing.searched == 3 and nothing.hits == ()
-    assert "thin" in nothing.reads_as
-    assert "3 record(s)" in nothing.reads_as
+    assert "is thin" in nothing.reads_as
+    assert "3 paper(s) collected" in nothing.reads_as
+
+    # The same three silent records, and nobody ever searched for it: not a finding.
+    unasked = search(REAL_CORPUS, ["ZZZQQX9"]).value
+    assert unasked.state is Support.NOT_BUILT and unasked.searched == 3
+    assert "ZZZQQX9 was never searched for" in unasked.reads_as
+    assert "is thin" not in unasked.reads_as
+    # Another word's match does not hide it.
+    assert "ZZZQQX9 was never searched for" in search(
+        REAL_CORPUS, ["POSTN", "ZZZQQX9"]).value.reads_as
 
     unbuilt = search(Corpus(), ["ZZZQQX9"]).value
     assert unbuilt.state is Support.NOT_BUILT
     assert unbuilt.searched == 0
-    assert "no corpus has been built" in unbuilt.reads_as
+    assert "no papers have been collected" in unbuilt.reads_as
     assert nothing.reads_as != unbuilt.reads_as
 
 
-def test_a_corpus_of_only_misses_was_built_and_says_so():
-    """Every lookup came back empty. That corpus WAS built, and its silence is the
+@pytest.mark.req("CORP-A16")
+@pytest.mark.parametrize("term, query, status, says", [
+    ("KRT1", "(KRT14) AND breast", "ok", "KRT1 was never searched for"),                         # the start of another gene's name
+    ("macrophage", "macrophage AND breast", "failed", "the search for macrophage did not finish"),
+    ("macrophage", "macrophages AND breast", "truncated", "the search for macrophage did not finish"),
+    ("macrophage", "(CD68) AND (macrophages OR histiocyte)", "ok", ""),
+    ("macrophage", "macrophage AND breast", "narrowed", "")])                                    # the narrowed row is the one that counts
+def test_a_word_was_searched_for_only_by_a_query_that_holds_it_and_ended(term, query, status, says):
+    asked = QueryRun(query, "C1", "CD68", "Other", total=1, retrieved=status == "ok", status=status)
+    out = search(replace(REAL_CORPUS, queries=(asked,)), [term]).value
+    assert ("is thin" in out.reads_as) is (says == "") and says in out.reads_as, out.reads_as
+
+
+def test_a_corpus_whose_every_search_was_empty_was_built_and_says_so():
+    """Every search came back empty. That corpus WAS built, and its silence is the
     productive kind -- NOT_BUILT would report an answered question as unasked."""
-    only_misses = Corpus(
-        misses=(Miss(uri="pmid:10000001", looked_with="FakeConnector"),)
-    )
-    out = search(only_misses, ["POSTN"])
+    out = search(Corpus(queries=_searched("POSTN")), ["POSTN"])
     assert out.value.state is Support.NONE_FOUND
     assert [d.rule for d in out.decisions] == ["corpus:no_support"]
 
 
+@pytest.mark.req("CORP-A23")
 def test_the_relevance_floor_is_applied():
     low = search(REAL_CORPUS, ["investigative"], floor=1).value
     assert low.state is Support.FOUND
     high = search(REAL_CORPUS, ["investigative"], floor=2).value
-    assert high.state is Support.NONE_FOUND
+    assert high.state is not Support.FOUND and high.hits == ()
     assert high.floor == 2 and "floor 2" in high.reads_as
+    usual = search(REAL_CORPUS, ["investigative"]).value                  # as the app asks, which never names a floor
+    assert usual.hits == low.hits and all(h.matched for h in usual.hits) and len(usual.hits) < len(REAL_CORPUS.records)
 
 
 def test_an_empty_query_finds_nothing_rather_than_everything():
@@ -431,6 +462,8 @@ def test_hits_is_non_empty_iff_support_was_found():
                   hits=(Hit(record=REAL_RECORDS[0], score=2),))
     with pytest.raises(ValueError):
         Retrieval(terms=("postn",), state=Support.NOT_BUILT, searched=3)
+    with pytest.raises(ValueError):
+        Retrieval(terms=("postn",), state=Support.NONE_FOUND, notes=("postn: census failed",))
 
 
 def test_retrieval_supplies_no_value_and_no_band():

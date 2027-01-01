@@ -138,7 +138,7 @@ def transfer_check(claim: Claim, context: Conditions) -> Traced[TransferResult]:
     if not manifest_sourced(claim):
         stamp = (f"{claim.authority.name.lower()} claim from {claim.source}; "
                  "formation conditions are not manifest-sourced, so no transfer "
-                 "verdict is computed (ARCHITECTURE §7.4/§7.5)")
+                 "verdict is computed")
         t.note("transfer:no_verdict", "provenance stamp", (stamp,), (anchor,))
         return t.done(TransferResult(RETURN, (), stamp=stamp))
 

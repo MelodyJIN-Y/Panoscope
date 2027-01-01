@@ -67,7 +67,7 @@ def test_a_corpus_note_with_no_pmid_never_reads_thin(monkeypatch):
     notes = {"A": {"summary": "incomplete search", "card": []}, "B": {"summary": "live"}}
     monkeypatch.setattr(et.da, "gene_note", lambda c, g: notes[g])
     assert "thin" not in et._cite_value("c1", "A", {})[0]
-    assert "(literature thin)" in et._cite_value("c1", "B", {})[0]
+    assert "(no paper)" in et._cite_value("c1", "B", {})[0]
 
 
 def test_canonical_membership_is_a_chip_and_selects_nothing_else():
@@ -222,7 +222,7 @@ def test_a_single_sample_study_says_why_there_is_no_replicate_read():
     lines = et.concordance_lines("c1", built)
     assert [ln.cls for ln in lines] == ["undecidable"]
     assert "one sample" in lines[0].text
-    assert "does not apply" in lines[0].text
+    assert "nothing shows whether another sample would give the same markers" in lines[0].text
     html = et.concordance_html(lines, _anchors("c1", built))
     assert "one sample" in html and lines[0].claim in html
 
@@ -365,7 +365,7 @@ def test_the_block_reaches_the_rendered_page_for_a_two_sample_study():
         "the fixture must still carry a divergence for this to prove anything"
     for ln in expected:
         assert ln.claim in md, ln
-    assert "read differently" in md and "replicate read" in md
+    assert "read differently" in md and "between the samples" in md
 
 
 def test_the_header_chip_does_not_argue_the_replaced_call() -> None:

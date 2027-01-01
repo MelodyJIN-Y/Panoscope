@@ -54,6 +54,7 @@ def _method_for(path: Path, table: Any) -> Any:
         raise SystemExit(
             f"{path.name}: unrecognised -- no registered DE method ({known}) reads "
             f"its columns {list(table.columns)}"
+            + (f". It is {method.display_name} output, which answers {method.workflow}" if method else "")
         )
     return method
 

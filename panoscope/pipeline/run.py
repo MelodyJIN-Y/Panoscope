@@ -6,6 +6,7 @@
 Deterministic path (no network): validate inputs -> copy raw inputs -> verdicts +
 verdicts.csv -> interp artifacts (holistic.json + calibration.md) -> manifest.
 ``--notes`` also runs the one LIVE stage (real-PubMed notes) before the manifest.
+A build never proposes cell types: that is ``panoscope annotate``, asked for by name.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Any, Optional
 import pandas as pd
 
 from panoscope.agent import config as cfg
-from panoscope.data.study import NOT_YET_CALLED, Study
+from panoscope.data.study import Study
 from panoscope.agent import data
 from panoscope.agent import enrichment as agent_enrichment
 from panoscope.agent import enrichment_themes as agent_enrichment_themes
@@ -29,6 +30,7 @@ from panoscope.pipeline import calibration as calibration_mod
 from panoscope.pipeline import manifest as manifest_mod
 from panoscope.pipeline import paths
 from panoscope.pipeline import serialize
+from panoscope.pipeline.stages.aggregates import run_aggregates
 from panoscope.pipeline.stages.enrichment import run_enrichment
 from panoscope.pipeline.stages.prep import run_prep
 from panoscope.pipeline.stages.validate import validate
@@ -81,12 +83,20 @@ def _has_enrichment_result() -> bool:
 
 
 def _workflows() -> tuple[str, ...]:
-    """The workflows whose inputs the active study ships, read off the method registry."""
+    """The workflows whose inputs the active study ships, read off the method registry.
+
+    Only a workflow's primary method starts its build. Another method's table is named, never
+    passed over in silence."""
     from panoscope import methods
     from panoscope.workflows.enrichment import WORKFLOW_ID as ENRICHMENT
 
-    found = {m.workflow for m in
-             methods.recognise_inputs(cfg.current_study().inputs).values() if m}
+    found = set()
+    for p, m in methods.recognise_inputs(cfg.current_study().inputs).items():
+        if m and m == methods.for_workflow(m.workflow)[0]:
+            found.add(m.workflow)
+        elif m:
+            print(f"[pipeline] {p.name}: the build does not read {m.display_name} results for {m.workflow}. "
+                  "Import them as a result package to compare them.", flush=True)
     if _has_enrichment_result():  # the demo's result lives outside inputs/
         found.add(ENRICHMENT)
     return tuple(sorted(found))
@@ -148,45 +158,8 @@ def _run_enrichment(dataset_id: str, root: Optional[Path]) -> None:
     )
 
 
-def _annotation_complete(dataset_id: str, root: Optional[Path]) -> bool:
-    """True iff every cluster already has a named cell type, or the proposal already ran.
-
-    A cluster the proposal left not yet called is the biologist's to call, so an
-    existing ``annotation.json`` in either tree ends the asking.
-
-    Checks the annotation the app/verdict actually read (``agent.annotation``,
-    which resolves the dataset tree or the bundled fallback) rather than a specific
-    output root, so the bundled demo skips the live annotate stage even when the
-    pipeline writes into a fresh/temporary tree.
-    """
-    from panoscope.agent import annotation as agent_annotation
-
-    if any((paths.interp_dir(dataset_id, r) / "annotation.json").exists()
-           for r in (root, None)):
-        return True
-    ann = agent_annotation.load_annotation(dataset_id)
-    return bool(ann) and all(
-        str(ann.get(c, {}).get("cell_type")) not in ("", "Unknown", "None", NOT_YET_CALLED)
-        for c in cfg.CLUSTER_ORDER
-    )
-
-
-def _ensure_annotation(dataset_id: str, root: Optional[Path]) -> None:
-    """Ensure the per-cluster cell-type annotation exists (marker-gene skill, LIVE).
-
-    Read-if-present: when ``interp/annotation.json`` is already there (the bundled
-    demo ships one), this is a no-op and never imports the agent loop. Only a new
-    dataset triggers the live annotate stage, whose labels are a proposal.
-    """
-    if _annotation_complete(dataset_id, root):
-        return
-    from panoscope.pipeline.stages import annotate as annotate_stage  # lazy (pulls the agent loop)
-
-    annotate_stage.run_annotate(dataset_id, root)
-
-
-def _run_notes(dataset_id: str, root: Optional[Path]) -> None:
-    """Run the LIVE notes stages (cell-type + per-marker biology + per-pathway, PubMed).
+def _run_notes(dataset_id: str, root: Optional[Path]) -> str:
+    """Run the LIVE notes stages (cell-type + per-marker biology + per-pathway, PubMed). Returns who wrote them.
 
     Imported lazily so the deterministic pipeline never pulls in the agent loop /
     MCP session. Resumable and fail-soft inside each stage: a slow or failed lookup
@@ -198,6 +171,8 @@ def _run_notes(dataset_id: str, root: Optional[Path]) -> None:
     notes_stage.run_gene_notes(dataset_id, root)
     if _has_enrichment_result():  # no enrichment result -> no pathway notes
         notes_stage.run_pathway_notes(dataset_id, root)
+    model = f"{cfg.PRIMARY_MODEL}, {_now_iso()[:10]}"
+    return model if notes_stage._corpus(dataset_id) is None else f"passages of the papers collected; on gene sets, {model}"
 
 
 def run(
@@ -250,21 +225,30 @@ def _run_scoped(dataset_id: str, ddir: Path, root: Optional[Path], notes: bool) 
     run_prep(dataset_id, root)  # raw .Rds -> tidy inputs (no-op if already present)
     validate(dataset_id)
     workflows = _workflows()  # each workflow builds only when its inputs are present
-    print(f"[pipeline] {dataset_id}: workflows available: {', '.join(workflows)}", flush=True)
+    print(f"[pipeline] {dataset_id}: workflows available: "
+          f"{', '.join(workflows) or 'none, because it has no table of markers or of gene sets yet'}", flush=True)
     marker = MARKER in workflows
+    # A table that was taken away since the last build leaves nothing behind: its page would go on showing it.
+    for name in ("records", *(() if marker else ("clusters", "verdicts.csv", "holistic.json", "calibration.md")),
+                 *(() if ENRICHMENT in workflows else ("enrichment", "enrichment.csv", "pathway_themes.json"))):
+        old = paths.interp_dir(dataset_id, root) / name
+        if name != "records" and old.exists():
+            print(f"[pipeline] {dataset_id}: an earlier build made {name} from a table that is not here any more, or that no method here "
+                  "can read. It is taken away", flush=True)
+        shutil.rmtree(old) if old.is_dir() else old.unlink(missing_ok=True)
     inputs = _copy_inputs(dataset_id, root)
     vdir = paths.viz_dir(dataset_id, root)
     (vdir / "hexbin").mkdir(parents=True, exist_ok=True)
     verdicts: list = []
     if marker:
-        _ensure_annotation(dataset_id, root)  # marker-skill cell types (no-op if present)
         verdicts = run_verdicts(dataset_id, root)
         _write_deterministic_interp(dataset_id, verdicts, root)  # holistic + calibration
     if ENRICHMENT in workflows:
         _run_enrichment(dataset_id, root)
     _run_de(dataset_id, root, marker)  # COMPARISON slice; an unrecognised de_*.csv raises
+    aggregates = run_aggregates(dataset_id, root)  # plot values, so no figure derives one
     if notes and marker:
-        _run_notes(dataset_id, root)  # LIVE: cell-type + per-marker biology notes
+        declared = {**declared, "notes_by": _run_notes(dataset_id, root)}  # LIVE: cell-type + per-marker biology notes
 
     # Hash every derived artifact for the manifest.
     artifacts: dict[str, dict[str, Any]] = {}
@@ -318,6 +302,9 @@ def _run_scoped(dataset_id: str, ddir: Path, root: Optional[Path], notes: bool) 
     hexdir = vdir / "hexbin"
     if hexdir.exists():
         artifacts["viz/hexbin/"] = {"n_frames": len(list(hexdir.glob("*.parquet")))}
+    # By row count, not sha: parquet bytes carry the writer's version, the rows do not.
+    for f in aggregates:
+        artifacts[str(f.relative_to(ddir))] = {"rows": int(len(pd.read_parquet(f)))}
 
     try:
         panel_n = int(len(data.load_panel()))

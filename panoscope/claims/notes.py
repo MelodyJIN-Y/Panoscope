@@ -16,7 +16,7 @@ note                             fires for        claim surfaces for
 ``subject_clusters={c5,c7}``     c5 and c7        subjects ``unit:c5``, ``unit:c7``
 ``scope=dataset`` + anchor       every cluster    subject = the gene / gene set
 ``scope=dataset``, no anchor     every cluster    subject = the cell type
-``scope=lab``                    everywhere       ``scope="lab"``
+``scope=lab``                    where it fits    ``scope="lab"``, formed-under conditions
 ===============================  ===============  ================================
 
 A note the anchoring rules cannot place raises :class:`UnanchoredNote` rather than being
@@ -36,6 +36,7 @@ Clock-free: every timestamp here is one the note already carried.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Final, Iterable
 
@@ -43,12 +44,13 @@ from panoscope.agent.types import Citation, Note, Tension
 from panoscope.claims.store import ClaimStore
 from panoscope.corpus.store import Resolution
 from panoscope.types.claim import Authority, Claim
-from panoscope.types.conditions import Conditions
+from panoscope.types.conditions import UNKNOWN, Conditions
+from panoscope.types.measured import FrameRef
 from panoscope.types.subject import (
-    Entity, Subject, cell_type, gene, gene_set, subject, unit,
+    Entity, EntityKind, Subject, cell_type, gene, gene_set, subject, unit,
 )
 
-__all__ = ["UnanchoredNote", "load_notes_as_claims", "lookup_state", "note_to_claims"]
+__all__ = ["UnanchoredNote", "UnknownFormation", "load_notes_as_claims", "lookup_state", "note_to_claims"]
 
 _DISSENT: Final = "dissent"
 _STANCES: Final[frozenset[str]] = frozenset({"agree", _DISSENT})
@@ -62,6 +64,32 @@ class UnanchoredNote(ValueError):
     nothing in the store and never be retrieved -- the silent-disappearance failure
     the fail-closed gates exist to move to the write.
     """
+
+
+class UnknownFormation(ValueError):
+    """Raised for a lab note whose tissue, assay or panel is unknown.
+
+    Stamped with the open study's conditions it would match that study by construction,
+    which is how a breast note reached kidney.
+    """
+
+
+def _formation(note: Note, given: Conditions) -> Conditions:
+    """The conditions a lab note was formed under: its own when it records them."""
+    mine = note.conditions
+    if note.scope != "lab" or mine is None:
+        return given
+    if not (mine.tissue.known and mine.assay.known and mine.panel.known):
+        raise UnknownFormation(
+            f"note {note.id}: the tissue, assay or panel it was formed under is unknown, "
+            "so it cannot be compared with this study")
+    if (mine.tissue.value, mine.assay.value) == (given.tissue.value, given.assay.value):
+        return given
+    return Conditions(
+        assay=mine.assay, modality=UNKNOWN, tissue=mine.tissue, method=mine.method,
+        segmentation=mine.segmentation, fixation=mine.fixation, disease_state=mine.disease,
+        frames=(FrameRef(EntityKind.GENE, f"panel:{mine.panel_name or note.scope_ref.dataset}",
+                         str(mine.panel.value), mine.panel_size),))
 
 
 # --------------------------------------------------------------------------- #
@@ -208,7 +236,7 @@ def note_to_claims(note: Note, conditions: Conditions) -> tuple[Claim, ...]:
     """One note -> its LAB claim(s) and the LITERATURE claims they are in tension with.
 
     ``conditions`` is the study intake the note was formed under and is supplied by
-    the caller, never invented here: ``Claim`` refuses a LAB claim without one
+    the caller, never invented here; a lab note that records its own keeps its own. ``Claim`` refuses a LAB claim without one
     (``UnformedLabClaim``), because a lab judgement stored without the frames it was
     formed under either applies everywhere or nowhere.
 
@@ -216,6 +244,7 @@ def note_to_claims(note: Note, conditions: Conditions) -> tuple[Claim, ...]:
     not touched.
     """
     scope = _scope(note)
+    conditions = _formation(note, conditions)
     subjects = _subjects(note)
     rests_on = _rests_on(note)
     many = len(subjects) > 1
@@ -265,12 +294,17 @@ def load_notes_as_claims(base_dir: Path | str | None,
     format is how the two drift apart. ``memory`` is imported lazily because it pulls
     ``agent.config``, and importing this module must not read a dataset.
 
-    An unanchorable note raises. During a migration, loud beats quiet.
+    A lab note is stamped with the conditions it was formed under, never with this
+    study's, so ``assess`` can block it. An unanchorable note raises, and so does a lab
+    note of unknown origin. During a migration, loud beats quiet.
     """
     from panoscope.agent import memory
+    from panoscope.knowledge.applies import conditions_of
 
     notes = (memory.list_notes(dataset, base_dir) if dataset
              else memory.read_notes(base_dir))
+    notes = [replace(n, conditions=conditions_of(n)) if n.scope == "lab" else n
+             for n in memory.active(notes)]
     return ClaimStore(tuple(
         c for n in notes for c in note_to_claims(n, conditions)
     ))

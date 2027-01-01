@@ -4,8 +4,7 @@
 are lifted verbatim from the wireframe (``docs/archive/dashboard_wireframe_panels.html``):
 teal accent ``#0F7B87``, the confidence bands (Very-High -> Low), the three
 role-chip colors (support / expected-absent / off-panel), and the Space Grotesk
-+ IBM Plex Mono pairing. Fonts load via a Google Fonts ``@import`` with a full
-system fallback stack, so the app still renders if fonts are blocked.
++ IBM Plex Mono pairing. Both fonts are part of the package.
 
 The chip class names (``.cf-vh``…, ``.role-sup``…, ``.src-jz``…) are the exact
 classes ``ui.format`` returns, so a formatter output drops straight into a
@@ -27,7 +26,7 @@ TOKENS: dict[str, str] = {
     "paper": "#FFFFFF",
     "ink": "#161B20",
     "muted": "#606A73",
-    "faint": "#9AA3AB",
+    "faint": "#667079",       # the lightest grey that can still be read on the page (4.5 to 1)
     "hair": "#E4E7EA",
     "hair2": "#EEF0F2",
     # brand
@@ -36,13 +35,13 @@ TOKENS: dict[str, str] = {
     # role chips
     "support": "#1F6FEB",
     "support_bg": "#EAF1FE",
-    "absent": "#BE7A1E",
+    "absent": "#8F5A12",
     "absent_bg": "#FAF1E1",
     "offpanel": "#98A0A7",
     "offpanel_bg": "#F0F2F3",
     # confidence bands
     "c_vh": "#0F5B65",
-    "c_h": "#2E8C97",
+    "c_h": "#247B86",
     "c_mh": "#5FA7AE",
     "c_m": "#A9C7CB",
     "c_l": "#E2E6E7",
@@ -56,18 +55,18 @@ TOKENS: dict[str, str] = {
     "mono": '"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace',
 }
 
-_FONT_IMPORT = (
-    "@import url('https://fonts.googleapis.com/css2?"
-    "family=Space+Grotesk:wght@400;500;600;700&"
-    "family=IBM+Plex+Mono:wght@400;500;600&display=swap');"
-)
+#: The files lie in ``panoscope/static``, which Streamlit serves, so opening a page contacts no other computer.
+_FONTS = "\n".join(
+    f'@font-face {{ font-family:"{family}"; src:url("app/static/{file}.woff2") format("woff2"); font-weight:{weight}; font-display:swap; }}'
+    for family, file, weight in (("Space Grotesk", "SpaceGrotesk", "300 700"), ("IBM Plex Mono", "IBMPlexMono-Regular", "400"),
+                                 ("IBM Plex Mono", "IBMPlexMono-Medium", "500"), ("IBM Plex Mono", "IBMPlexMono-SemiBold", "600")))
 
 
 def _css() -> str:
     """Return the full stylesheet as a string (pure; no Streamlit)."""
     t = TOKENS
     return f"""
-{_FONT_IMPORT}
+{_FONTS}
 
 :root {{
   --bg:{t['bg']}; --paper:{t['paper']}; --ink:{t['ink']}; --muted:{t['muted']};
@@ -154,9 +153,12 @@ html, body, .stApp {{
 }}
 .cf-vh {{ background: var(--c-vh); }}
 .cf-h  {{ background: var(--c-h); }}
-.cf-mh {{ background: var(--c-mh); }}
+.cf-mh {{ background: var(--c-mh); color: {t['ink']}; }}
 .cf-m  {{ background: var(--c-m); color: {t['ink']}; }}
 .cf-l  {{ background: var(--c-l); color: {t['c_l_ink']}; }}
+
+/* Streamlit writes the chosen button of a row in the accent on a tint of it, which is too pale. */
+.stApp button[role="radio"][aria-checked="true"], .stApp button[role="radio"][aria-checked="true"] * {{ color: #0B5B65; }}
 
 /* ---- verify flag ---- */
 .pano-verify {{
@@ -336,16 +338,16 @@ div[class*="st-key-seldot_"] button[data-testid="stBaseButton-primary"] {{
   border-radius: 11px; padding: 3px;
 }}
 .st-key-pano_topnav [data-testid="stHorizontalBlock"] {{ gap: 3px; }}
-.st-key-pano_topnav div[data-testid="stButton"] > button {{
+.st-key-pano_topnav div[data-testid="stButton"] button {{   /* also inside the wrapper that a tooltip adds */
   background: transparent !important; border: 0 !important; box-shadow: none !important;
   border-radius: 8px !important; padding: 7px 12px !important; min-height: 0 !important;
   font-family: var(--sans) !important; font-size: 13px !important; font-weight: 500 !important;
   color: var(--muted) !important; transition: background 120ms ease, color 120ms ease;
 }}
-.st-key-pano_topnav div[data-testid="stButton"] > button:hover {{
+.st-key-pano_topnav div[data-testid="stButton"] button:hover {{
   color: var(--ink) !important; background: var(--hair2) !important;
 }}
-.st-key-pano_topnav div[data-testid="stButton"] > button[kind="primary"],
+.st-key-pano_topnav div[data-testid="stButton"] button[kind="primary"],
 .st-key-pano_topnav button[data-testid="stBaseButton-primary"] {{
   background: var(--accent-soft) !important; color: var(--accent) !important;
   border-radius: 8px !important; font-weight: 600 !important;
@@ -365,14 +367,23 @@ div[class*="st-key-seldot_"] button[data-testid="stBaseButton-primary"] {{
 .pano-sources a {{ color: var(--accent); text-decoration: none; }}
 .pano-sources a:hover {{ text-decoration: underline; }}
 
-/* (4) QUIET CAPTIONS — recede Streamlit's default caption chrome so
- * whitespace carries the layout instead of grey helper text. Captions kept
- * (scope/basis/status labels) stay legible but visually recessive. */
+/* Under every plot: what is drawn, then what it is not and out of what. A click shows all of it (conditionality.render_panel). */
+.plegend {{
+  font-family: var(--mono, ui-monospace, monospace); font-size: 11px;
+  color: var(--muted, #606A73); margin-top: 4px; line-height: 1.5;
+}}
+.plegend summary {{ cursor: pointer; list-style: none; }}
+.plegend summary::-webkit-details-marker {{ display: none; }}
+.plegend summary > span {{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }}
+.plegend summary > span + span {{ -webkit-line-clamp: 3; }}
+.plegend[open] summary > span {{ display: block; }}
+.plegend summary::after {{ content: "all of it ▸"; color: var(--accent); }}
+.plegend[open] summary::after {{ content: "less"; }}
+
+/* (4) CAPTIONS — every one is a sentence that says what is missing or what to do, so it reads as one. */
 [data-testid="stCaptionContainer"], .stCaption, .pano-quiet-caption {{
-  color: var(--faint) !important;
-  font-size: 10px !important;
-  font-family: var(--mono) !important;
-  text-transform: uppercase; letter-spacing: .08em;
+  color: var(--muted) !important; opacity: 1 !important;
+  font-size: 12px !important;
   margin: 2px 0 !important;
 }}
 """

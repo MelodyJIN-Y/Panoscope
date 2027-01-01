@@ -1,6 +1,5 @@
-"""7.7: the inline JS helpers run. Both use ``st.components.v1.html``, which Streamlit
-has deprecated ("will be removed after 2026-06-01"); an upgrade that drops it fails
-here rather than silently. Auto-scroll is checked in test_chat.py."""
+"""7.7: the script that hides the page you left runs. It is put on the page with ``st.iframe``; an upgrade
+of Streamlit that stops it fails here rather than silently. Auto-scroll is checked in test_chat.py."""
 from __future__ import annotations
 
 import pytest
@@ -20,7 +19,7 @@ def test_the_stale_page_hider_follows_a_tab_switch_and_then_lets_go(server, page
     assert page.evaluate("() => window.__panoBleed && window.__panoBleed.last") == "markers"
 
     page.get_by_role("button", name="Summary", exact=True).click()
-    see(page, "of 9 reviewed")
+    see(page, "of 9 clusters decided")
     settle(page)
     assert page.evaluate("() => window.__panoBleed.last") == "summary"
     page.wait_for_function(  # the 4 s hard cap: never hide forever

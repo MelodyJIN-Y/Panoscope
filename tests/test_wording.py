@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 LIVE = re.compile(r"(?i)live[- ]cit|cite[sd]? live|live citation")
@@ -37,6 +38,25 @@ def _strings(path: Path) -> list[str]:
 @pytest.mark.parametrize("path", DOCS, ids=lambda p: str(p.relative_to(REPO)))
 def test_no_document_promises_a_live_citation(path):
     assert not LIVE.findall(path.read_text())
+
+
+@pytest.mark.parametrize("path, untrue, instead", [
+    # Every panel gene is read, at one of two depths, so the cost does grow with the panel.
+    ("ARCHITECTURE.md", r"No other panel gene|not with panel size|strongest available|scope per §8\.1", "`docs/harness-design.md` §13"),
+    # The agents read papers collected beforehand, and the biologist's own words leave the computer too.
+    ("docs/llm-access.md", r"live-PubMed|marker names, jazzPanda statistics", "the list in `harness-design.md` §6"),
+], ids=["genes and cost of the papers", "what is sent and looked up"])
+def test_a_corrected_statement_points_to_the_document_that_owns_it(path, untrue, instead):
+    text = (REPO / path).read_text(encoding="utf-8")
+    assert not re.findall(untrue, text) and instead in text
+
+
+def test_the_plan_says_that_its_costs_were_worked_out_for_another_model():
+    plan = (REPO / "docs" / "project-plan.md").read_text(encoding="utf-8")
+    wording = next(part for part in plan.split("\n\n") if "Opus 5.5" in part)
+    roles = yaml.safe_load((REPO / "panoscope" / "agents" / "models.yaml").read_text(encoding="utf-8"))["roles"]
+    assert "`agents/models.yaml`" in wording
+    assert not [r for r, m in roles.items() if "opus-5-5" in m["model"]], "an agent uses it now, so the sentence has to change"
 
 
 @pytest.mark.req("CORP-A25")

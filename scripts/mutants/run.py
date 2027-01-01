@@ -24,23 +24,21 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 _SKIP = {".venv", ".git", ".claude", "__pycache__", ".pytest_cache", ".hypothesis", "node_modules"}
+_TOP = {"data", ".env", "context", "handoff", "assets", "jazzPanda output"}      # copied below; a key; a lab's notes; what no test reads
 
 
 def _skip(d: str, names: list[str]) -> set[str]:
-    return (_SKIP | ({"data"} if Path(d) == REPO else set())) & set(names)
+    return (_SKIP | (_TOP if Path(d) == REPO else set())) & set(names)
 
 
 def _copy(dest: Path) -> Path:
-    """The repo without its heavy, never-written parts. ``data/studies`` is copied (tests
-    write per-test copies of it, and the tree guard reads it); its ``viz/`` and every
-    other ``data/`` entry are symlinked read-only inputs."""
+    """The repo without its heavy, never-written parts. ``data/studies`` is copied whole: a planted fault may write where
+    the code itself never would. Every other ``data/`` entry is a link to an input that nothing writes."""
     shutil.copytree(REPO, dest, ignore=_skip)
     (dest / "data").mkdir()
     for p in (REPO / "data").iterdir():
         if p.name == "studies":
-            shutil.copytree(p, dest / "data" / "studies", ignore=shutil.ignore_patterns("viz"))
-            for viz in p.glob("*/viz"):
-                (dest / "data" / "studies" / viz.parent.name / "viz").symlink_to(viz)
+            shutil.copytree(p, dest / "data" / "studies")
         else:
             (dest / "data" / p.name).symlink_to(p)
     return dest
@@ -73,11 +71,12 @@ def main(argv: list[str]) -> int:
                 print(f"{m['id']:5} STALE       the mutated text is no longer in {m['file']}")
                 continue
             t0 = time.time()
+            # What only a real browser does, such as drawing one part of a page again, only a browser test can catch.
+            tests = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-m",
+                     "browser" if m["tests"][0].startswith("tests/browser") else "not live and not browser"]
             try:
                 src.write_text(text.replace(m["old"], m["new"]))
-                r = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider",
-                                    "-m", "not live and not browser", *m["tests"]],
-                                   cwd=work, env=env, capture_output=True, text=True, timeout=1800)
+                r = subprocess.run([*tests, "-x", *m["tests"]], cwd=work, env=env, capture_output=True, text=True, timeout=1800)
             finally:
                 src.write_text(text)
             killer = next((ln for ln in r.stdout.splitlines() if ln.startswith(("FAILED", "ERROR"))), "")
@@ -85,10 +84,8 @@ def main(argv: list[str]) -> int:
             status = ("SURVIVED" if r.returncode == 0 else "KILLED" if killer.startswith("FAILED")
                       else f"ERROR rc={r.returncode}")
             # A killer that also fails on the unmutated copy was broken already, not killed.
-            if status == "KILLED" and subprocess.run(
-                    [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                     killer.removeprefix("FAILED ").split(" - ")[0]],
-                    cwd=work, env=env, capture_output=True, timeout=1800).returncode != 0:
+            if status == "KILLED" and subprocess.run([*tests, killer.removeprefix("FAILED ").split(" - ")[0]],
+                                                     cwd=work, env=env, capture_output=True, timeout=1800).returncode != 0:
                 status = "ERROR baseline"
             rows.append({**m, "status": status, "secs": round(time.time() - t0), "killer": killer})
             if status != "KILLED":

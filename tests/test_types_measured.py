@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import pytest
 
+from panoscope.types import measured
 from panoscope.types.measured import (
-    Coverage, Frame, Measured, MeasuredState, MeasuredWorld, resolve,
+    Coverage, Frame, MeasuredState, MeasuredWorld, resolve,
 )
 from panoscope.types.subject import (
-    SHAPES, Entity, EntityKind, Gate, Subject, UnknownShape, cell_type, gene,
+    SHAPES, Entity, EntityKind, UnknownShape, cell_type, gene,
     gene_set, subject, unit,
 )
 
@@ -138,6 +139,14 @@ def test_unknown_role_raises():
 # --------------------------------------------------------------------------- #
 # Measured: the panel-absence rule generalised
 # --------------------------------------------------------------------------- #
+def test_a_frame_answers_from_what_it_holds(monkeypatch):
+    """A build asks once for every gene in every cluster. When each question went through the shared cache, a panel that was
+    read twice was compared gene by gene each time, and a study of 5,000 genes took half a minute to open."""
+    panel = Frame(EntityKind.GENE, "panel:test", frozenset({" erbb2", "LUM"}))
+    monkeypatch.setattr(measured, "_normalised", lambda *_: pytest.fail("it asked the cache"))
+    assert panel.contains(gene("ERBB2")) and panel.contains(gene("lum ")) and not panel.contains(gene("POSTN"))
+
+
 @pytest.mark.req("CLAUDE-MS-01")
 def test_the_four_states_are_distinguishable():
     obs = resolve(subject("gene", g=gene("ERBB2")), WORLD, REPORTED)

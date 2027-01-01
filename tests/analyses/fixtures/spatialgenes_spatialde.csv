@@ -1,0 +1,4 @@
+FSV,M,g,l,max_delta,max_ll,max_mu_hat,max_s2_t_hat,model,n,s2_FSV,s2_logdelta,time,BIC,max_ll_null,LLR,pval,qval
+0.62,4,EPCAM,1.9,0.6,-310.2,0.4,1.1,SE,900,0.004,0.02,0.001,647.6,-402.5,92.3,0,0
+0.05,4,ACTB,0.7,18.1,-512.7,2.2,0.1,SE,900,0.01,1.4,0.001,1052.6,-513.1,0.4,0.53,0.71
+NA,4,LUM,1.9,NA,NA,NA,NA,SE,900,NA,NA,0.001,NA,-401.1,NA,NA,NA

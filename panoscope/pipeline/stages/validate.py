@@ -3,14 +3,17 @@
 1. **The store's §6.3 blockers**, from the declared platform's adapter: measured
    set, detectability frame, declared units, tissue/platform, per-sample tables,
    clustering mode. A missing label set is the starting state, not a blocker.
-2. **The four v1 input checks**, through ``agent.data``: the panel is non-empty and,
-   when a marker table is present, the cluster key covers every cluster,
-   ``top_cluster`` labels are known, and every cluster has an assigned marker.
+2. **The input checks**, through ``agent.data``: every cluster is called c and a number, the panel
+   is non-empty, every cell has an ID of its own and, when a marker table is present, the cluster
+   key covers every cluster, ``top_cluster`` labels are known, and every cluster has an assigned marker.
 
 The adapter *returns* its problems (§6.4); this stage *raises*, naming all of them.
 """
 
 from __future__ import annotations
+
+import json
+import re
 
 import pandas as pd
 
@@ -46,24 +49,48 @@ def _check(store: Study) -> None:
         problems = [str(exc)]
     if problems:
         raise ValueError(
-            f"[pipeline] study {store.id!r} is blocked (ARCHITECTURE §6.3); "
+            f"[pipeline] study {store.id!r} is blocked; "
             f"{len(problems)} problem(s) must be fixed before it can be built:\n  - "
             + "\n  - ".join(problems)
         )
 
+    if odd := [c for c in cfg.CLUSTER_ORDER if not re.fullmatch(r"c\d+", c)]:
+        raise ValueError(f"[pipeline] this study calls its clusters {', '.join(odd[:5])}. Panoscope finds a cluster in a sentence by its "
+                         "name, so each has to be called c and a number, as in c1. The upload page does this for a folder that it loads")
     if data.load_panel().empty:
         raise ValueError("[pipeline] panel is empty; the absence primitive needs it")
+    files = {"cells": (data._cells_parquet(), data._cells_csv()), "expression": (data._expr_parquet(), data._expr_csv())}
+    named = {what: data.cell_names(*at) for what, at in files.items() if any(f.exists() for f in at)}
+    for what, rows in named.items():
+        if "cell_id" not in rows:
+            if "expression" in named:
+                raise ValueError(f"[pipeline] the table of {what} has no column cell_id, so nothing says which genes belong to which cell. "
+                                 "Where pandas keeps it as the label of each row, save the table with reset_index()")
+            continue
+        ids = rows["cell_id"]
+        if nameless := int((ids.isna() | (ids == "")).sum()):
+            raise ValueError(f"[pipeline] the table of {what} has rows without a cell_id ({nameless:,} in all). Give every cell an ID of "
+                             "its own, or take those rows out")
+        if len(twice := ids[ids.duplicated()]):
+            raise ValueError(f"[pipeline] the table of {what} has the same cell_id more than once, such as {twice.iloc[0]} "
+                             f"({twice.nunique():,} in all). A cell is found by its ID alone, so it would get the genes, the region or the "
+                             "cluster of another. Give every cell an ID of its own: with several samples, put the name of its sample in front")
+    if len(named) == 2 and not named["expression"]["cell_id"].isin(named["cells"]["cell_id"]).any():
+        genes, cells = (", ".join(named[what]["cell_id"][:1]) or "none" for what in ("expression", "cells"))
+        raise ValueError(f"[pipeline] no cell of the table of expression is in the table of cells: one has IDs such as {genes}, and the "
+                         f"other such as {cells}. Every gene would look silent, so give each cell the same ID in both")
     if not data._markers_top().is_file():
         return  # no marker result: the marker workflow is not built, its checks have no table
-    markers = data.load_markers()
+    data.load_markers()                                  # raises when the table cannot be read
 
-    # cluster_key.json is optional: cell types are the marker-skill annotation
-    # (interp/annotation.json). If a key IS provided it must cover every cluster.
+    # cluster_key.json is optional. If one IS provided it must cover every cluster.
+    # The annotation is not held to that: a proposal may leave a cluster not yet
+    # called, and that cluster is the biologist's to call.
     try:
-        key = data.load_cluster_key()
-    except Exception:  # noqa: BLE001 - absent key is fine; annotate assigns the types
+        key = json.loads((store.inputs / "cluster_key.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         key = None
-    if key is not None:
+    if isinstance(key, dict) and key:
         missing_key = [c for c in cfg.CLUSTER_ORDER if c not in key]
         if missing_key:
             raise ValueError(f"[pipeline] cluster_key is missing clusters: {missing_key}")

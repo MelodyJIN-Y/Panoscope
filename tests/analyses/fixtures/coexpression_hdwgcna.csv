@@ -1,0 +1,4 @@
+hdwgcna_module,hub_gene,kME,members,n_genes
+Stroma-M1,COL1A1,0.78,COL1A1;COL1A2;DCN;LUM,4
+Stroma-M2,ACTA2,0.61,ACTA2;TAGLN;MYL9,3
+Stroma-M3,CXCL12,NA,CXCL12;CXCL14,2

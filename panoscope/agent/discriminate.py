@@ -16,7 +16,7 @@ The buckets are filters on ``Measured.state``:
 - ``b_elsewhere``     <- ``against_rival``: TESTED_ABSENT -- in frame, measured, not
                         reported here. The productive half; no number attached here.
 - ``offpanel_absent`` <- ``undecidable``: NEVER_MEASURED or UNDERPOWERED -- off-panel
-                        OR on-panel without usable signal; the prose names which
+                        OR given to no cluster by the method; the prose names which
                         frame refused each. Never "argues against B" (panel-absence
                         rule). We never recommend running an experiment.
 
@@ -42,18 +42,18 @@ def _world_and_builds():
     Cached per study. Imports are local (agent -> pipeline cycle risk). No try/except
     on purpose: a discriminator must not silently answer from no evidence.
     """
+    from panoscope import platforms
     from panoscope.pipeline import records
-    from panoscope.platforms.xenium import XeniumAdapter
     from panoscope.types.measured import MeasuredWorld
 
     study = cfg.current_study()
-    return records.build_all(study), MeasuredWorld(XeniumAdapter().frames(study))
+    return records.kept(study), MeasuredWorld(platforms.for_study(study).frames(study))
 
 
 def _off_panel(m) -> bool:
     """True iff it was the PANEL frame that refused this subject.
 
-    Separates *not on the panel* from *on the panel, no usable spatial signal*.
+    Separates *not on the panel* from *measured, and given to no cluster by jazzPanda*.
     """
     return m.state is MeasuredState.NEVER_MEASURED and m.frame.startswith("panel:")
 
@@ -86,11 +86,6 @@ def _locates(gene: str) -> Optional[str]:
     row = data.get_marker(gene)
     return str(row["top_cluster"]) if row is not None else None
 
-
-def _is_canonical(gene: str, cell_type: str) -> bool:
-    """True iff ``gene`` is a canonical marker for ``cell_type`` (per the dataset's
-    annotation, else the bundled fallback)."""
-    return gene.upper() in {g.upper() for g in annotation.canonical_markers(cell_type)}
 
 Role = Literal["supports_A", "supports_B_here", "b_localizes_elsewhere", "offpanel_absent"]
 
@@ -173,11 +168,6 @@ def _normalize_cell_type(s: Optional[str]) -> Optional[str]:
     return _synonyms().get(key)
 
 
-def _canonical_types_for(gene: str) -> tuple[str, ...]:
-    """All canonical cell types a gene marks (the map is disjoint, so usually <=1)."""
-    return tuple(t for t in annotation.all_canonical() if _is_canonical(gene, t))
-
-
 def _lineage_keys_for(call_A: str) -> tuple[str, ...]:
     """Comparison-keys that name the CALL's own lineage: its type name plus any alias
     that maps to it (for Stromal: STROMAL, CAF, FIBROBLAST, FIBROBLASTS)."""
@@ -202,14 +192,9 @@ def _refinement_reason(alt_raw: str, call_A: str) -> str:
     markers that would resolve a subtype are off-panel, so it is a tissue-context call."""
     A = _label(call_A)
     alt = alt_raw.strip()
-    off = tuple(annotation.offpanel_canonical(call_A))
-    if off:
-        tail = (
-            f" The canonical markers that would resolve a subtype ({', '.join(off)}) are "
-            f"off-panel and were never measured, so the panel cannot separate {alt} from generic {A}."
-        )
-    else:
-        tail = f" The panel cannot separate {alt} from generic {A} on the measured markers."
+    off = "; ".join(_unusable(genes, why) for genes, why in _by_reason(annotation.offpanel_canonical(call_A)))
+    tail = (f" Of the known markers of {A}, {off}, so the panel cannot separate {alt} from generic {A}." if off else
+            f" The panel cannot separate {alt} from generic {A} on the measured markers.")
     return (
         f"{alt} is a subtype of the {A} lineage, not a distinct cell type this panel can discriminate."
         f"{tail} Refining to {alt} is a tissue-context call to record, not one the markers settle."
@@ -219,26 +204,16 @@ def _refinement_reason(alt_raw: str, call_A: str) -> str:
 # --------------------------------------------------------------------------- #
 # Core
 # --------------------------------------------------------------------------- #
-def _derive_alt(cluster: str, call_A: str) -> Optional[str]:
-    """Strongest competing type evident in the cluster's OWN markers.
-
-    Walk the cluster's markers by glm_coef and return the first non-A canonical type
-    any of them marks. None if the cluster's markers all point at A (a clean call with
-    no rival in the measured data). Reads gene NAMES only; no number is taken here.
-    """
-    for g in data.get_cluster_markers(cluster)["gene"]:  # glm_coef descending
-        for t in _canonical_types_for(str(g)):
-            if t != call_A:
-                return t
-    return None
-
-
 def discriminate(cluster: str, alt_cell_type: Optional[str] = None) -> Discrimination:
     """Bucket the markers that separate this cluster's call from an alternative.
 
     Deterministic and network-free. ``KeyError`` if the cluster is unknown.
     """
+    from panoscope.core.rival import competitor, rival_test
+
     call_A = data.cell_type_for(cluster)  # raises KeyError on unknown cluster
+    builds, world = _world_and_builds()
+    ev = builds[cluster].evidence
 
     # Resolve the competing hypothesis B.
     refinement = False
@@ -257,18 +232,16 @@ def discriminate(cluster: str, alt_cell_type: Optional[str] = None) -> Discrimin
         else:
             reason = ""
     else:
-        alt_B = _derive_alt(cluster, call_A)
+        alt_B = competitor(ev, call_A, annotation.all_canonical()).value
         reason = (
             "" if alt_B is not None
             else f"no competing cell-type hypothesis is evident in {cluster}'s measured markers; "
-                 f"the call rests on its {call_A} markers."
+                 f"the call rests on its {_label(call_A)} markers."
         )
 
     # The buckets come from core.rival, against the four-state lattice. supporting_A
     # is the same filter core.rival applies to ``supports_call``, applied here because
     # it is wanted even when there is no rival to test.
-    builds, world = _world_and_builds()
-    ev = builds[cluster].evidence
     canon_A = {g.upper() for g in annotation.canonical_markers(call_A)}
     supporting_A = tuple(
         _marker(i, "supports_A", cluster)
@@ -282,8 +255,6 @@ def discriminate(cluster: str, alt_cell_type: Optional[str] = None) -> Discrimin
     settleable = False
 
     if alt_B is not None:
-        from panoscope.core.rival import rival_test
-
         r = rival_test(
             ev, call_A, alt_B,
             tuple(annotation.canonical_markers(call_A)),
@@ -299,7 +270,7 @@ def discriminate(cluster: str, alt_cell_type: Optional[str] = None) -> Discrimin
             _marker(i, "b_localizes_elsewhere", _locates(i.subject.display()))
             for i in r.against_rival
         )
-        # Off-panel OR on-panel with no usable spatial signal; never "against B".
+        # Off-panel OR given to no cluster; never "against B".
         offpanel = tuple(_marker(i, "offpanel_absent", None) for i in r.undecidable)
         settleable = r.settleable
 
@@ -335,7 +306,7 @@ def _trace(
         # WHICH frame refused it. "off_panel=True" for a gene the panel carried and
         # the measurement could not localize would be a fabricated fact about the panel.
         trace.append(f"panel:{m.gene}:off_panel=True" if not m.on_panel
-                     else f"detect:{m.gene}:no_usable_signal=True")
+                     else f"detect:{m.gene}:no_cluster=True")
     return tuple(trace)
 
 
@@ -361,29 +332,54 @@ def _by_cluster(markers) -> dict[str, list[str]]:
     return out
 
 
-def _undecidable_bits(d: Discrimination) -> list[tuple[list[str], str, str]]:
-    """``(genes, sentence phrase, compact phrase)`` per refusing frame.
+def _by_reason(genes) -> list[tuple[list[str], str]]:
+    """``(genes, why they decide nothing here)``. Off the panel, left out of the analysis, and measured but given to no
+    cluster are three facts. To say one of them for another would make up a fact about the panel."""
+    left = cfg.current_study().left_out
+    out: dict[str, list[str]] = {}
+    for g in genes:
+        out.setdefault("no_signal" if data.panel_contains(g) else "left_out" if g.upper() in left else "off_panel", []).append(g)
+    return [(g, why) for why, g in out.items()]
 
-    *Off the panel* and *on the panel, no usable spatial signal* are different facts,
-    never collapsed: calling the latter off-panel would fabricate a panel fact.
-    """
-    off = [m.gene for m in d.offpanel_absent if not m.on_panel]
-    nosig = [m.gene for m in d.offpanel_absent if m.on_panel]
-    out: list[tuple[list[str], str, str]] = []
-    if off:
-        out.append((off, "is off-panel and was never measured" if len(off) == 1
-                    else "are off-panel and were never measured",
-                    "off-panel (never measured)"))
-    if nosig:
-        out.append((nosig, f"{'is' if len(nosig) == 1 else 'are'} on the panel but "
-                           "produced no usable spatial signal",
-                    "on the panel but with no usable spatial signal"))
-    return out
+
+def _unusable(genes: list[str], why: str) -> str:
+    one = len(genes) == 1
+    be, it = ("is", "it") if one else ("are", "them")
+    return f"{', '.join(genes)} " + {
+        "off_panel": f"{be} off-panel and {'was' if one else 'were'} never measured",
+        "left_out": f"{be} not in this analysis, although the instrument measured {it}",
+        "no_signal": f"{'was' if one else 'were'} measured, but jazzPanda gave {it} to no cluster"}[why]
+
+
+def _against(d: Discrimination) -> tuple[list[DiscriminatorMarker], list[DiscriminatorMarker]]:
+    """The rival's markers that mark another cluster: those that speak against the rival, and those that this cluster's
+    cells hold more of all the same. The method gives each gene to one cluster, so the second kind says nothing against it."""
+    held = [m for m in d.b_elsewhere if m.top_cluster not in (None, _NOSIG) and data.holds_more(m.gene, d.cluster, [m.top_cluster])]
+    return [m for m in d.b_elsewhere if m not in held], held
+
+
+def _marks(markers) -> str:
+    """'CPA3, CTSG mark c9 and TPSAB1 marks c3'."""
+    return " and ".join(f"{', '.join(genes)} mark{'s' if len(genes) == 1 else ''} {'no cluster' if cl == _NOSIG else cl}"
+                        for cl, genes in _by_cluster(markers).items())
+
+
+def _known(d: Discrimination) -> str:
+    one, B = len(d.b_here) == 1, _label(d.alt_B or "")
+    return f"{_fmt(d.b_here)}, {'a known marker' if one else 'known markers'} of {B}, {'marks' if one else 'mark'}"
+
+
+def _outcome(d: Discrimination) -> str:
+    """What the measured markers come to. Whether a call needs a re-check is for the fixed rules to say, never for this."""
+    if d.b_here or _against(d)[1]:
+        return "the markers do not all point one way"
+    return f"on the measured markers this leans {_label(d.call_A)}" if d.settleable_on_panel else \
+        f"the markers that would decide it could not be used, so this study cannot settle {_label(d.call_A)} vs {_label(d.alt_B)}"
 
 
 def settle_summary(d: Discrimination) -> str:
     """Grounded, panel-absence-safe prose. Quotes numbers only for own top markers,
-    flags off-panel genes by name, and never recommends an experiment."""
+    flags genes that could not be used by name, and never recommends an experiment."""
     A = _label(d.call_A)
 
     if d.alt_B is None:
@@ -397,69 +393,32 @@ def settle_summary(d: Discrimination) -> str:
 
     B = _label(d.alt_B)
     parts: list[str] = [f"To tell {A} from {B} in {d.cluster}:"]
-
     if d.supporting_A:
         parts.append(f"{A} is supported here by {_fmt(d.supporting_A)}.")
-
     if d.b_here:
-        n = sum(1 for m in d.b_here if m.glm_coef is not None)
-        noun = "marker" if n == 1 else "markers"
-        verb = "is also a top marker" if n == 1 else "are also top markers"
-        parts.append(
-            f"{B} {noun} {_fmt(d.b_here)} {verb} here, so there is genuine {B} signal — ambiguous."
-        )
-
-    if d.b_elsewhere:
-        bits = []
-        for cl, genes in _by_cluster(d.b_elsewhere).items():
-            where = "not significant in any cluster" if cl == _NOSIG else f"localize to {cl}, not {d.cluster}"
-            bits.append(f"{', '.join(genes)} ({where})")
-        parts.append(f"{B} markers are on the panel but {'; '.join(bits)} — that argues against {B}.")
-
-    for genes, why, _short in _undecidable_bits(d):
-        one = len(genes) == 1
-        noun = f"a canonical {B} marker" if one else f"canonical {B} markers"
-        tail = "it cannot settle it" if one else "they cannot settle it"
-        parts.append(f"{', '.join(genes)} — {noun} — {why}, so {tail}.")
-
-    if d.b_here:
-        parts.append("The panel shows mixed signal here; re-check this.")
-    elif d.settleable_on_panel:
-        parts.append(f"On the measured markers this leans {A}.")
-    else:
-        # Frame-neutral: the bucket holds off-panel and no-signal genes alike.
-        parts.append(f"The markers that would decide it were never measured, so the panel cannot settle {A} vs {B}.")
-
-    return " ".join(parts)
-
-
-def _elsewhere_bits(d: Discrimination) -> str:
-    """'GENE, GENE localize to cX' phrases grouped by target cluster."""
-    out = []
-    for cl, genes in _by_cluster(d.b_elsewhere).items():
-        where = "not significant anywhere" if cl == _NOSIG else f"localize to {cl}"
-        out.append(f"{', '.join(genes)} {where}")
-    return "; ".join(out)
+        parts.append(f"{_known(d)} {d.cluster} too, which speaks for {B}.")
+    against, held = _against(d)
+    if against:
+        parts.append(f"Of the {'other ' if d.b_here else ''}known markers of {B}, {_marks(against)}, not {d.cluster}, "
+                     f"which speaks against {B}.")
+    if held:
+        parts.append(f"{_marks(held)}, but the cells of {d.cluster} hold more of {'it' if len(held) == 1 else 'them'}, "
+                     f"which says nothing against {B}.")
+    for genes, why in _by_reason(m.gene for m in d.offpanel_absent):
+        parts.append(f"{_unusable(genes, why)}, so {'it' if len(genes) == 1 else 'they'} cannot settle it.")
+    end = _outcome(d)
+    return " ".join([*parts, end[0].upper() + end[1:] + "."])
 
 
 def settle_line(d: Discrimination) -> str:
-    """One compact grounded sentence for the proactive opening. Empty if there is no
-    rival hypothesis to settle. Quotes numbers only for markers that peak in this
-    cluster; flags off-panel genes without recommending any experiment."""
+    """One compact grounded sentence. Empty if there is no rival hypothesis to settle. Quotes numbers only for this
+    cluster's own markers; flags genes that could not be used without recommending any experiment."""
     if d.alt_B is None:
         return ""
     A, B = _label(d.call_A), _label(d.alt_B)
-    bits: list[str] = []
-    if d.b_here:
-        bits.append(f"{B} markers {_fmt(d.b_here)} also peak here")
-    if d.b_elsewhere:
-        bits.append(f"{B} markers {_elsewhere_bits(d)}")
-    for genes, _why, short in _undecidable_bits(d):
-        bits.append(f"{', '.join(genes)} {short}")
-    tail = (
-        "mixed signal, re-check this"
-        if d.b_here
-        else f"leans {A}" if d.settleable_on_panel
-        else f"the panel cannot settle it"
-    )
-    return f" To settle {A} vs {B}: {'; '.join(bits)} — {tail}."
+    against, held = _against(d)
+    bits = [f"{_known(d)} this cluster too"] if d.b_here else []
+    bits += [f"{_marks(against)} instead"] if against else []
+    bits += [f"{_marks(held)}, though more of {'it' if len(held) == 1 else 'them'} is here"] if held else []
+    bits += [_unusable(genes, why) for genes, why in _by_reason(m.gene for m in d.offpanel_absent)]
+    return f" To settle {A} vs {B}: {'; '.join(bits)} — {_outcome(d)}."

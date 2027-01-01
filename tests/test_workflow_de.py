@@ -31,8 +31,9 @@ to undo.
 
 **The pair IS registered globally now**, which it was not when this file was
 written: ``panoscope/workflows/__init__.py`` registers ``de.WORKFLOW`` and
-``panoscope/methods/__init__.py`` registers both ``edger`` and ``seurat_de``. That
-landed with the first DE artifact -- a declared-synthetic table in
+``panoscope/methods/__init__.py`` registers ``edger`` into it. ``seurat_de`` answers the
+marker question, and is here only because its declaration is checked against jazzPanda's.
+That landed with the first DE artifact -- a declared-synthetic table in
 ``synthetic_multisample_fixture`` -- and the composition root that runs it,
 ``pipeline/stages/de.py``. Tests that need a registry WITHOUT the pair pop the
 entries inside :func:`isolated_registries`, which snapshots and restores both.
@@ -89,7 +90,7 @@ CONDITIONS = Conditions(
     assay=Condition("xenium", Provenance.READ),
     modality=Condition("spatial_transcriptomics", Provenance.READ),
     tissue=Condition("UBERON:0000310", Provenance.STATED),
-    method=Condition("seurat_de", Provenance.STATED),
+    method=Condition("edger", Provenance.STATED),
     segmentation=UNKNOWN, fixation=UNKNOWN,
     frames=(PANEL.ref(), CLUSTERS.ref()),
 )
@@ -110,8 +111,16 @@ def _segmented(ev):
     return dataclasses.replace(ev, conditions=CONDITIONS_SEGMENTED)
 
 
-#: A Seurat ``FindAllMarkers`` table, by hand. CD3E is off this panel on purpose:
-#: the panel-absence rule has to reach from a CSV row all the way to a refusal.
+#: An edgeR ``topTags`` table, by hand. CD3E is off this panel on purpose: the
+#: panel-absence rule has to reach from a CSV row all the way to a refusal.
+TOPTAGS_CSV = (
+    "gene,cluster,logFC,logCPM,PValue,FDR\n"
+    "ERBB2,c1,3.0,9.1,1.0e-30,1.0e-26\n"
+    "CD3E,c1,2.2,6.0,1.0e-12,1.0e-09\n"
+    "LUM,c2,-1.4,7.0,1.0e-08,1.0e-05\n"
+)
+
+#: The same rows as Seurat's ``FindAllMarkers`` writes them.
 FINDALLMARKERS_CSV = (
     "gene,cluster,avg_log2FC,p_val,p_val_adj,pct.1,pct.2\n"
     "ERBB2,c1,3.0,1.0e-30,1.0e-26,0.95,0.20\n"
@@ -159,13 +168,13 @@ def isolated_registries():
 @pytest.fixture
 def loaded(tmp_path):
     """The synthetic table, through ``load``, with ONE sample. Traced."""
-    csv = tmp_path / "findallmarkers.csv"
-    csv.write_text(FINDALLMARKERS_CSV)
-    return seurat_de.MODULE.load(str(csv), _Adapter(), object())
+    csv = tmp_path / "toptags.csv"
+    csv.write_text(TOPTAGS_CSV)
+    return edger.MODULE.load(str(csv), _Adapter(), object())
 
 
 def _item(symbol: str, stat: float | None, state: MeasuredState,
-          statistic_name: str = "avg_log2FC",
+          statistic_name: str = "logFC",
           frame: str = PANEL.name,
           direction: Direction | None = None) -> EvidenceItem:
     return EvidenceItem(
@@ -177,7 +186,7 @@ def _item(symbol: str, stat: float | None, state: MeasuredState,
     )
 
 
-def _evidence(*items: EvidenceItem, module: str = "seurat_de", unit: str = "c1",
+def _evidence(*items: EvidenceItem, module: str = "edger", unit: str = "c1",
               unit_measured: Measured | None = None) -> NormalisedEvidence:
     return NormalisedEvidence(
         unit=unit, unit_kind="cluster",
@@ -214,19 +223,19 @@ def _spatial_side() -> Side:
 # --------------------------------------------------------------------------- #
 # Registration: the third question, one entry, no type change
 # --------------------------------------------------------------------------- #
-def test_the_de_workflow_and_two_methods_are_registered() -> None:
+def test_the_de_workflow_and_its_method_are_registered() -> None:
     """Registered for real now, not inside a fixture.
 
     The pair landed once there was an artifact to answer the question against
     (``synthetic_multisample_fixture/inputs/de_edger.csv``, declared synthetic) and
-    a composition root to run it (``pipeline/stages/de.py``). TWO methods, which is
-    what makes §4's extensibility claim checkable rather than asserted: the root
-    picks between them by schema, and nothing in ``core/`` knows either exists.
+    a composition root to run it (``pipeline/stages/de.py``). Seurat's table compares a
+    cluster with the rest of the cells, which says nothing about conditions.
     """
     assert workflows.get(de.WORKFLOW_ID).task_kind is TaskKind.COMPARISON
     registered = methods.for_workflow(de.WORKFLOW_ID)
-    assert seurat_de.MODULE in registered
     assert edger.MODULE in registered
+    assert seurat_de.MODULE not in registered
+    assert seurat_de.MODULE in methods.for_workflow(jazzpanda.MODULE.workflow)
     assert isinstance(de.WORKFLOW, Workflow)
     assert isinstance(seurat_de.MODULE, MethodModule)
     assert isinstance(edger.MODULE, MethodModule)
@@ -240,9 +249,9 @@ def test_the_method_cannot_register_before_its_question_exists(isolated_registri
     The fixture puts them back.
     """
     workflows.WORKFLOWS.pop(de.WORKFLOW_ID, None)
-    methods.METHODS.pop(seurat_de.MODULE.name, None)
+    methods.METHODS.pop(edger.MODULE.name, None)
     with pytest.raises(workflows.UnregisteredWorkflow, match=de.WORKFLOW_ID):
-        methods.register(seurat_de.MODULE)
+        methods.register(edger.MODULE)
 
 
 @pytest.mark.parametrize("field", ["does_not_measure", "assumptions"])
@@ -250,7 +259,7 @@ def test_the_method_cannot_register_before_its_question_exists(isolated_registri
 def test_the_de_method_declares_its_limits(isolated_registries, field):
     empty = "" if field == "does_not_measure" else ()
     with pytest.raises(methods.UndeclaredLimits, match=field):
-        methods.register(dataclasses.replace(seurat_de.MODULE, name="broken",
+        methods.register(dataclasses.replace(edger.MODULE, name="broken",
                                              **{field: empty}))
     assert "broken" not in methods.METHODS
 
@@ -296,9 +305,9 @@ def test_load_applies_the_panel_frame_and_the_replicate_floor(loaded):
     by_name = {i.subject.display(): i for i in out["c1"].items}
     assert by_name["ERBB2"].statistic == 3.0
     assert by_name["ERBB2"].direction is Direction.UP
-    # CD3E is in the file and off the panel: no number, and the pct.* corroborators
-    # are withheld with it -- a detection rate surviving here would put a
-    # measurement back into an item the frame says was never measured.
+    # CD3E is in the file and off the panel: no number, and the corroborators are
+    # withheld with it -- an abundance surviving here would put a measurement back
+    # into an item the frame says was never measured.
     assert by_name["CD3E"].statistic is None
     assert by_name["CD3E"].measured.state is MeasuredState.NEVER_MEASURED
     assert by_name["CD3E"].corroborating == ()
@@ -312,6 +321,17 @@ def test_load_applies_the_panel_frame_and_the_replicate_floor(loaded):
 
     # Direction is a field, not a weakness: LUM is down and still a result.
     assert out["c2"].items[0].direction is Direction.DOWN
+
+
+def test_one_sample_is_enough_to_compare_a_cluster_with_the_rest(tmp_path):
+    """A marker question needs no second person, so the replicate floor of a comparison
+    between conditions must not make a one-sample study unable to answer it."""
+    csv = tmp_path / "findallmarkers.csv"
+    csv.write_text(FINDALLMARKERS_CSV)
+    c1 = seurat_de.MODULE.load(str(csv), _Adapter(), object()).value["c1"]
+    assert c1.unit_measured.state is not MeasuredState.UNDERPOWERED
+    by_name = {i.subject.display(): i for i in c1.items}
+    assert by_name["ERBB2"].statistic == 3.0 and by_name["CD3E"].statistic is None
 
 
 def test_absence_reads_as_keeps_the_four_states_apart_in_de_terms():
@@ -355,7 +375,7 @@ def test_the_de_ladder_is_an_effect_size_and_never_reaches_a_unit():
     """The method declares a ladder because the Protocol requires one and §9.4 tests
     it -- but a COMPARISON has no label space, so nothing may put it on a unit."""
     ev = _evidence(_item("ERBB2", 3.0, MeasuredState.OBSERVED))
-    assert seurat_de.MODULE.rubric(ev).value == "Very High"
+    assert edger.MODULE.rubric(ev).value == "Very High"
     out = interpret(ev, de.WORKFLOW, de.DEAudit(world=WORLD))
     assert "Very High" not in out.value.summary
     assert not any(d.rule.startswith("band:") for d in out.decisions)
@@ -410,7 +430,8 @@ def test_the_surface_can_say_never_measured_and_declares_the_four_checks():
 
 
 def test_the_statistic_column_is_labelled_by_the_matched_method():
-    """edgeR reports logFC and Seurat avg_log2FC; the surface names whichever ran."""
+    """edgeR reports logFC, and Seurat's reader stands in for a method that calls its
+    column something else; the surface names whichever ran."""
     def stat(m):
         return next(c for c in de.WORKFLOW.uispec(m).columns if c.key == "statistic")
     assert (stat(edger.MODULE).label, stat(edger.MODULE).unit) == ("logFC", "logFC")
@@ -470,12 +491,12 @@ def test_a_single_replicate_cannot_settle_a_condition_level_claim(loaded):
 
 def test_the_replicate_check_cannot_pass_from_a_result_table_alone(tmp_path):
     """Two samples clear the floor and it STILL cannot be settled, for a different
-    reason and under a different rule id: a FindAllMarkers table has one number per
+    reason and under a different rule id: a topTags table has one number per
     gene for the whole unit, so which replicate drives it is not in the file. An OK
     here would be a check that passed because it never ran."""
     csv = tmp_path / "two_samples.csv"
-    csv.write_text(FINDALLMARKERS_CSV)
-    out = seurat_de.MODULE.load(str(csv), _Adapter(("s1", "s2")), object())
+    csv.write_text(TOPTAGS_CSV)
+    out = edger.MODULE.load(str(csv), _Adapter(("s1", "s2")), object())
     ev = out.value["c1"]
     # The floor is cleared, so the coverage no longer demotes the unit. (The unit
     # itself reads TESTED_ABSENT because a cluster id is not in the gene frame's
@@ -546,15 +567,15 @@ def test_coherence_runs_through_reconcile_and_keeps_conflict_apart_from_silence(
 
 
 def test_a_method_that_prefilters_genes_makes_no_tested_absence_from_silence(loaded):
-    """Seurat pre-filters (min.pct, logfc.threshold): a panel gene missing from its
+    """edgeR's genes are filtered by expression first: a panel gene missing from its
     table may never have been tested, so ACTA2's silence is not a measured absence."""
-    assert seurat_de.MODULE.tests_whole_frame is False
+    assert edger.MODULE.tests_whole_frame is False
     r = de.cross_method_coherence(loaded.value["c1"], de.DEAudit(
         world=WORLD, spatial=_spatial_side(),
-        tested_whole_frame=seurat_de.MODULE.tests_whole_frame)).value
+        tested_whole_frame=edger.MODULE.tests_whole_frame)).value
     assert "TENSION" not in r.headline
-    # Named against what Seurat reported, not as an undeclared panel.
-    assert any("ACTA2" in m and "never_measured in reported:seurat_de" in m
+    # Named against what edgeR reported, not as an undeclared panel.
+    assert any("ACTA2" in m and "never_measured in reported:edger" in m
                for m in r.missing), r.missing
 
 
@@ -620,8 +641,8 @@ def test_a_tested_absence_is_answered_and_not_flagged_for_recheck():
 @pytest.mark.req("ARCH-9.6-01")
 def test_the_rival_space_is_the_data_and_an_unknown_confound_is_reported_unasked(
         loaded):
-    assert seurat_de.MODULE.rival_space == "data"
-    assert seurat_de.MODULE.traversals() == ()
+    assert edger.MODULE.rival_space == "data"
+    assert edger.MODULE.traversals() == ()
 
     ev = loaded.value["c1"]
     named = de.WORKFLOW.rival_test(ev, de.REPLICATE_CONFOUND,
@@ -666,8 +687,8 @@ def test_refusal_demonstration(loaded, capsys):
         "SYNTHETIC FIXTURE - every number below was written by hand for this test",
         f"workflow  {de.WORKFLOW.name}  [{de.WORKFLOW.task_kind.value}]   band: none",
         f"question  {de.WORKFLOW.question}",
-        f"method    {seurat_de.MODULE.name}  (statistic: "
-        f"{seurat_de.MODULE.statistic_name})",
+        f"method    {edger.MODULE.name}  (statistic: "
+        f"{edger.MODULE.statistic_name})",
         f"design    {len(_Adapter().samples(None))} sample(s); unit is "
         f"{ev.unit_measured.state.value} in {ev.unit_measured.frame}",
         "",

@@ -4,6 +4,9 @@ The model only reads. It never searches, never writes an identifier, never sees 
 study's assignment or numbers, and never computes a rung, flag or grade. Code checks
 every quote verbatim against the stored text (a mismatch is dropped and logged), then
 computes rung, modality, species, stance and flags (``corpus.window``).
+
+An answer that was declined or cut off is a failed read, retried by the next run; it is
+never an empty one. Each request is priced before it is sent, against the corpus's limit.
 """
 
 from __future__ import annotations
@@ -14,12 +17,13 @@ import os
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Final
+from typing import Any, Callable, Final
 
-from panoscope.corpus.channels import _Run, cell_terms, cooccurrence, matcher, sentences
+from panoscope.corpus.channels import _Run, cell_terms, cooccurrence, matcher, sentences, whole
+from panoscope.corpus.retrieve import _unread, held_as
 from panoscope.corpus.store import (
-    Corpus, CorpusUnavailable, Disposition, QueryRun, QueryStatus, Setting, SourceRecord,
-    Statement, corpus_path, load,
+    WIDE, Corpus, CorpusUnavailable, Disposition, QueryRun, QueryStatus, Setting,
+    SourceRecord, Statement, corpus_path, load,
 )
 from panoscope.corpus.window import (
     Facets, Species, StudyContext, Term, modality, modality_match, rung, species_state,
@@ -30,8 +34,8 @@ log = logging.getLogger(__name__)
 Reader = Callable[[str, str], tuple[str, int, int]]
 """(system, user) -> (text, input tokens, output tokens); raises on any failure."""
 
-READER_MODEL: Final = os.getenv("PANOSCOPE_READER_MODEL", "claude-opus-5-5")
-PRICE: Final = {"claude-opus-5-5": (4.0, 20.0)}   # USD per MTok, list price (2026-10)
+READER_MODEL: Final = os.getenv("PANOSCOPE_READER_MODEL", "claude-sonnet-5-6")
+MAX_TOKENS: Final = 16000    # thinking counts toward it, so a small cap cuts answers off
 # Spec §5: per gene, counted in P2 passages. ponytail: passages only (no query, fetch or
 # time budget), and an interrupted gene restarts its count on resume.
 BUDGET_PASSAGES: Final = 400
@@ -42,85 +46,210 @@ RELATIONS: Final = {
     "EXPRESSED_IN": "qualifies", "NOT_EXPRESSED_IN": "argues_against",
     "COLOCALISED": "neutral", "STATE_ASSOCIATED": "neutral", "FUNCTIONAL": "neutral",
 }
-_CLOSED: Final = ("DEDUP_OF:", "RETRACTED", "REVIEW_CHASE_ONLY", "P1_EXCLUDED:", "NON_TISSUE",
-                  "PREFILTER_NO_ALIAS")
 
 MAX_SPAN: Final = 300        # skill corpus-building rule 3: a span is at most 300 chars
 
-PREAMBLE: Final = (
-    "You read one paper's text for Panoscope. Use only the text given. Never write a PMID, "
+RULES: Final = (
+    "Use only the text given. Never write a PMID, "
     "DOI or any identifier. Never use what you remember. Every quote and span is copied "
     "character for character from the text given: no ellipses, no stitching, no corrections. "
     "Reply with one JSON object and nothing else.")
+PREAMBLE: Final = "You read one paper's text for Panoscope. " + RULES
+CLAIM: Final = (
+    'cell_type (a FRAME label, '
+    '"other:<as written>", or "none"), relation, comparator (as written, or null). The cell '
+    "type is the cell that EXPRESSES the gene; a nearby cell, a cell in the same region or "
+    "one carrying the gene's receptor is not it (use COLOCALISED or omit). Relations: MARKS, "
+    "ENRICHED_VS, SUBSET_MARKER, EXPRESSED_IN, NOT_EXPRESSED_IN, COLOCALISED, "
+    "STATE_ASSOCIATED, FUNCTIONAL. Extract claims about every frame cell type, not only one; "
+    '"also in X" and "not in X" matter as much as "marks X". A sentence that denies anything ("we '
+    'found no evidence that", "in A but not in B") gives none of the first four, only what is not there.')
 P1: Final = PREAMBLE + (
     "\nRecord the paper's SETTING. For each field give a verbatim quote of at most 300 "
     "characters that states it, or null: " + ", ".join(SETTING_FIELDS) + ". specimen is "
     "tissue or biofluid; system is primary tissue, xenograft, organoid or cell line; "
     "data_source says whether the authors collected the samples or reanalysed public data. "
     'Also "paper_kind": primary_biology | methods_tool | review, and "exclude": '
-    '{"reason", "quote"} ONLY when a quote states the work is non-human only or another '
-    "tissue only; a missing species word is not a reason. Otherwise exclude is null.")
+    '{"reason", "quote"} ONLY when a quote states the work is non-human only or on a '
+    "tissue other than the study's only; a missing species word is not a reason. Otherwise exclude is null.")
 P2: Final = PREAMBLE + (
     "\nExtract statements about where the GENE is, and is not, expressed, from the PASSAGES. "
     "Each statement: passage id, span (one verbatim stretch of that passage, at most 300 "
-    "characters, naming the gene and the cell type), cell_type (a FRAME label, "
-    '"other:<as written>", or "none"), relation, comparator (as written, or null). The cell '
-    "type is the cell that EXPRESSES the gene; a nearby cell, a cell in the same region or "
-    "one carrying the gene's receptor is not it (use COLOCALISED or omit). Relations: MARKS, "
-    "ENRICHED_VS, SUBSET_MARKER, EXPRESSED_IN, NOT_EXPRESSED_IN, COLOCALISED, "
-    "STATE_ASSOCIATED, FUNCTIONAL. Extract claims about every frame cell type, not only one; "
-    '"also in X" and "not in X" matter as much as "marks X". Then account for EVERY listed '
+    "characters, naming the gene and the cell type), " + CLAIM + " Then account for EVERY listed "
     'sentence id: "accounted": [{"sentence_id", "statements": [indexes] or "no_claim"}]. '
     'Reply {"statements": [...], "accounted": [...]}.')
 
 
+# --------------------------------------------------------------------------- #
+# One request: its shape, its price and its answer
+# --------------------------------------------------------------------------- #
+class Unusable(RuntimeError):
+    """An answer that was declined, cut off or off its schema. Its tokens are billed."""
+
+    def __init__(self, why: str, input_tokens: int = 0, output_tokens: int = 0) -> None:
+        super().__init__(why)
+        self.used = (input_tokens, output_tokens)
+
+
+class Stopped(RuntimeError):
+    """Every later request of this build would end the same way, so it ends here. What was read is kept."""
+
+
+class LimitReached(Stopped):
+    """The next request could pass the corpus's spending limit, so it is not sent."""
+
+
+def obj(**fields: Any) -> dict:
+    """A JSON object schema the way structured outputs want it: every key named and required."""
+    return {"type": "object", "properties": fields, "required": list(fields),
+            "additionalProperties": False}
+
+
+def each(schema: dict) -> dict:
+    return {"type": "array", "items": schema}
+
+
+TEXT: Final = {"type": "string"}
+QUOTE: Final = {"type": ["string", "null"]}
+SAID: Final = {"span": TEXT, "cell_type": TEXT,
+               "relation": {"type": "string", "enum": list(RELATIONS)}, "comparator": QUOTE}
+SCHEMAS: Final = {
+    P1: obj(**dict.fromkeys(SETTING_FIELDS, QUOTE),
+            paper_kind={"type": "string", "enum": ["primary_biology", "methods_tool", "review"]},
+            exclude={"anyOf": [obj(reason=TEXT, quote=TEXT), {"type": "null"}]}),
+    P2: obj(statements=each(obj(passage=TEXT, **SAID)),
+            accounted=each(obj(sentence_id=TEXT, statements={"anyOf": [
+                each({"type": "integer"}), {"type": "string", "enum": ["no_claim"]}]}))),
+}
+
+
+def request(model: str, system: str, user: str, schema: dict, effort: str) -> dict:
+    """The one request shape, sent alone or in a batch. Current Claude models refuse a
+    temperature, a prefilled answer and a forced tool, so it has none of them: the schema
+    holds the answer to JSON, and effort is stated because its default differs by model."""
+    return {"model": model, "max_tokens": MAX_TOKENS, "system": system,
+            "messages": [{"role": "user", "content": user}],
+            "output_config": {"effort": effort,
+                              "format": {"type": "json_schema", "schema": schema}}}
+
+
+def unpack(message: Any) -> tuple[str, int, int]:
+    """(text, input tokens, output tokens) of a finished answer; ``Unusable`` for any other:
+    a refusal, a cut-off and a broken schema all arrive as ordinary responses."""
+    used = message.usage.input_tokens, message.usage.output_tokens
+    text = [b.text for b in message.content if b.type == "text"]
+    if message.stop_reason != "end_turn" or not text:
+        raise Unusable(f"no usable answer (stopped by {message.stop_reason})", *used)
+    return text[-1], *used
+
+
 @dataclass
 class Receipt:
-    """The build's cost receipt: model calls, tokens, and spans code rejected."""
+    """What a build used: model calls, tokens, US$ at list price, and spans code rejected."""
 
     model: str = READER_MODEL
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
     rejected: int = 0
+    usd: float = 0.0
+    ledger: Any = None          # agents.models.Ledger: this corpus's spending over every build
+
+    @property
+    def generator(self) -> str:
+        """Who wrote the statements, as each one and the version record it."""
+        return f"{self.model} via the Anthropic API (user key)"
+
+    def price(self, input_tokens: int, output_tokens: int, share: float = 1.0) -> float:
+        """US$ at the list price in agents/models.yaml; ``share`` is a batch's part of it."""
+        from panoscope.agents.models import cost       # a slow import only a build needs
+
+        usd = cost(self.model, {"input_tokens": input_tokens, "output_tokens": output_tokens})
+        return (usd or 0.0) * share
+
+    def most(self, req: dict, share: float = 1.0) -> float:
+        """The most ``req`` can cost: two characters to a token, and an answer that runs to the
+        end of its allowance."""
+        return self.price(len(json.dumps(req)) // 2, req["max_tokens"], share)
+
+    def afford(self, usd: float) -> None:
+        """Stop before a request that could take the corpus past its limit."""
+        if self.ledger is not None and self.ledger.spent + usd > self.ledger.limit:
+            raise LimitReached(f"the next request could cost up to US${usd:.2f}, and "
+                               f"US${self.ledger.spent:.2f} of this study's "
+                               f"US${self.ledger.limit:.2f} limit for papers is spent")
+
+    def pay(self, usd: float) -> None:
+        if self.ledger is not None:
+            self.ledger.add(usd, model=self.model)
+
+    def count(self, input_tokens: int, output_tokens: int, share: float = 1.0) -> float:
+        """Add up one answer, usable or not, and say what it cost."""
+        self.calls += 1
+        self.input_tokens += input_tokens
+        self.output_tokens += output_tokens
+        usd = self.price(input_tokens, output_tokens, share)
+        self.usd += usd
+        return usd
 
     @property
     def text(self) -> str:
-        cost = ""
-        if self.model in PRICE:
-            i, o = PRICE[self.model]
-            usd = (self.input_tokens * i + self.output_tokens * o) / 1e6
-            cost = f", about ${usd:.2f} at list price"
+        cost = f", about ${self.usd:.2f} at list price" if self.price(1, 1) else ""
+        limit = "" if self.ledger is None else (
+            f"; US${self.ledger.spent:.2f} of this study's US${self.ledger.limit:.2f} limit for papers spent")
         return (f"{self.calls} call(s) to {self.model}, {self.input_tokens} input and "
-                f"{self.output_tokens} output tokens{cost}; {self.rejected} span(s) rejected")
+                f"{self.output_tokens} output tokens{cost}; {self.rejected} span(s) rejected"
+                f"{limit}")
 
 
-def model_reader(receipt: Receipt) -> Reader:
-    """The strongest model through the agent's client on the user's own key; refuses without one."""
+def model_client() -> Any:
+    """The agent's client on the user's own API key; refuses without one, and refuses a
+    subscription login (docs/llm-access.md)."""
     from panoscope.agent import loop
+    from panoscope.agents.models import NoModel, _key
 
-    client = loop._default_agent()._get_client() if loop.has_model_key() else None
+    try:
+        client = loop._default_agent()._get_client() if loop.has_model_key() and _key() else None
+    except NoModel as exc:
+        raise CorpusUnavailable(f"corpus build refused: {exc}") from exc
     if client is None:
         raise CorpusUnavailable("corpus build refused: no model key (set ANTHROPIC_API_KEY "
-                                "to your own API key; see docs/llm-access.md)")
+                                "to your own API key)")
+    return client
 
-    def read(system: str, user: str) -> tuple[str, int, int]:
-        r = client.messages.create(model=receipt.model, max_tokens=16000, system=system,
-                                   output_config={"effort": "high"},
-                                   messages=[{"role": "user", "content": user}])
-        if r.stop_reason == "refusal":
-            raise RuntimeError("the model declined")
-        text = "".join(b.text for b in r.content if b.type == "text")
-        return text, r.usage.input_tokens, r.usage.output_tokens
-    return read
+
+def _full(model: str, system: str, user: str) -> dict:
+    return request(model, system, user, SCHEMAS[system], "high")
+
+
+def model_reader(receipt: Receipt, client: Any = None) -> Reader:
+    """One full-depth question at a time to ``receipt.model``."""
+    client = client or model_client()
+    return lambda system, user: unpack(
+        client.messages.create(**_full(receipt.model, system, user)))
 
 
 def _ask(reader: Reader, receipt: Receipt, system: str, user: str) -> dict:
-    text, i, o = reader(system, user)
-    receipt.calls += 1
-    receipt.input_tokens += i
-    receipt.output_tokens += o
-    return json.loads(text[text.index("{"):text.rindex("}") + 1])
+    """One priced question; raises on anything but an answer that holds what was asked."""
+    from panoscope.agents.models import for_good, refused
+
+    receipt.afford(receipt.most(_full(receipt.model, system, user)))
+    try:
+        text, i, o = reader(system, user)
+    except Unusable as exc:
+        receipt.pay(receipt.count(*exc.used))
+        raise
+    except Exception as exc:
+        if for_good(exc):
+            raise Stopped(f"{refused(exc)}. The provider says: {str(exc)[:300]}") from exc
+        raise
+    receipt.pay(receipt.count(i, o))
+    got = json.loads(text[text.index("{"):text.rindex("}") + 1])
+    held = (set(got) & {*SETTING_FIELDS, "exclude"} if system == P1 else
+            all(isinstance(got.get(k), list) for k in ("statements", "accounted")))
+    if not held:        # otherwise it would pass for "the paper states nothing"
+        raise Unusable(f"the answer holds only {sorted(got)}")
+    return got
 
 
 # --------------------------------------------------------------------------- #
@@ -180,10 +309,6 @@ def verified_setting(rec: SourceRecord, field: str, quote: str) -> Setting | Non
                    at[1] + len(quote), at[0])
 
 
-def _setting(corpus: Corpus, uri: str, field: str) -> str:
-    return "\n".join(s.quote for s in corpus.settings if s.uri == uri and s.field == field)
-
-
 def same_dataset(ctx: StudyContext, corpus: Corpus, rec: SourceRecord) -> bool:
     """The release paper, or a paper whose Methods name this dataset: a declared key or an
     accession from the release paper's data-availability section (§9 check 12)."""
@@ -221,24 +346,27 @@ _BIOFLUID = re.compile(r"\b(serum|plasma|urine|CSF|cerebrospinal|saliva|biofluid
 
 def _biofluid_only(corpus: Corpus, uri: str) -> bool:
     """P1's specimen names a biofluid and P1 found no tissue: tumour plus plasma is tissue too."""
-    return bool(_BIOFLUID.search(_setting(corpus, uri, "specimen"))
-                and not _setting(corpus, uri, "tissue"))
+    return bool(_BIOFLUID.search(corpus.setting(uri, "specimen"))
+                and not corpus.setting(uri, "tissue"))
 
 
-def _p1(run: _Run, rec: SourceRecord, reader: Reader, receipt: Receipt) -> str:
-    """Record the paper's setting once: "ok", "closed" (excluded or biofluid) or "failed"."""
+def _p1(ctx: StudyContext, run: _Run, rec: SourceRecord, wider: bool, reader: Reader, receipt: Receipt) -> str:
+    """Record the paper's setting once: "ok", "closed" (excluded or biofluid) or "failed". ``wider``: a search outside the
+    study's own setting asked for this paper, so that it is on another species or tissue is no reason to leave it out."""
     q = f"P1 setting of {rec.uri}"
     if run.done(q, "read:P1", "", "") is not None:
         return "closed" if any(d.id == rec.uri and d.disposition.startswith(
-            ("P1_EXCLUDED:", "NON_TISSUE")) for d in run.corpus.ledger) else "ok"
+            ("NON_TISSUE",) if wider else ("P1_EXCLUDED:", "NON_TISSUE")) for d in run.corpus.ledger) else "ok"
     try:
-        got = _ask(reader, receipt, P1,
+        got = _ask(reader, receipt, P1, f"THE STUDY'S TISSUE: {', '.join(ctx.searched_tissue)}\n\n"
                    f"ABSTRACT\n{rec.title}\n{rec.abstract}\n\nMETHODS\n{methods(rec)}")
+    except Stopped:
+        raise
     except Exception as exc:  # noqa: BLE001 - a failed read is a gap, never an empty read
         log.warning("P1 failed for %s: %s", rec.uri, exc)
         run.log(QueryRun(q, "read:P1", "", total=1, status=QueryStatus.FAILED))
         return "failed"
-    settings = list(run.corpus.settings)
+    settings = [s for s in run.corpus.settings if s.uri != rec.uri]     # a light read's quotes
     for f in SETTING_FIELDS:
         quote = got.get(f)
         if not isinstance(quote, str) or not quote:
@@ -251,7 +379,7 @@ def _p1(run: _Run, rec: SourceRecord, reader: Reader, receipt: Receipt) -> str:
     run.commit(settings=tuple(settings))
     ex = got.get("exclude")
     closed = ""
-    if isinstance(ex, dict) and _locate(rec, str(ex.get("quote") or "")) is not None:
+    if not wider and isinstance(ex, dict) and _locate(rec, str(ex.get("quote") or "")) is not None:
         closed = f"P1_EXCLUDED:{ex.get('reason') or 'excluded'}: {ex['quote']}"
     elif _biofluid_only(run.corpus, rec.uri):
         closed = "NON_TISSUE"
@@ -270,6 +398,11 @@ _STATE = re.compile(r"^[\s-]*(status|signal(?:l)?ing|pathway|related|signature|s
 _MARKER = re.compile(r"\bmark(s|ed|ers?)?\b|specific|identif|defin|restricted|exclusive|"
                      r"distinguish", re.I)
 _NEG = re.compile(r"\b(not|no|absent|negative|lack\w*|undetect\w*|low)\b", re.I)
+#: Words by which a sentence denies something. "Triple-negative" names a tumour, "not only" denies nothing, NO is a gas,
+#: and a gene that is low is there.
+DENIAL = re.compile(r"(?<![-\w])(?:not(?! only\b)|(?-i:[Nn]o)(?!\.)|none|nor|neither|never|cannot|hardly|unable to|absen(?:t|ce of)|"
+                    r"devoid of|lack\w*|undetect\w*|negative for|(?:is|are|was|were|stained) (?:\w+ly )?negative|without evidence|"
+                    r"fail\w* to|mistak\w*|misconception|erroneous\w*|incorrect\w*)\b|n['’]t\b", re.I)
 _IN_VITRO = re.compile(r"\b(cell lines?|organoids?|xenografts?|in vitro|cultured)\b", re.I)
 _QUANTITY = re.compile(r"\d\s*(%|-?fold|µm|um|mm)|\b\d+\s*/\s*\d+\b|\bn\s*=\s*\d+", re.I)
 _REANALYSIS = re.compile(r"publicly available|downloaded from|obtained from (GEO|TCGA|the)",
@@ -286,7 +419,7 @@ def relation(span: str, said: str, comparator: str, gene_rx: re.Pattern[str]) ->
         return "EXPRESSED_IN"
     if said == "ENRICHED_VS" and not (comparator and comparator in span):
         return "EXPRESSED_IN"
-    if said == "NOT_EXPRESSED_IN" and not _NEG.search(span):
+    if said == "NOT_EXPRESSED_IN" and not (_NEG.search(span) or DENIAL.search(span)):
         return None
     return said
 
@@ -300,7 +433,7 @@ def _statement(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str, 
                generator: str) -> Statement:
     """Facets, rung, modality, species and flags of one verified span, all by code."""
     def s(field: str) -> str:
-        return _setting(corpus, rec.uri, field)
+        return corpus.setting(rec.uri, field)
 
     meth = "\n".join((s("assay"), s("species"), s("system"), methods(rec)))
     text = rec.text(sec)
@@ -352,6 +485,9 @@ def verified(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str,
     rel = relation(span, said, comparator, gene_rx)
     if rel is None or not gene_rx.search(span):
         return f"span does not name {gene} with relation {said}: {span[:120]!r}"
+    a, b = whole(rec.text(sec), at, at + len(span))       # "we found no evidence that" may stand before the span
+    if RELATIONS[rel] in ("supports", "qualifies") and DENIAL.search(rec.text(sec)[a:b]):
+        return f"its sentence denies something, so it cannot say that {gene} is there: {span[:120]!r}"
     bound = binds_cell(span, cell_terms(entry)) if entry is not None else None
     if entry is not None and bound is None:
         return f"span does not name {entry.label}: {span[:120]!r}"
@@ -363,31 +499,37 @@ def verified(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str,
 Passage = tuple[str, str, int, int]          # (id, section, start, end)
 
 
+def frame(ctx: StudyContext) -> str:
+    """The cell types a reading model may name; a label that reads like a note is not sent."""
+    return "FRAME: " + "; ".join(f"{e.label} ({', '.join(cell_terms(e))})"
+                                 for e in ctx.searched_cells)
+
+
 def _p2(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str,
         aliases: tuple[Term, ...], passages: list[Passage], sentence_ids: list[str],
-        reader: Reader, receipt: Receipt, tissue_terms: tuple[str, ...], generator: str
+        reader: Reader, receipt: Receipt, tissue_terms: tuple[str, ...]
         ) -> tuple[list[Statement], set[str]]:
     """One P2 call; the verified statements and the sentence ids it accounted for."""
     body = "\n\n".join(f"[{pid}] {rec.text(sec)[a:b]}" for pid, sec, a, b in passages)
     user = (f"GENE {gene}; aliases: {', '.join(a.text for a in aliases)}\n"
-            "FRAME: " + "; ".join(f"{e.label} ({', '.join(cell_terms(e))})"
-                                  for e in ctx.cell_types)
-            + f"\n\nPASSAGES\n{body}\n\nSENTENCES TO ACCOUNT FOR: {', '.join(sentence_ids)}")
+            f"{frame(ctx)}\n\nPASSAGES\n{body}\n\n"
+            f"SENTENCES TO ACCOUNT FOR: {', '.join(sentence_ids)}")
     got = _ask(reader, receipt, P2, user)
     where = {pid: (sec, a, b) for pid, sec, a, b in passages}
     gene_rx = matcher(aliases)
     kept: dict[int, Statement] = {}
-    for i, st in enumerate(got.get("statements") or []):
+    for i, st in enumerate(got["statements"]):
         sec, a, b = where.get(str(st.get("passage")), ("", 0, 0))
         got_ = verified(ctx, corpus, rec, gene, gene_rx, str(st.get("span") or ""),
                         str(st.get("cell_type") or ""), str(st.get("relation") or ""),
-                        str(st.get("comparator") or ""), sec, a, b, tissue_terms, generator)
+                        str(st.get("comparator") or ""), sec, a, b, tissue_terms,
+                        receipt.generator)
         if isinstance(got_, str):
             receipt.rejected += 1
             log.warning("P2 statement rejected for %s/%s: %s", rec.uri, gene, got_)
             continue
         kept[i] = got_
-    done = {str(a.get("sentence_id")) for a in got.get("accounted") or []
+    done = {str(a.get("sentence_id")) for a in got["accounted"]
             if a.get("statements") == "no_claim"
             or any(isinstance(j, int) and j in kept for j in a.get("statements") or [])}
     return list(kept.values()), done
@@ -420,58 +562,86 @@ def read(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, reader: Rea
 
     Every co-occurrence sentence is accounted for or re-asked once; still unaccounted
     is counted as unextracted (the read row is DEGRADED, so the key cannot read thin).
+    A paper of which only the title is held has nothing to read, and says so the same way.
+    ``Stopped`` leaves every paper read so far saved and the rest open.
     """
     p = path or corpus_path(ctx.study)
     held = load(p)
     run = _Run(held, p, 0, retrieved, held)
-    generator = f"{receipt.model} via the Anthropic API (user key)"
     tissue = tissue_terms or (ctx.tissue,)
     cells = tuple(t for e in ctx.cell_types for t in cell_terms(e))
-    gated = list(dict.fromkeys(i for q in run.corpus.queries
-                               if q.channel == "gate" and q.gene == gene for i in q.ids))
     budget, spent = f"P2 passage budget for {gene}", 0
     if run.done(budget, "read", gene, "") is not None:
         return run.corpus                   # BUDGET_EXHAUSTED on an earlier run
-    for n, uri in enumerate(gated):
+    mine = [q for q in run.corpus.queries if q.gene == gene]
+    ledger = {d.id: d.disposition for d in run.corpus.ledger}
+    wider = {held_as(i, ledger) for q in mine if q.channel.startswith(WIDE) for i in q.ids}
+    todo = list(dict.fromkeys(_unread(mine, ledger)))
+    for n, uri in enumerate(todo):
         ledger = {d.id: d.disposition for d in run.corpus.ledger}
         rec = next(iter(run.corpus.find(uri)), None)
         q = f"P2 {uri} for {gene}"
-        if (rec is None or ledger.get(uri, "").startswith(_CLOSED)
-                or run.done(q, "read", gene, "") is not None):
+        if rec is None:
             continue
         ps, ids = passages(rec, aliases, cells)
+        if not ps:      # nothing to ask: only the title is held, or no paragraph names the gene and a cell type
+            was = ledger.get(uri, "")
+            run.commit(ledger=(*(d for d in run.corpus.ledger if d.id != uri), Disposition(
+                uri, was if "READ:" in was else "READ:0:0" if rec.full_text else "TITLE_ONLY")))
+            run.log(QueryRun(q, "read", gene, total=1, retrieved=int(bool(rec.full_text)), ids=(uri,),
+                             status=QueryStatus.OK if rec.full_text else QueryStatus.DEGRADED))
+            continue
         if spent + len(ps) > BUDGET_PASSAGES:   # BUDGET_EXHAUSTED: the key cannot read thin
-            rest = [u for u in gated[n:] if u not in ledger]
+            rest = [u for u in todo[n:] if u not in ledger]
             run.commit(ledger=(*run.corpus.ledger,
                                *(Disposition(u, "NOT_READ_BUDGET") for u in rest)))
             run.log(QueryRun(budget, "read", gene, total=len(rest),
                              status=QueryStatus.TRUNCATED))
             break
         spent += len(ps)
-        if (setting := _p1(run, rec, reader, receipt)) != "ok":
+        if (setting := _p1(ctx, run, rec, uri in wider, reader, receipt)) != "ok":
             if setting == "failed":     # this gene's key must not read thin past it
-                run.log(QueryRun(q, "read", gene, total=1, status=QueryStatus.FAILED))
+                run.log(QueryRun(q, "read", gene, total=1, status=QueryStatus.FAILED,
+                                 ids=(uri,)))
             continue
-        try:
-            found, done = _p2(ctx, run.corpus, rec, gene, aliases, ps, list(ids), reader,
-                              receipt, tissue, generator)
+        ended: Stopped | None = None
+        if any(r.query == q and r.status is QueryStatus.FAILED and r.retrieved for r in mine):
+            # Stopped between its two questions. The first is answered and paid for, so what it brought is not asked again.
+            found = [s for s in run.corpus.statements if (s.uri, s.gene) == (uri, gene)]
+            left = [i for i, (sec, a, b) in ids.items()
+                    if not any(s.section == sec and a <= s.start < b for s in found)]
+        else:
+            try:
+                found, done = _p2(ctx, run.corpus, rec, gene, aliases, ps, list(ids), reader,
+                                  receipt, tissue)
+            except Stopped:
+                raise
+            except Exception as exc:  # noqa: BLE001 - a failed read is a gap, never an empty read
+                log.warning("P2 failed for %s/%s: %s", uri, gene, exc)
+                run.log(QueryRun(q, "read", gene, total=len(ids), status=QueryStatus.FAILED,
+                                 ids=(uri,)))
+                continue
             left = [i for i in ids if i not in done]
-            if left:    # one re-ask with only the unaccounted sentences
+        if left:                                            # one re-ask with only the unaccounted sentences
+            try:
                 again, done = _p2(ctx, run.corpus, rec, gene, aliases,
                                   [(i, *ids[i]) for i in left], left, reader, receipt,
-                                  tissue, generator)
+                                  tissue)
                 found += again
                 left = [i for i in left if i not in done]
-        except Exception as exc:  # noqa: BLE001 - a failed read is a gap, never an empty read
-            log.warning("P2 failed for %s/%s: %s", uri, gene, exc)
-            run.log(QueryRun(q, "read", gene, total=len(ids), status=QueryStatus.FAILED))
-            continue
-        statements = (*run.corpus.statements, *found)
-        n = sum(1 for s in statements if s.uri == uri)
+            except Stopped as exc:                          # what the first answer brought is kept
+                ended = exc
+            except Exception as exc:  # noqa: BLE001 - the same; the sentences left over stay a gap
+                log.warning("P2 asked again failed for %s/%s: %s", uri, gene, exc)
+        statements = (*(s for s in run.corpus.statements       # this read supersedes an earlier one
+                        if (s.uri, s.gene) != (uri, gene)), *found)
+        told = sum(1 for s in statements if s.uri == uri)
         same = same_dataset(ctx, run.corpus, rec)
         run.commit(statements=statements, ledger=(
             *(d for d in run.corpus.ledger if d.id != uri),
-            Disposition(uri, "SAME_DATASET_READ" if same else f"READ:{n}:{len(left)}")))
-        run.log(QueryRun(q, "read", gene, total=len(ids), retrieved=len(ids) - len(left),
-                         status=QueryStatus.DEGRADED if left else QueryStatus.OK))
+            Disposition(uri, "SAME_DATASET_READ" if same else f"READ:{told}:{len(left)}")))
+        run.log(QueryRun(q, "read", gene, total=len(ids), retrieved=len(ids) - len(left), ids=(uri,), status=(
+            QueryStatus.FAILED if ended else QueryStatus.DEGRADED if left else QueryStatus.OK)))
+        if ended:
+            raise ended
     return run.corpus

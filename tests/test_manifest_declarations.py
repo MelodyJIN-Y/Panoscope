@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from panoscope.agent import config as cfg
@@ -231,6 +232,19 @@ def test_declaring_the_samples_unblocks_it(tmp_path: Path) -> None:
                 if "sample" in p or "cluster" in p]
 
 
+@pytest.mark.parametrize("kind", ["csv", "parquet"])
+@pytest.mark.parametrize("held, named", [
+    (["01", "02", "01"], ["01", "02"]), (["1.1", "1.10", ""], ["1.1", "1.10"]), ([1, 2, None], ["1", "2"]), (["NoRx", None, "NoRx"], ["NoRx"])])
+def test_the_table_of_cells_names_the_samples_as_every_other_reader_does(tmp_path: Path, held, named, kind) -> None:
+    """Samples 01 and 02 were read as 1 and 2, and the study was refused because it has no folder of either name. 1.1 and 1.10 were
+    counted as one sample."""
+    store = _store(tmp_path, "s", manifest={"platform": "Xenium", "tissue": "t", "clusters": ["u1"]}, panel=["AAA"], markers=[("AAA", "u1", 1.0, 0.5)])
+    store.viz.mkdir()
+    cells = pd.DataFrame({"cell_id": ["a", "b", "c"], "sample": held})
+    cells.to_parquet(store.viz / "cells.parquet") if kind == "parquet" else cells.to_csv(store.viz / "cells.csv", index=False)
+    assert ADAPTER.samples(store) == named
+
+
 def test_a_store_with_no_per_sample_tables_still_counts_one(tmp_path: Path) -> None:
     """A flat store holding one sample is a count, and must not become a blocker.
 
@@ -361,9 +375,8 @@ def test_the_enrichment_records_are_written_and_hashed(tmp_path: Path) -> None:
 def test_every_file_that_can_move_a_band_is_hashed() -> None:
     """Provenance that omits the input the band comes from records nothing.
 
-    ``interp/annotation.json`` is read-if-present -- ``_ensure_annotation``
-    regenerates it only when absent -- so on the bundled demo, and on every
-    rebuild after the first, it is an INPUT. ``records.build_all`` turns its
+    ``interp/annotation.json`` is never written by a build (``panoscope annotate``
+    writes it), so to every build it is an INPUT. ``records.build_all`` turns its
     ``canonical_markers`` into the ``canonical`` set ``core_verdict.assess``
     reads, and emptying one cluster's list moves c1 from Very High /
     "glm_coef direct" / verify=False to Low / "no canonical driver" /

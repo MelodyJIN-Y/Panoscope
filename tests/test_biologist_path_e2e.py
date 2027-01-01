@@ -1,11 +1,10 @@
 """The whole biologist path through the app on a folder with no labels: path box ->
-checklist -> build -> evidence-first review -> accept, override (scope + basis), defer,
-call the rest -> export, refused while any cluster is OPEN and naming them."""
+checklist -> build -> evidence-first review -> accept, override with what it rests on, defer,
+call the rest -> freeze the report, refused while any cluster is OPEN and naming them."""
 from __future__ import annotations
 
 import json
 import shutil
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +12,7 @@ import pytest
 
 import panoscope
 from panoscope.data.study import Study
+from tests.journeys.flow import accept, document, freeze, word
 
 APP = str(Path(panoscope.__file__).parent / "app.py")
 HER2 = "HER2+ Breast Tumor Epithelial"
@@ -41,14 +41,6 @@ def _page(at, page: str) -> None:
     _ok(at)
 
 
-def _docx_text(data: bytes) -> str:
-    import docx
-
-    doc = docx.Document(BytesIO(data))
-    return "\n".join([p.text for p in doc.paragraphs]
-                     + [c.text for t in doc.tables for r in t.rows for c in r.cells])
-
-
 @pytest.mark.req("ARCH-6.3-04", "PLAN-P4C-01", "UI-5.2-01", "UI-5.5-02")
 def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monkeypatch) -> None:
     from streamlit.testing.v1 import AppTest
@@ -57,7 +49,6 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     from panoscope.data import layout
     from panoscope.pipeline.stages import annotate
     from panoscope.reference import sources as ref_sources
-    from panoscope.ui import report
 
     folder = tmp_path / "mystudy"
     folder.mkdir()
@@ -67,6 +58,7 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     shutil.copyfile(Study.open("demo_mini").inputs / "reference" / "lab_markers.csv",
                     folder / "reference" / "lab_markers.csv")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("PANOSCOPE_USER", "Ana")
     monkeypatch.delenv(layout.ENV_DATA_ROOT, raising=False)
     layout.clear_cache()
 
@@ -78,14 +70,9 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     # Only the annotate stage has a "model": its proposal is the skill's, canned here.
     monkeypatch.setattr(annotate, "agent_loop",
                         SimpleNamespace(has_model_key=lambda: True, chat=_proposal))
-    exported: dict = {}
-    real_docx = report.working_docx
+    from panoscope.ui import onboarding
 
-    def keep_docx(*a, **k):
-        exported["docx"] = real_docx(*a, **k)   # the very bytes the download button serves
-        return exported["docx"]
-
-    monkeypatch.setattr(report, "working_docx", keep_docx)
+    monkeypatch.setattr(onboarding, "agent_loop", SimpleNamespace(has_model_key=lambda: True))
     monkeypatch.setattr(ref_sources, "uberon_candidates",
                         lambda text: [("UBERON:0000310", "breast")])
 
@@ -102,6 +89,9 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     at.button(key="ob_uberon_use").click().run()
     at.button(key="ob_build").click().run()
     _ok(at)
+    assert not (Study.open("mystudy").interp / "annotation.json").exists()  # the build asked nothing
+    at.button(key="ob_propose").click().run()   # the proposal is asked for by name
+    _ok(at)
     at.button(key="ob_corpus_skip").click().run()
     _ok(at)
 
@@ -116,7 +106,7 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     at.toggle(key="rv_reveal_c1").set_value(True).run()
     at.button(key="rv_accept_c1").click().run()
     _ok(at)
-    # c2: the biologist's own call; scope this cluster, basis a paper.
+    # c2: the biologist's own call, resting on a paper.
     at.button(key="rail_c2").click().run()
     at.toggle(key="rv_calling_c2").set_value(True).run()
     at.selectbox(key="rv_pick_c2").select(CAF).run()
@@ -134,16 +124,15 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
     assert not at.download_button
     assert "still OPEN: c4, c5, c6, c7, c8, c9" in _captions(at)
 
-    _page(at, "markers")
+    # The proposal fits c1 only, so the rest are flagged: each takes a second tap, with what was checked.
     for c in ("c4", "c5", "c6", "c7", "c8", "c9"):
-        at.button(key=f"rail_{c}").click().run()
-        at.toggle(key=f"rv_reveal_{c}").set_value(True).run()
-        at.button(key=f"rv_accept_{c}").click().run()
-        _ok(at)
+        accept(at, c, checked=f"the stain of {c}")
 
     _page(at, "summary")
-    assert len(at.download_button) == 2
-    text = _docx_text(exported["docx"])
+    assert not at.download_button                   # nothing goes out until the report is frozen
+    freeze(at)
+    assert len(at.download_button) == 3
+    text = word(at)
     lines = text.split("Annotation decisions", 1)[1].split("Cross-cluster", 1)[0]
     assert f"c1: accepted · proposal {HER2} (Very High) · your call {HER2} (Very High)" in lines
     # The same band function on the biologist's label, beside the proposal's, plus the claim.
@@ -151,10 +140,9 @@ def test_a_labelless_folder_is_built_reviewed_called_and_exported(tmp_path, monk
             f'override claim note:') in lines
     assert f'"c2 is {CAF} (the biologist\'s call)" — cluster c2, basis: a paper' in lines
     assert "c3: deferred · proposal not yet called (no band)" in lines
+    assert all(f"It rests on: the stain of {c}" in text for c in ("c4", "c9"))
     # Heading and overview row: the biologist's label with ITS band; accepted unchanged.
-    import docx
-
-    doc = docx.Document(BytesIO(exported["docx"]))
+    doc = document(at)
     heads = [p.text for p in doc.paragraphs]
     assert f"c2 · {CAF} (Very High)" in heads and f"c1 · {HER2} (Very High)" in heads
     rows = {r.cells[0].text: (r.cells[1].text, r.cells[3].text) for r in doc.tables[0].rows}

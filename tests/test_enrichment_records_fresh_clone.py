@@ -102,7 +102,7 @@ def test_the_fixtures_own_numbers_make_the_frame_check_bite() -> None:
 
     This is what stops the zero in :func:`test_the_two_engines_agree_about_the_measurement`
     from being free. The demo result's ``n_overlap`` differs from the frame count on
-    35 of 70 rows because 49 of its 280 panel genes yield no usable spatial signal;
+    35 of 70 rows because jazzPanda gave 49 of its 280 panel genes to no cluster;
     the fixture reproduces that shape with ``SYNG10``/``SYNG11``/``SYNG12``, which
     are on the panel and carry ``top_cluster = NoSig``. If both counts agreed, an
     engine that went back to reading ``n_overlap`` would still report zero

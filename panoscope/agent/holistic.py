@@ -32,6 +32,7 @@ from panoscope.agent import annotation
 from panoscope.agent import config as cfg
 from panoscope.agent import data
 from panoscope.data.study import NOT_YET_CALLED
+from panoscope.reference.view import _norm
 
 # --------------------------------------------------------------------------- #
 # Constants for the single grounded refinement (c8 -> pDC).
@@ -41,9 +42,9 @@ _REFINE_CLUSTER: str = "c8"
 _REFINE_FROM: str = "Dendritic"
 _REFINE_TO: str = "Plasmacytoid DC (pDC)"
 _REFINE_TOP_N: int = 3
-_REFINE_RATIONALE: str = (
-    "these markers are plasmacytoid-DC-specific; the subtype is only clear "
-    "across the whole immune compartment"
+_REFINE_RATIONALE: str = (                      # what the papers under the two genes' notes say, no more
+    "LILRA4 and TCL1A have been reported in plasmacytoid dendritic cells; "
+    "a direction to check, not a finding"
 )
 _REFINE_LIT_QUERY: str = "LILRA4 plasmacytoid dendritic cell marker"
 
@@ -162,8 +163,8 @@ def _redundancy_note(metas: Mapping[str, Mapping[str, str]]) -> tuple[str, bool]
     named = {c: t for c, t in calls.items() if t not in _UNCALLED}
     by_type: dict[str, list[str]] = {}
     for c, t in named.items():
-        by_type.setdefault(t, []).append(c)
-    shared = {t: cs for t, cs in by_type.items() if len(cs) > 1}
+        by_type.setdefault(_norm(t), []).append(c)               # "T cells" and "T Cell" are one call, written twice
+    shared = {named[cs[0]]: cs for cs in by_type.values() if len(cs) > 1}
 
     parts: list[str] = []
     if shared:
@@ -190,6 +191,7 @@ def _coherence_notes(
     metas: Mapping[str, Mapping[str, str]],
 ) -> tuple[tuple[str, ...], bool]:
     """The three grounded coherence observations, and whether the set is coherent."""
+    metas = {c: {**m, "cell_type": str(m["cell_type"]).replace("_", " ")} for c, m in metas.items()}       # as people write them
     redundancy, coherent = _redundancy_note(metas)
     return (_compartment_note(metas), _proportions_note(metas), redundancy), coherent
 

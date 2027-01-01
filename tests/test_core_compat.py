@@ -428,15 +428,15 @@ def test_the_no_canonical_sentence_tells_the_four_reasons_apart():
     assert all_off == ("of the 4 canonical markers for this call: 4 off-panel "
                        "(never measured) -- nothing could have supported it")
 
-    # 2. the fixture's ACTUAL shape: off-panel AND on-panel-with-no-signal, which
-    #    are different facts ("order a different panel" vs "this section was flat").
+    # 2. the fixture's ACTUAL shape: off-panel AND given to no cluster, which
+    #    are different facts ("order a different panel" vs "the method found no place for it").
     mixed = compat._no_canonical_reason(
         (_canon_item("CAN1", MeasuredState.NEVER_MEASURED, PANEL_FRAME),
          _canon_item("CAN2", MeasuredState.NEVER_MEASURED, PANEL_FRAME),
          _canon_item("CAN3", MeasuredState.NEVER_MEASURED, PANEL_FRAME),
          _canon_item("CAN4", MeasuredState.NEVER_MEASURED, detect)), canon)
     assert mixed == ("of the 4 canonical markers for this call: 3 off-panel (never "
-                     "measured); 1 on-panel with no usable signal (never measured) "
+                     "measured); 1 measured, but given to no cluster "
                      "-- nothing could have supported it")
 
     # 3. UNDERPOWERED is in frame and below the floor. It must not be dressed as
@@ -480,13 +480,13 @@ def test_the_no_canonical_sentence_tells_the_four_reasons_apart():
 def test_a_never_measured_canonical_marker_outside_BOTH_gene_frames_says_so():
     """The NEVER_MEASURED branch the fixture does not reach, and the one that lied.
 
-    ``_no_canonical_class`` asserted "on-panel with no usable signal" for every
+    ``_no_canonical_class`` said the same as for a gene given to no cluster for every
     NEVER_MEASURED item whose frame did not start ``panel:``. Two of the frames that
     reach it say no such thing: ``"no frame declared for gene"``, which
     ``types.measured._state_for`` returns when a kind declares no frame at all, and
     ``annotation:<study>``, which a composite subject reaches when the UNIT was the
     role that blocked. For those BOTH halves of the clause were fabricated -- nothing
-    said the gene was on the panel, and nothing said the section gave no signal.
+    said the gene was on the panel, and nothing said the method scored it.
     ``_v1_bucket`` names its own else-branch ``never_measured_outside_the_panel_frame``
     precisely because it cannot tell.
 
@@ -502,8 +502,8 @@ def test_a_never_measured_canonical_marker_outside_BOTH_gene_frames_says_so():
              _canon_item("CAN2", MeasuredState.NEVER_MEASURED, "detect:synthetic")),
             canon)
         assert sentence == (
-            "of the 2 canonical markers for this call: 1 on-panel with no usable "
-            "signal (never measured); 1 refused by a frame that is neither the "
+            "of the 2 canonical markers for this call: 1 measured, but given to no "
+            "cluster; 1 refused by a frame that is neither the "
             "panel nor detectability (never measured)"
             " -- nothing could have supported it"), frame
 
@@ -583,8 +583,8 @@ def test_the_fixtures_c2_states_why_nothing_supported_it_and_keeps_its_band():
     """End to end on the production path, on the unit the sentence exists for.
 
     ``synthetic_multisample_fixture`` c2 is the panel-absence rule at severity: its
-    canonical markers are all NEVER_MEASURED, five off the panel and one on it with
-    no usable signal. The band is loud and correct either way, so what is pinned
+    canonical markers are all NEVER_MEASURED, five off the panel and one on it that
+    was given to no cluster. The band is loud and correct either way, so what is pinned
     here is that the PROSE now names the reason -- and that fixing the prose moved
     neither the band, the score, nor ``verify``.
     """
@@ -602,7 +602,7 @@ def test_the_fixtures_c2_states_why_nothing_supported_it_and_keeps_its_band():
     assert d["verify"] is True
     (sentence,) = d["demotions"]
     assert "off-panel (never measured)" in sentence
-    assert "on-panel with no usable signal (never measured)" in sentence
+    assert "1 measured, but given to no cluster" in sentence
     assert compat._NOTHING_COULD_SUPPORT in sentence
     assert sentence in d["notes"] and sentence in d["opening"]["headline"]
     assert "no canonical marker supports the call" not in d["notes"]

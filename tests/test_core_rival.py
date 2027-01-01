@@ -2,8 +2,8 @@
 
 Two jobs, and the second is the point of the module.
 
-**Equivalence.** ``agent/discriminate.py`` is the shipped discriminator, read by
-``agent/skeptic.py`` and rendered in the review surface. Replacing its private status
+**Equivalence.** ``agent/discriminate.py`` is the shipped discriminator, read by the
+build-time loop. Replacing its private status
 vocabulary with the four-state lattice must not quietly change what the demo study
 says, so the first test drives it and ``rival_test`` over the same clusters and the
 same reference lists and asserts the buckets agree **element for element, in order**
@@ -189,7 +189,7 @@ def test_a_rival_with_no_signal_here_is_argued_against(world) -> None:
     the rival is ruled out -- while CD3D, never measured, is reported alongside rather
     than folded into the ruling.
 
-    v1 reached the same verdict; ``agent/skeptic.py``'s ``elif`` chain then dropped
+    v1 reached the same verdict; an ``elif`` chain in its second opinion then dropped
     CD3D on the floor, because its off-panel branch runs only when nothing localised
     elsewhere. Here both survive into one result.
     """
@@ -279,13 +279,13 @@ def test_an_undetectable_rival_no_longer_argues(world, nk_is_a_known_type) -> No
     assert all(m.on_panel is True for m in old.offpanel_absent)
     summary = v1.settle_summary(old)
     assert "argues against NK Cells" not in summary
-    assert "produced no usable spatial signal" in summary
+    assert "were measured, but jazzPanda gave them to no cluster, so they cannot settle it" in summary
     assert "cannot settle" in summary
     # and the trace says which frame refused them. "off_panel=True" here would be a
     # fabricated fact about the panel, which carried all five.
     assert not [s for s in old.source_trace if "off_panel=True" in s]
     assert {s for s in old.source_trace if s.startswith("detect:")} == {
-        f"detect:{g}:no_usable_signal=True" for g in NK
+        f"detect:{g}:no_cluster=True" for g in NK
     }
 
     out = rival_test(_evidence("c3", world), "Macrophages", "NK_Cells",

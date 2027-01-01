@@ -1,22 +1,11 @@
-"""Tests for agent/loop.py — the Anthropic tool-use loop the biologist talks to.
+"""Tests for agent/loop.py, the older tool-use loop that the build still calls.
 
-The three guarantees this file proves (per the task brief):
-
-1. **Grounded opening.** ``opening_interpretation("c2")`` returns a grounded
-   :class:`AgentResponse` that names LUM with its real jazzPanda numbers and the
-   off-panel absence context, and PASSES the grounding floor. The opening is
-   posted BEFORE any question, built from the deterministic verdict engine.
-2. **Fallback path.** With the Anthropic call forced to fail (monkeypatch),
-   ``chat()`` still returns a grounded fallback :class:`AgentResponse` — no
-   exception reaches the caller, and the answer clears the floor.
-3. **Live loop (optional).** If ``ANTHROPIC_API_KEY`` is present, one REAL
-   ``chat("what defines cluster 2?")`` call whose answer passes the grounding
-   floor. Skipped cleanly when no key / no network.
-
-Grounding discipline in the tests: LUM's real glm_coef is read from
-``agent.data`` at collect time so no assertion hardcodes a value that could drift
-from source. The live test uses the SAME grounding checker the loop uses, wired
-to the live MCP connector, so a fabricated PMID in a real answer would fail it.
+1. **Fallback path.** With the Anthropic call forced to fail, ``chat()`` still returns a
+   grounded :class:`AgentResponse`: no exception reaches the caller, and the answer clears
+   the floor.
+2. **Live loop (only when named).** One REAL ``chat("what defines cluster 2?")`` whose
+   answer passes the grounding floor, with the checker wired to the live MCP connector, so
+   a fabricated PMID in a real answer would fail it.
 """
 
 from __future__ import annotations
@@ -30,7 +19,7 @@ from panoscope.agent import data as _data
 from panoscope.agent import loop as agent_loop
 from panoscope.agent.grounding_check import GroundingChecker
 from panoscope.agent.loop import PanoscopeAgent
-from panoscope.agent.types import AgentResponse, GroundingSidecar, Source
+from panoscope.agent.types import AgentResponse
 
 # --------------------------------------------------------------------------- #
 # LUM's real jazzPanda numbers for c2 (read straight from agent.data so the
@@ -60,9 +49,7 @@ def offline_checker() -> GroundingChecker:
 def offline_agent() -> PanoscopeAgent:
     """An agent whose grounding gate uses the permissive offline verifier.
 
-    We pass ``api_key=None`` so no live model is constructed; the opening's
-    optional live-enrichment literature call then returns ok=False and the
-    opening is the pure, deterministic verdict opening (no PMID).
+    ``api_key=None``, so no live model is constructed.
     """
     return PanoscopeAgent(
         api_key=None,
@@ -71,59 +58,7 @@ def offline_agent() -> PanoscopeAgent:
 
 
 # --------------------------------------------------------------------------- #
-# 1. Grounded opening interpretation for c2 (LUM + real numbers + off-panel note)
-# --------------------------------------------------------------------------- #
-def test_opening_interpretation_c2_is_grounded(offline_agent, offline_checker):
-    """opening_interpretation('c2') -> grounded AgentResponse, passes the floor.
-
-    With api_key=None the opening is the pure, deterministic verdict opening. It
-    must name LUM with its real glm_coef, surface the off-panel absence context,
-    and clear the gate.
-    """
-    resp = offline_agent.opening_interpretation("c2")
-
-    assert isinstance(resp, AgentResponse)
-    assert resp.opening is True
-
-    # LUM is named with its REAL glm_coef (rendered to 2 decimals, within the
-    # checker's tolerance of the true value from source).
-    assert "LUM" in resp.text
-    assert f"{LUM_GLM_COEF:.2f}" in resp.text
-
-    # The sidecar carries the exact real number, not the rounded prose value.
-    sidecar_numbers = {(g, s): v for (g, s, v) in resp.grounding.numbers}
-    assert ("LUM", "glm_coef") in sidecar_numbers
-    assert sidecar_numbers[("LUM", "glm_coef")] == LUM_GLM_COEF
-
-    # The off-panel canonical markers (c2 Stromal spine) are surfaced as absence
-    # context, and the panel-absence rule is stated in plain words.
-    assert "COL1A1" in resp.text
-    assert "off-panel" in resp.text.lower()
-    assert "not evidence against" in resp.text.lower()
-
-    # LUM is the pinned marker (the leading driver).
-    assert resp.pin_marker == "LUM"
-
-    # THE FLOOR: the opening passes the grounding check.
-    result = offline_checker.check(resp.text, resp.grounding, "c2")
-    assert result.ok is True, result.summary()
-
-
-def test_opening_interpretation_requires_a_cluster():
-    """No cluster passed -> KeyError (explicit, never a silent guess)."""
-    agent = PanoscopeAgent(api_key=None, literature_verifier=_resolver_all_real)
-    with pytest.raises(KeyError):
-        agent.opening_interpretation()
-
-
-def test_opening_interpretation_unknown_cluster_raises():
-    agent = PanoscopeAgent(api_key=None, literature_verifier=_resolver_all_real)
-    with pytest.raises(KeyError):
-        agent.opening_interpretation("c99")
-
-
-# --------------------------------------------------------------------------- #
-# 2. FALLBACK PATH — Anthropic call forced to fail; chat() still grounded
+# 1. FALLBACK PATH — Anthropic call forced to fail; chat() still grounded
 # --------------------------------------------------------------------------- #
 def test_chat_falls_back_when_anthropic_fails(monkeypatch, offline_checker):
     """chat() returns a grounded fallback (no exception) when the model call fails.
@@ -232,21 +167,19 @@ def test_system_prompt_loads_skill_and_contract():
     assert "Stromal" in sys
 
 
-# --------------------------------------------------------------------------- #
-# Envelope invariants on the opening response
-# --------------------------------------------------------------------------- #
-def test_opening_response_shape(offline_agent):
-    resp = offline_agent.opening_interpretation("c2")
-    assert isinstance(resp.grounding, GroundingSidecar)
-    assert all(isinstance(s, Source) for s in resp.sources)
-    # verify mirrors the verdict for c2 (Very High -> verify False).
-    from panoscope.pipeline.v1_verdicts import verdict_for
+def test_dataset_context_is_a_preference_not_a_filter():
+    from panoscope.agent import loop
 
-    assert resp.verify == verdict_for("c2").verify
+    loop._dataset_context.cache_clear()
+    ctx = loop._dataset_context()
+    assert "human breast cancer" in ctx
+    assert "NOT a citation filter" in ctx
+    # open-ceiling boundary: it can never move a number
+    assert "never change a jazzpanda number" in ctx.lower()
 
 
 # --------------------------------------------------------------------------- #
-# 3. LIVE loop — one REAL chat call, answer must clear the floor (opt-in)
+# 2. LIVE loop — one REAL chat call, answer must clear the floor (opt-in)
 # --------------------------------------------------------------------------- #
 def _has_anthropic_key() -> bool:
     try:

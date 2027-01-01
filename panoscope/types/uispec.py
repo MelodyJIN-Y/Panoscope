@@ -13,14 +13,9 @@ structurally:
 - **Plots render, they do not derive.** No type here has a slot for an expression,
   formula or callable (``test_no_spec_type_can_carry_a_computation``).
 
-Deviations from ``docs/interface-design.md`` §3:
-
-* ``task_kind`` is ``TaskKind | None`` (``None`` is the degraded case; ``TaskKind`` stays
-  frozen at three). ``item_kind`` is ``str | None`` likewise.
-* Row status is :class:`MeasuredState`, not a UI-local enum. The sketch's ``qc_failed``
-  is ``NEVER_MEASURED`` under the detectability frame; ``detected``/``not_supporting``
-  are ``OBSERVED``/``TESTED_ABSENT``.
-* A method declares ``does_not_measure`` (mandatory), not ``caveats``.
+``task_kind`` is ``TaskKind | None``: ``None`` is the degraded case, and ``TaskKind`` stays frozen
+at three. Row status is :class:`MeasuredState`, never a list of the renderer's own. The design is
+``docs/interface-design.md`` §3.
 """
 
 from __future__ import annotations
@@ -55,12 +50,12 @@ class Conditionality:
 
     The four required fields are the four a reader cannot reconstruct from the
     pixels. ``denominator`` is the one that matters most and the one always left
-    out: *280 of ~20,000 transcriptome genes on panel* is the difference between a
+    out: *280 genes on the panel, not the whole transcriptome* is the difference between a
     panel result and a genome-wide one, and nothing in the figure shows it.
     """
 
     drawn: str          # "transcript detections, pre-segmentation"
-    denominator: str    # "280 of ~20,000 transcriptome genes on panel"
+    denominator: str    # "genes from a 280-gene targeted panel, NOT whole-transcriptome"
     transform: str      # "50 um hex bins, area-normalised (tx/um2), sqrt colour"
     not_this: str       # "not per-cell expression; not a statistic"
     unit_scope: str = ""    # "sample1/hb1 - 158,379 cells - c1 = 4,812"
@@ -81,13 +76,14 @@ class Conditionality:
         """The two-line mono caption drawn under the panel.
 
         Two lines rather than one because the first answers *what am I looking at*
-        and the second answers *out of what* -- and the second is the one that gets
-        truncated when they share a line.
+        and the second answers *what is it not, and out of what* -- and the second is
+        the one that gets truncated when they share a line. What it is not comes first,
+        because a page shows only the start of each until somebody opens it.
         """
         line1 = " - ".join(p for p in (self.drawn, self.transform, self.scale) if p)
         line2 = " - ".join(
-            p for p in (self.denominator, self.unit_scope, self.exclusions,
-                        self.rendering, self.not_this) if p
+            p for p in (self.not_this, self.denominator, self.unit_scope,
+                        self.exclusions, self.rendering) if p
         )
         return line1, line2
 
@@ -134,7 +130,7 @@ class PlotKind(StrEnum):
 
 # Derived, never re-listed: the states for which `evidence.py` forbids a statistic.
 # Reading it off `Measured.carries_number` means widening that property moves the
-# hatching with it, instead of leaving a second list behind for nobody to update.
+# renderers with it, instead of leaving a second list behind for nobody to update.
 _NO_NUMBER: tuple[MeasuredState, ...] = tuple(
     s for s in MeasuredState if not Measured(s, frame="").carries_number
 )
@@ -142,8 +138,10 @@ _NO_NUMBER: tuple[MeasuredState, ...] = tuple(
 # Column kinds whose cell IS a number. These are the cells that must never render
 # blank or zero for a row that has no number -- "a never-measured item is not a
 # blank row and not a zero" is the one claim the interface exists to demonstrate.
+# COVERAGE_BAR is not among them: K of N is a fact about the panel, which every row
+# has, and it is what explains a number that is missing.
 _NUMERIC_KINDS: frozenset[ColumnKind] = frozenset(
-    {ColumnKind.NUMBER, ColumnKind.BAND_MICROBAR, ColumnKind.COVERAGE_BAR,
+    {ColumnKind.NUMBER, ColumnKind.BAND_MICROBAR,
      ColumnKind.SPECIFICITY_PAIR, ColumnKind.SPARKSTRIP}
 )
 
@@ -163,7 +161,7 @@ class LabelBandHeader:
     band_field: str = "confidence"
     band_score_field: str = "confidence_score"
     band_edges_ref: str = "panoscope.core.verdict.CONFIDENCE_BANDS"
-    band_audit_fields: tuple[str, ...] = ("band_basis", "demotions")
+    band_audit_fields: tuple[str, ...] = ("band_steps",)
     driver_field: str = "key_markers"
     verify_field: str = "verify"
     require_runner_up: bool = True   # the rejected alternative AND what separates it
@@ -194,7 +192,7 @@ class CensusHeader:
     gates_field: str = "gates"
     imported_context_fields: tuple[str, ...] = ("cell_type",)
     imported_context_note: str = (
-        "call imported from the marker workflow; not re-derived here"
+        "the call made on the Markers page; not worked out again here"
     )
 
 
@@ -237,9 +235,8 @@ class ProvenanceOnlyHeader:
 
     kind: Literal[HeaderKind.PROVENANCE_ONLY] = HeaderKind.PROVENANCE_ONLY
     banner: str = (
-        "Unregistered analysis type - Panoscope is showing this artifact as a table "
-        "with its provenance. No confidence band, no status assignment and no "
-        "interpretation are available for it."
+        "Panoscope does not know this kind of result, so the file is shown as it is: "
+        "status not declared for any row, no confidence and no interpretation."
     )
 
 
@@ -251,16 +248,6 @@ HeaderSpec = (
 # --------------------------------------------------------------------------- #
 # Table
 # --------------------------------------------------------------------------- #
-class BlankWhereNoNumber(ValueError):
-    """Raised for a numeric column that would render blank where no number exists.
-
-    The headline rule, at the one place it can be enforced before a pixel is drawn:
-    a never-measured item is not a blank cell and not a zero. A blank reads as *we
-    looked and found nothing*; a hatch reads as *we could not look*, and the
-    difference is the difference between evidence and no evidence.
-    """
-
-
 @dataclass(frozen=True, slots=True)
 class ColumnSpec:
     """One table column. ``key`` names a field on the resolved row -- it never
@@ -274,19 +261,9 @@ class ColumnSpec:
     precision: int = 2
     align: Literal["left", "right"] = "left"
     width: int = 0                   # 0 = the renderer decides
-    hatch_when: tuple[MeasuredState, ...] = _NO_NUMBER
+    marks: tuple[float, ...] = ()    # BAND_MICROBAR: where the bar under the number is marked, its end last
     ref_fields: tuple[str, ...] = () # extra fields carried for the claim card
     sortable: bool = True
-
-    def __post_init__(self) -> None:
-        if self.kind in _NUMERIC_KINDS:
-            uncovered = [s.value for s in _NO_NUMBER if s not in self.hatch_when]
-            if uncovered:
-                raise BlankWhereNoNumber(
-                    f"column {self.key!r} ({self.kind.value}) does not hatch "
-                    f"{', '.join(uncovered)}; a row with no statistic would render "
-                    "as blank or zero, which reads as a measured result"
-                )
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,7 +280,7 @@ class BlockSpec:
     statuses: tuple[MeasuredState, ...] = ()
     #: Narrow the block to rows refused by ONE capability frame, matched against
     #: the prefix of ``Measured.frame`` ("panel:", "detect:"). Empty: every frame.
-    #: Off-panel (never probed) and undetectable (probed, no usable signal) are both
+    #: Off-panel (never probed) and undetectable (measured, given to no cluster) are both
     #: NEVER_MEASURED but need different block headers.
     frame_prefix: str = ""
     #: The complement of ``frame_prefix``, so the blocks PARTITION the rows: the
@@ -312,7 +289,6 @@ class BlockSpec:
     frame_excludes: tuple[str, ...] = ()
     sort_by: str = ""
     sort_desc: bool = True
-    collapsed_by_default: bool = False
     searchable: bool = True
     never_truncate: bool = True
     empty_text: str = ""             # shown at count == 0; the header still renders
@@ -566,7 +542,7 @@ def degraded_spec(name: str, columns: tuple[str, ...]) -> UISpec:
         interpretive_question="(not declared)",
         header=ProvenanceOnlyHeader(),
         columns=tuple(
-            ColumnSpec(key=c, label=c, kind=ColumnKind.TEXT, hatch_when=())
+            ColumnSpec(key=c, label=c, kind=ColumnKind.TEXT)
             for c in columns
         ),
         blocks=(BlockSpec(key="all", label_template="ROWS - {count}"),),

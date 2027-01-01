@@ -92,6 +92,12 @@ class Frame:
     kind: EntityKind
     name: str            # "panel:xenium_hbc_v1" | "annotation:leiden_r0.8" | "detect:nosig"
     members: frozenset[str]
+    # Kept here, not asked of the cache each time: two equal panels are compared gene by gene there, and a build asks this
+    # once for every gene in every cluster.
+    _folded: frozenset[str] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_folded", _normalised(self.members))
 
     @property
     def digest(self) -> str:
@@ -109,7 +115,7 @@ class Frame:
         ``members`` keeps the file's own spellings, so ``digest`` and ``size`` still describe
         what the store declared.
         """
-        return _normalised(self.members).__contains__(str(entity.id).strip().upper())
+        return str(entity.id).strip().upper() in self._folded
 
     def ref(self) -> "FrameRef":
         return FrameRef(self.kind, self.name, self.digest, len(self.members))

@@ -1,34 +1,17 @@
-"""The Anthropic tool-use loop the biologist talks to.
+"""The older tool-use loop, which only the build still calls.
 
-This is the conversational spine of Panoscope. A biologist opens a cluster and
-asks about it in plain language; :class:`PanoscopeAgent` answers with a
-cell-type call, a confidence, and the evidence behind it — every number, marker,
-and citation traced to source.
+It proposes a cell type for each cluster of a study that came without labels
+(``pipeline/stages/annotate.py``), and writes the cited notes of a study without collected
+papers (``pipeline/stages/notes.py``). The biologist talks to the agents of
+``panoscope/agents``, run by ``cases/session.py``.
 
-The confident-floor contract (never violated here):
-
-* **Grounding gate on every answer.** :meth:`PanoscopeAgent.chat` and
-  :meth:`PanoscopeAgent.opening_interpretation` both run every candidate answer
-  through :class:`agent.grounding_check.GroundingChecker` in :meth:`_finalize`
-  before it is returned. An answer that fails the floor is NEVER emitted: the
-  loop repairs it once (feeding the violations back to the model), and if the
-  repair still fails it discards the model answer and returns a deterministic,
-  fully-grounded fallback from :func:`agent.fallback.match`.
-* **Deterministic fallback for every network call.** Every Anthropic API call
-  and every MCP literature call is wrapped so a failure, timeout, or missing key
-  degrades to a grounded fallback — an exception NEVER reaches the UI.
-* **Numbers only from tools.** The model may not state a jazzPanda statistic it
-  did not read from :mod:`agent.tools`; the grounding gate enforces this by
-  re-checking every prose number against :mod:`agent.data`.
-* **Citations real or absent.** PMIDs are resolved through the live MCP
-  connector; the grounding gate's literature verifier is wired to
-  :meth:`agent.mcp_client.PubMedMCP.verify_pmid`, so a fabricated PMID fails
-  closed and the answer is rejected.
-
-The opening interpretation is posted BEFORE any question: it is built from the
-deterministic verdict engine (:func:`agent.fallback.fallback_opening`) and, when
-the connector is warm, enriched with ONE real literature citation for the driving
-marker. Even with the network down, the opening still posts (grounded, no PMID).
+* Every candidate answer passes :class:`agent.grounding_check.GroundingChecker` in
+  :meth:`PanoscopeAgent._finalize`. One that fails is repaired once, then replaced by a
+  deterministic answer from :func:`agent.fallback.match`.
+* A failed, slow or missing model or literature call gives that deterministic answer too,
+  never an exception. Only a spent limit is raised, so that whoever asked is told.
+* A statistic comes only from :mod:`agent.tools`, and a PMID only from the live connector,
+  which :meth:`agent.mcp_client.PubMedMCP.verify_pmid` checks again.
 """
 
 from __future__ import annotations
@@ -87,8 +70,6 @@ AGENT_TIMEOUT_S: float = float(getattr(cfg, "AGENT_TIMEOUT_S", 25))
 _MAX_TOKENS: int = 2048
 # One extra model round is allowed to REPAIR an answer that failed the floor.
 _MAX_REPAIRS: int = 1
-# Cap the live-literature enrichment on an opening so it never blocks the demo.
-_OPENING_LIT_MAX: int = 3
 
 # Package-relative: these moved under panoscope/ in the package move, and the
 # old PROJECT_ROOT/"skills" never resolved -- _skill_text() swallows the error,
@@ -144,15 +125,15 @@ the engine; you are the interpretation layer. You never run jazzPanda live.
    card; never just say "drafting the note" without calling it. Then, in ONE short
    sentence, tell them to confirm scope/basis below; keep the disagreement visible, never
    a bare acknowledgement.
-5. WHEN UNSURE, say "re-check this" and set the verify flag — do not guess to
-   seem helpful.
+5. WHEN UNSURE, say "re-check this" — do not guess to seem helpful. The verify
+   flag is set by the rubric, never by you.
 6. TEST A RIVAL CELL TYPE AUTOMATICALLY. When the biologist proposes, hints at, or
    asks about a DIFFERENT cell type for the cluster (e.g. "could this be X?", "I
    think it's more like X", "isn't this X?", "might be a Y"), CALL `discriminate_call`
    with that alternative and give the grounded comparison: which markers support the
-   current call HERE (with numbers), where the alternative's on-panel markers localize
-   (measured — they argue for or against), and which are off-panel (never measured,
-   cannot settle). Then state which the measured markers favor. A tentative hypothesis
+   current call HERE (with numbers), which cluster the alternative's on-panel markers mark
+   (measured — they argue for or against), and which could not be used (they
+   cannot settle it). Then state which the measured markers favor. A tentative hypothesis
    is a comparison only (do NOT draft a note); a FIRM assertion of a new call is also a
    memory_draft per rule 4.
 7. PLAIN CHAT PROSE. This is a conversation, not a document: reply in a few short
@@ -167,73 +148,6 @@ absence is not a number.
 """.strip()
 
 
-# --------------------------------------------------------------------------- #
-# Second-opinion skeptic (Tier B): a live, grounded adversary. It runs the SAME
-# tool loop and the SAME grounding gate as every other answer; the deterministic
-# skeptic (agent/skeptic.py) is its fallback. Its whole job is a careful,
-# grounded challenge — never a nonsensical one.
-# --------------------------------------------------------------------------- #
-_SKEPTIC_SKILL: str = "skeptic"
-
-_SKEPTIC_QUERY: str = (
-    "Pressure-test the current cell-type call for this cluster. Try to REFUTE it "
-    "using only grounded facts. If it holds, say so plainly and stop; do not "
-    "manufacture doubt. End with exactly one of: 'the call withstands' or "
-    "'re-check this'."
-)
-
-_SKEPTIC_CONTRACT = """
-# SECOND-OPINION SKEPTIC — your role for THIS response
-
-You are a red-team reviewer of ONE cluster's cell-type call. Your ONLY job is to try
-to REFUTE the call as it currently stands — including any lab override shown in the
-in-scope notes — using ONLY grounded facts. The engine argued FOR the call; you argue
-AGAINST it, honestly. You are not here to agree, and not here to invent doubt.
-
-A REAL challenge may rest ONLY on one of these (each must quote a real number):
-1. THIN EVIDENCE — the call rests on very few supporting markers, or is already
-   flagged verify / small-n. State the count and the confidence band.
-2. LOCALIZATION TENSION — the top driver localizes at least as well with another
-   cluster (its max_gc_corr >= its pearson). Quote both numbers.
-3. A COMPETING HYPOTHESIS — a rival cell type whose CANONICAL, ON-PANEL markers
-   ALSO peak in THIS cluster. Name those genes and their glm_coef in this cluster.
-
-NONSENSE YOU MUST NEVER PRODUCE (these are wrong here — hard rules):
-- NEVER treat a missing or "low" OFF-PANEL gene as evidence against the call. An
-  off-panel gene was NEVER measured (confirm with panel_lookup); its absence is not
-  data and cannot weaken anything. Say "off-panel, cannot weigh it" — never "low" or
-  "absent".
-- NEVER invent a competing cell type that has NO on-panel marker signal in this
-  cluster. No signal = no challenge. Do not raise a rival "to be safe".
-- NEVER state a number you did not read from marker_lookup or the grounded scaffold
-  above, and NEVER attach a jazzPanda statistic to a gene that is not assigned to
-  this cluster — a marker's coefficient exists ONLY in its own winning cluster, so
-  "gene X is low in this cluster" is not a measurement you have.
-- NEVER recommend a wet-lab experiment on an off-panel gene as if the panel could
-  have settled it. You MAY say what WOULD distinguish the types, flagging off-panel
-  candidates as never-measured, never as a gap in this analysis.
-- Do NOT propose, draft, or save a note. Do NOT call memory_draft. You only challenge.
-
-CALIBRATION — do NOT cry wolf. If the drivers are strong and specific and no on-panel
-rival competes, the honest verdict is that the call WITHSTANDS. Say so in one or two
-sentences and stop. Manufacturing doubt on a clean call is as harmful as missing a
-real weakness — a skeptic the biologist cannot trust is useless.
-
-RESPECT THE BIOLOGIST. If a lab note overrode the call, critique the CURRENT call,
-keep their basis visible, and cite the note as [note:id]. You inform the decision;
-you never overrule it.
-
-HOW TO ANSWER. A few short sentences of plain prose (no headings, tables, or lists).
-Lead with the single most serious REAL concern, or with "the call withstands". Every
-point names a gene and its number. Literature is optional and, if you use it, follow
-the dataset-context rule on tissue: prefer a tissue-relevant paper but a real
-cross-tissue reference is fine — ONE real PMID fetched live, or say "literature thin"
-(never a PMID from memory). End with exactly one of: "the call withstands" or
-"re-check this".
-""".strip()
-
-
-@lru_cache(maxsize=4)
 def _skill_text(skill: str = _DEFAULT_SKILL) -> str:
     """Load a skill's SKILL.md (cached per skill). Empty string if missing.
 
@@ -319,8 +233,10 @@ def _inscope_notes_block(cluster: Optional[str]) -> str:
         return ""
     try:
         from panoscope.agent import memory
+        from panoscope.knowledge.applies import Here
 
         notes = memory.apply_notes(cluster, base_dir=agent_tools.memory_base_dir())
+        here = Here(cfg.DATASET_ID, agent_tools.memory_base_dir())
     except Exception:  # pragma: no cover - notes are best-effort context
         return ""
     if not notes:
@@ -344,7 +260,7 @@ def _inscope_notes_block(cluster: Optional[str]) -> str:
         )
         lines.append(
             f"  [note:{n.id}] ({scope_txt}, basis={n.basis}, {n.status}) "
-            f"{n.claim}  <{tension}>"
+            f"{n.claim}  <{'; '.join(x for x in (tension, here.differs(n)) if x)}>"
         )
     return (
         "\n\n# IN-SCOPE LAB NOTES (the lab's own calls — you MUST honor these and "
@@ -392,7 +308,7 @@ def _enrichment_context(cluster: Optional[str]) -> str:
     try:
         from panoscope.agent import enrichment as agent_enrichment
 
-        ce = agent_enrichment.enrichment_for_cluster(cluster)
+        ce = agent_enrichment.load_or_compute(cluster)
     except Exception:  # noqa: BLE001 - no enrichment -> no context, never crash
         return ""
 
@@ -418,13 +334,13 @@ def _enrichment_context(cluster: Optional[str]) -> str:
             q = "n/a" if p.q_value is None else f"{p.q_value:.1e}"
             lines.append(
                 f"- {p.gene_set}: test_statistic {p.score:.2f}, q {q}, "
-                f"panel {p.panel_hits}/{p.set_size_full}, leading edge {', '.join(p.leading_edge)}."
+                f"panel {p.genes_scored}/{p.set_size_full}, leading edge {', '.join(p.drivers)}."
             )
     if ce.suggestive:
         lines.append("Suggestive programs (below the strict bar — re-check):")
         for p in ce.suggestive:
             q = "n/a" if p.q_value is None else f"{p.q_value:.1e}"
-            lines.append(f"- {p.gene_set}: q {q}, leading edge {', '.join(p.leading_edge)}.")
+            lines.append(f"- {p.gene_set}: q {q}, leading edge {', '.join(p.drivers)}.")
     if not ce.enriched and not ce.suggestive:
         lines.append("No program clears the enrichment gate for this cluster.")
     lines.append(
@@ -466,39 +382,15 @@ def build_system_prompt(cluster: Optional[str], skill: str = _DEFAULT_SKILL) -> 
     skill carries the cluster's enrichment records (``_enrichment_context``); the
     marker skill carries the marker global interpretation (``_cluster_context``).
     """
-    if skill == _SKEPTIC_SKILL:
-        parts = [
-            _SKEPTIC_CONTRACT,
-            _GROUNDING_CONTRACT,
-            _dataset_context(),
-            _research_context(),
-            _prior_knowledge_context(),
-            _cluster_context(cluster),
-            _skeptic_scaffold(cluster),
-        ]
-        return "\n\n---\n\n".join(p for p in parts if p)
-
     context = _enrichment_context(cluster) if skill == "enrichment-interpretation" else _cluster_context(cluster)
     parts = [
         _skill_text(skill),
         _GROUNDING_CONTRACT,
         _dataset_context(),
         _research_context(),
-        _prior_knowledge_context(),
         context,
     ]
     return "\n\n---\n\n".join(p for p in parts if p)
-
-
-def _prior_knowledge_context() -> str:
-    """The biologist's own saved decisions (user memory), portable across datasets.
-
-    Empty string when none saved. Open-ceiling context only: it sharpens reasoning and
-    literature search but can never invent, change, or override a jazzPanda number, a
-    marker, a confidence band, or a cell-type call (see :mod:`agent.user_memory`)."""
-    from panoscope.agent import user_memory
-
-    return user_memory.as_prompt_context()
 
 
 @_per_study
@@ -535,37 +427,6 @@ def _dataset_context() -> str:
         "citation's tissue differs and that matters for interpretation, say so plainly. This "
         "context can NEVER change a jazzPanda number, a marker, or a confidence band."
     )
-
-
-def _skeptic_scaffold(cluster: Optional[str]) -> str:
-    """Grounded adversarial facts for the skeptic: the deterministic second opinion.
-
-    Every number here is real jazzPanda output (from :func:`agent.skeptic.second_opinion`),
-    so the model may quote it directly and still clear the grounding gate. Empty string
-    when unavailable."""
-    if not cluster or cluster not in cfg.KNOWN_CLUSTERS:
-        return ""
-    try:
-        from panoscope.agent import skeptic
-
-        rep = skeptic.second_opinion(cluster)
-    except Exception:  # noqa: BLE001 - the live skeptic still works without the scaffold
-        return ""
-    verdict = "WITHSTANDS" if rep.survives else "has grounds to RE-CHECK"
-    lines = [
-        "# GROUNDED ADVERSARIAL SCAFFOLD (deterministic second opinion — every number "
-        "here is real jazzPanda output you may quote directly)",
-        f"Deterministic verdict: the call {verdict}.",
-    ]
-    tag = {"weakens": "AGAINST", "supports": "FOR", "neutral": "NEUTRAL"}
-    for c in rep.challenges:
-        lines.append(f"- [{tag.get(c.effect, '')}] {c.detail}")
-    lines.append(
-        "Use these as your starting evidence. You MAY call marker_lookup / panel_lookup "
-        "to confirm or extend them, and literature_search / literature_fetch for ONE real "
-        "citation. Do not go beyond what the numbers support."
-    )
-    return "\n".join(lines)
 
 
 # --------------------------------------------------------------------------- #
@@ -633,6 +494,7 @@ def _draft_from_payload(data: Any) -> Optional[NoteDraft]:
         # Carried across the tool envelope. Default "" so an envelope written
         # before this field still means not-looked-up (fail-closed).
         looked_up_at=str(t.get("looked_up_at", "")),
+        papers=str(t.get("papers", "")),
     )
     return NoteDraft(
         claim=str(data["claim"]),
@@ -794,8 +656,9 @@ class _Ledger:
 
     def citation_tuple(self) -> tuple[Citation, ...]:
         d: dict[str, Citation] = {}
-        for c in self.citations:
-            d.setdefault(c.pmid, c)
+        for c in self.citations:                        # a paper that was fetched replaces the bare hit of the search
+            if c.pmid not in d or c.abstract and not d[c.pmid].abstract:
+                d[c.pmid] = c
         return tuple(d.values())
 
 
@@ -830,7 +693,7 @@ class PanoscopeAgent:
     # -- Anthropic client (lazy, guarded) ---------------------------------- #
     def _get_client(self) -> Optional[Any]:
         """Return a warm Anthropic client, or None if unavailable (-> fallback)."""
-        if not _ANTHROPIC_IMPORTED or not self._api_key:
+        if not _ANTHROPIC_IMPORTED or not self._api_key or self._api_key.startswith("sk-ant-oat"):
             return None
         if self._client is None:
             try:
@@ -838,121 +701,6 @@ class PanoscopeAgent:
             except Exception:  # pragma: no cover - client construction failure
                 return None
         return self._client
-
-    # -- opening interpretation (posted before any question) --------------- #
-    def opening_interpretation(self, cluster: Optional[str] = None) -> AgentResponse:
-        """Post the grounded opening interpretation for ``cluster``.
-
-        The base is the deterministic, verdict-grounded opening
-        (:func:`agent.fallback.fallback_opening`) — the call, confidence, driving
-        markers with their real glm_coef/pearson, and the panel-absence notes.
-        When the connector is warm, it is enriched with ONE real literature
-        citation for the leading driver (PMID fetched live, never from memory).
-        The opening ALWAYS passes the grounding floor; on any enrichment failure
-        it degrades cleanly to the pure verdict opening.
-        """
-        target = cluster
-        if target is None:
-            raise KeyError("[loop] no cluster given")
-        if target not in cfg.KNOWN_CLUSTERS:
-            raise KeyError(f"[loop] unknown cluster {target!r}")
-
-        base = fb.fallback_opening(target)  # deterministic, grounded
-
-        # Fast path: the pipeline's precomputed, live-cited cell-type note. Its PMID
-        # was verified live at build time and the base is grounded by construction,
-        # so this is trusted — NO network, no live re-verify at open time (matching
-        # the Pathways opening). The live CHAT is unaffected and stays fully live.
-        pre = self._precomputed_opening(base, target)
-        if pre is not None:
-            return pre
-
-        enriched = self._enrich_opening(base, target)
-        candidate = enriched if enriched is not None else base
-
-        # The opening must clear the floor. If enrichment somehow broke it (it
-        # should not — real PMIDs only), fall back to the pure verdict opening.
-        result = self._checker.check(candidate.text, candidate.grounding, target)
-        if result.ok:
-            return candidate
-        return base
-
-    def _enrich_opening(
-        self, base: AgentResponse, cluster: str
-    ) -> Optional[AgentResponse]:
-        """Add ONE real literature citation to the opening via a LIVE lookup, or None
-        on any failure.
-
-        This is the fallback path used only when no precomputed cell-type note exists
-        (``opening_interpretation`` tries :meth:`_precomputed_opening` first). Uses the
-        loop's own literature search (the same tool the chat loop uses), so a PMID only
-        ever comes from a real connector lookup. Everything is wrapped: a down/slow
-        connector yields None and the caller keeps the pure verdict opening.
-        """
-        op = base  # alias
-        pin = op.pin_marker
-        if not pin:
-            return None
-        cell_type = cfg.CLUSTER_KEY[cluster]["cell_type"].replace("_", " ")
-        query = f"{pin} {cell_type} marker"
-        env = self._safe_dispatch(
-            "literature_search", {"query": query, "max_results": _OPENING_LIT_MAX}, cluster
-        )
-        if not env.get("ok"):
-            return None
-        results = (env.get("data") or {}).get("results") or []
-        real = [r for r in results if str(r.get("pmid", "")).strip().isdigit()]
-        if not real:
-            return None
-        top = real[0]
-        pmid = str(top["pmid"]).strip()
-        # Verify the PMID resolves for real before we cite it (fail closed).
-        if not self._verifier(pmid):
-            return None
-
-        cite = agent_tools._citation_from_mcp({**top, "pmid": pmid})
-        lit_line = (
-            f" Literature: {pin} as a {cell_type} marker — PMID:{pmid}"
-            f"{' (' + cite.title + ')' if cite.title else ''}."
-        )
-        return _with_citation(op, cite, lit_line)
-
-    @staticmethod
-    def _load_celltype_note(cluster: str) -> Optional[dict]:
-        """The pipeline's precomputed cell-type note for ``cluster`` (keys: summary,
-        pmid, citation), or None. Fail-soft: no tree / import issue -> None (live path)."""
-        try:
-            from panoscope.pipeline import store  # lazy: avoids an import cycle with pipeline
-
-            notes = store.load_celltype_notes(cfg.DATASET_ID)
-        except Exception:  # noqa: BLE001 - no tree / not importable -> live lookup
-            return None
-        note = (notes or {}).get(cluster)
-        return note if isinstance(note, dict) else None
-
-    def _precomputed_opening(
-        self, base: AgentResponse, cluster: str
-    ) -> Optional[AgentResponse]:
-        """Enrich the opening from the precomputed, live-cited cell-type note — no
-        network. None if there is no precomputed note with a real PMID (the caller
-        then does a live lookup). The PMID is real: it was fetched live in the
-        pipeline's notes stage, so this keeps the confident floor (never from memory)."""
-        note = self._load_celltype_note(cluster)
-        if not note:
-            return None
-        pmid = str(note.get("pmid", "") or "").strip()
-        if not pmid.isdigit():
-            return None
-
-        op = base
-        cinfo = note.get("citation") or {}
-        cell_type = cfg.CLUSTER_KEY[cluster]["cell_type"].replace("_", " ")
-        cite = agent_tools._citation_from_mcp({**cinfo, "pmid": pmid})
-        lit_line = (
-            f" Literature: {cell_type} biology — PMID:{pmid}"
-            f"{' (' + cite.title + ')' if cite.title else ''}."
-        )
-        return _with_citation(op, cite, lit_line)
 
     # -- chat --------------------------------------------------------------- #
     def chat(
@@ -984,75 +732,12 @@ class PanoscopeAgent:
 
         try:
             return self._run_loop(client, query or "", target, history, skill)
-        except Exception:  # noqa: BLE001 - the loop must never raise into the UI
+        except Exception as exc:  # noqa: BLE001 - the loop must never raise into the UI
+            from panoscope.agents.models import OverBudget
+
+            if isinstance(exc, OverBudget):              # every later question would end here too, so whoever asks is told
+                raise
             return fb.match(query or "", target)
-
-    # -- pressure-test (second-opinion skeptic) ---------------------------- #
-    def pressure_test(self, cluster: Optional[str] = None) -> AgentResponse:
-        """Run the live second-opinion skeptic on ``cluster``: a grounded challenge to
-        the current call, through the SAME tool loop + grounding gate as every answer.
-
-        Falls back to the deterministic skeptic (agent/skeptic.py) with no model, on any
-        error, or if the live answer fails the floor — so the biologist always gets a
-        grounded second opinion, never a spinner and never an ungrounded one."""
-        target = cluster
-        if target is None or target not in cfg.KNOWN_CLUSTERS:
-            target = target if target in cfg.KNOWN_CLUSTERS else cfg.CLUSTER_ORDER[0]
-            return self._deterministic_skeptic_response(target)
-
-        client = self._get_client()
-        if client is None:
-            return self._deterministic_skeptic_response(target)
-
-        try:
-            resp = self._run_loop(client, _SKEPTIC_QUERY, target, None, _SKEPTIC_SKILL)
-        except Exception:  # noqa: BLE001 - never raise into the UI
-            return self._deterministic_skeptic_response(target)
-        # A marker-style fallback (from _finalize) is not a second opinion — swap it for
-        # the deterministic skeptic so the panel always reads as a grounded challenge.
-        if resp is None or resp.used_fallback or not (resp.text or "").strip():
-            return self._deterministic_skeptic_response(target)
-        return resp
-
-    def _deterministic_skeptic_response(self, cluster: str) -> AgentResponse:
-        """The deterministic second opinion as an AgentResponse (grounded, no network)."""
-        from panoscope.agent import skeptic
-        from panoscope.agent.types import GroundingSidecar, Source
-        from panoscope.pipeline import v1_verdicts
-
-        try:
-            rep = skeptic.second_opinion(cluster)
-        except Exception:  # noqa: BLE001 - last-ditch: a plain grounded fallback
-            return fb.match("", cluster)
-
-        numbers: list[tuple[str, str, float]] = []
-        markers: list[str] = []
-        # Through ``core/``, like the table and like skeptic.second_opinion above --
-        # the numbers quoted in the challenge and the numbers behind the call are
-        # then the same evidence, not two reads of it.
-        try:
-            support = tuple(
-                e for e in v1_verdicts.verdict_for(cluster).evidence
-                if e.role == "supports"
-            )
-        except Exception:  # noqa: BLE001
-            support = ()
-        for e in support[:5]:
-            numbers.append((e.gene, "glm_coef", float(e.glm_coef)))
-            numbers.append((e.gene, "pearson", float(e.pearson)))
-            markers.append(e.gene)
-        sidecar = GroundingSidecar(
-            numbers=tuple(numbers), markers=tuple(markers), pmids=(), notes_used=()
-        )
-        source = (Source(kind="jz", ref=cluster, value=None, detail="second opinion"),)
-        return AgentResponse(
-            text=rep.verdict_line,
-            sources=source,
-            verify=not rep.survives,
-            grounding=sidecar,
-            used_fallback=True,
-            opening=False,
-        )
 
     # -- the model loop ----------------------------------------------------- #
     def _run_loop(
@@ -1110,7 +795,7 @@ class PanoscopeAgent:
                 {
                     "type": "tool_result",
                     "tool_use_id": tu["id"],
-                    "content": json.dumps(envelope, default=str),
+                    "content": json.dumps(_may_go(envelope), default=str),
                     "is_error": not envelope.get("ok", False),
                 }
             )
@@ -1216,7 +901,6 @@ class PanoscopeAgent:
             note_written=None,
             note_draft=ledger.note_draft,
             used_fallback=False,
-            opening=False,
             tools_used=tuple(sorted(ledger.tools_used)),
         )
 
@@ -1224,9 +908,18 @@ class PanoscopeAgent:
     def _safe_create(
         self, client: Any, system: str, messages: list[dict[str, Any]]
     ) -> Optional[Any]:
-        """One Anthropic messages.create call, wrapped. None on any failure/timeout."""
+        """One Anthropic messages.create call, wrapped. None on any failure/timeout, and for a request that holds
+        something which is never sent. Raises at the study's spending limit: every later call would end there too."""
+        from panoscope.agents.models import Ledger, Meter, OverBudget, _leaves
+        from panoscope.cases.store import cases_dir
+
+        study = cfg.current_study()
+        guard = _guard(study, study.stamp)
+        meter = Meter("build", self._model, guard, Ledger(cases_dir(study.id) / "spend.jsonl"))
+        system = guard.without(system)                  # it carries lab notes and the research focus
         try:
-            return client.messages.create(
+            meter.check([json.dumps(agent_tools.TOOL_SCHEMAS)], [system, *_leaves(messages)])
+            reply = client.messages.create(
                 model=self._model,
                 max_tokens=_MAX_TOKENS,
                 system=system,
@@ -1234,8 +927,16 @@ class PanoscopeAgent:
                 messages=messages,
                 timeout=AGENT_TIMEOUT_S,
             )
+        except OverBudget:
+            raise
         except Exception:  # noqa: BLE001 - model failure -> caller falls back
             return None
+        if u := getattr(reply, "usage", None):
+            read, wrote = u.cache_read_input_tokens or 0, u.cache_creation_input_tokens or 0
+            sent = u.input_tokens + read + wrote
+            meter.used({"input_tokens": sent, "output_tokens": u.output_tokens, "total_tokens": sent + u.output_tokens,
+                        "input_token_details": {"cache_read": read, "cache_creation": wrote}})
+        return reply
 
     def _safe_dispatch(self, name: str, args: Any, cluster: str) -> dict[str, Any]:
         """Dispatch a tool call, wrapped. Always returns the uniform envelope.
@@ -1252,32 +953,21 @@ class PanoscopeAgent:
             return {"ok": False, "data": None, "sources": [], "error": f"{name} failed: {exc!r}"}
 
 
-def _with_citation(op: AgentResponse, cite: Citation, lit_line: str) -> AgentResponse:
-    """The opening ``op`` with one real literature citation appended (its PMID in
-    the sidecar, a lit Source chip, and ``lit_line`` on the text)."""
-    new_sidecar = GroundingSidecar(
-        numbers=op.grounding.numbers,
-        markers=op.grounding.markers,
-        pmids=op.grounding.pmids + (cite.pmid,),
-        notes_used=op.grounding.notes_used,
-    )
-    lit_source = Source(
-        kind="lit",
-        ref=cite.pmid,
-        value=cite.title,
-        detail=f"{cite.authors} ({cite.year}) {cite.journal}".strip(),
-    )
-    return AgentResponse(
-        text=op.text + lit_line,
-        sources=op.sources + (lit_source,),
-        verify=op.verify,
-        grounding=new_sidecar,
-        pin_marker=op.pin_marker,
-        citations=op.citations + (cite,),
-        note_written=None,
-        used_fallback=False,
-        opening=True,
-    )
+@lru_cache(maxsize=1)
+def _guard(study: Any, _stamp: Any) -> Any:
+    from panoscope.agents.guard import Guard
+
+    return Guard.for_study(study)
+
+
+def _may_go(value: Any) -> Any:
+    """A tool's answer without what is never sent: a lab note names its study and its author."""
+    if isinstance(value, str):
+        study = cfg.current_study()
+        return _guard(study, study.stamp).without(value)
+    if isinstance(value, dict):
+        return {k: _may_go(v) for k, v in value.items()}
+    return [_may_go(v) for v in value] if isinstance(value, (list, tuple)) else value
 
 
 # --------------------------------------------------------------------------- #
@@ -1365,15 +1055,11 @@ def _default_agent() -> PanoscopeAgent:
     return _DEFAULT_AGENT
 
 
-def opening_interpretation(cluster: str) -> AgentResponse:
-    """Opening interpretation for ``cluster`` via the default agent."""
-    return _default_agent().opening_interpretation(cluster)
-
-
 def has_model_key() -> bool:
     """True when a model call could go live: the SDK imports and a key is configured."""
     load_dotenv()
-    return _ANTHROPIC_IMPORTED and bool(os.environ.get("ANTHROPIC_API_KEY"))
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    return _ANTHROPIC_IMPORTED and bool(key) and not key.startswith("sk-ant-oat")      # a subscription login is no key
 
 
 def chat(
@@ -1390,16 +1076,9 @@ def chat(
     return _default_agent().chat(user_msg, cluster=cluster, history=history, skill=skill)
 
 
-def pressure_test(cluster: str) -> AgentResponse:
-    """Live second-opinion skeptic for ``cluster`` via the default agent."""
-    return _default_agent().pressure_test(cluster)
-
-
 __all__ = [
     "PanoscopeAgent",
     "build_system_prompt",
-    "opening_interpretation",
     "chat",
     "has_model_key",
-    "pressure_test",
 ]

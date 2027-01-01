@@ -49,6 +49,7 @@ from panoscope.types.uispec import (
     DegradedUpward, HeaderKind, LabelBandHeader, UISpec,
 )
 from panoscope.workflows import enrichment, marker
+from panoscope.ui import surface
 
 WORKFLOW_ID = "enrichment-interpretation"
 
@@ -136,8 +137,7 @@ def test_both_registries_accepted_a_second_member():
     assert isinstance(w, Workflow) and isinstance(m, MethodModule)
     assert m.workflow == WORKFLOW_ID
     assert m in methods.for_workflow(WORKFLOW_ID)
-    assert {m.name for m in methods.for_workflow("marker-interpretation")} == {
-        "jazzpanda_spatial_glm"}
+    assert m not in methods.for_workflow("marker-interpretation")
 
 
 def test_the_two_workflows_ask_different_task_kinds():
@@ -370,10 +370,10 @@ def test_the_surface_can_say_never_measured_and_never_blanks_a_number():
     covered = {s for b in spec.blocks for s in b.statuses}
     assert set(MeasuredState) == covered, "every state needs somewhere to render"
     assert {c.id for c in enrichment.WORKFLOW.checks()} >= {"panel_coverage"}
-    # The K of N renders as text on EVERY row, including the ones a numeric column
-    # would hatch -- those are the rows whose coverage is the reason for the hatch.
+    # The K of N renders on EVERY row, including the ones without a number: there it is the reason.
     coverage_col = next(c for c in spec.columns if c.key == "coverage")
-    assert coverage_col.kind.value == "text"
+    for state in MeasuredState:
+        assert "2/158" in surface.cell_html(coverage_col, surface.SurfaceRow(key="x", state=state, values={"coverage": (2, 158)}, reason="r"))
 
 
 def test_every_decision_rule_this_workflow_emits_is_registered():

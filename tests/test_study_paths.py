@@ -41,8 +41,8 @@ _RESOLVERS = (
     data._umap_parquet,
     data._umap_csv,
     data._density_dir,
-    da._marker_expr_parquet,
-    da._marker_expr_csv,
+    data._expr_parquet,
+    data._expr_csv,
     da._density_index,
 )
 

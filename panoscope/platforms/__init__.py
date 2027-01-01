@@ -13,12 +13,13 @@ is read and no study is resolved at module scope.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from panoscope.types.uispec import DuplicateRegistration
 
-__all__ = ["ADAPTERS", "UnregisteredPlatform", "for_study", "get", "names",
-           "register"]
+__all__ = ["ADAPTERS", "UnregisteredPlatform", "for_study", "get", "id_of", "names",
+           "not_rna", "register"]
 
 
 class UnregisteredPlatform(LookupError):
@@ -33,6 +34,9 @@ class UnregisteredPlatform(LookupError):
 #: study manifest's ``platform`` field is matched against.
 ADAPTERS: dict[str, str] = {
     "xenium": "panoscope.platforms.xenium:XeniumAdapter",
+    "cosmx": "panoscope.platforms.xenium:CosMxAdapter",
+    "merscope": "panoscope.platforms.xenium:MerscopeAdapter",
+    "merfish": "panoscope.platforms.xenium:MerfishAdapter",
 }
 
 
@@ -60,6 +64,21 @@ def names() -> tuple[str, ...]:
     return tuple(sorted(ADAPTERS))
 
 
+def not_rna(name: str) -> str:
+    """What to ask somebody whose words for a platform can mean proteins, or "". The same instruments can measure those too, alone or
+    beside RNA, and every sentence here is about RNA. Only a person knows what is in the files. "Protein-coding genes" are RNA."""
+    return (f"“{name}” can mean a run that measured proteins, and only RNA is read here. If these are the RNA data, give the name of the "
+            "platform alone, such as Xenium") if re.search(r"protein(?!.coding)|proteo|antibod|multi.?omic", str(name).lower()) else ""
+
+
+def id_of(name: str) -> str:
+    """The registered platform that somebody's words name, "10x Xenium Prime 5K" being Xenium, or the words themselves. How many
+    genes a panel has is counted from its file, never read off a product's name."""
+    said = str(name).strip().lower()
+    known = [a for w in re.findall(r"[a-z0-9]+", said) for a in ADAPTERS if w.startswith(a)]
+    return said if not_rna(said) or not known else known[0]
+
+
 def get(name: str) -> Any:
     """A fresh adapter for ``name``. Imports its module on first use.
 
@@ -67,14 +86,14 @@ def get(name: str) -> Any:
     readers whose caches are keyed on the store, so sharing one would buy nothing
     and would let a test that monkeypatches an adapter leak into the next.
     """
-    key = str(name).strip().lower()
+    key = id_of(name)
     try:
         path = ADAPTERS[key]
     except KeyError:
         raise UnregisteredPlatform(
             f"no adapter registered for platform {key!r}; known: "
             f"{', '.join(names()) or '(none)'}. The adapter decides the capability "
-            "frames, so there is no safe default to fall back to"
+            f"frames, so there is no safe default to fall back to. {not_rna(name)}".rstrip()
         ) from None
 
     from importlib import import_module
@@ -100,6 +119,14 @@ def for_study(store: Any) -> Any:
         raise UnregisteredPlatform(
             f"study {getattr(store, 'id', '?')!r} declares no platform in its "
             "manifest, so no adapter can be chosen. Platform is one of the four "
-            "facts ARCHITECTURE 6.3 blocks the study on; it is not inferred"
+            "facts that block a study; it is not inferred"
         )
-    return get(str(declared))
+    inputs = getattr(store, "inputs", None)
+    if inputs is not None and (inputs / "conversion.json").is_file():     # made by panoscope.convert.load
+        from panoscope.convert.adapter import ConvertedAdapter
+
+        return ConvertedAdapter(str(declared))
+    try:
+        return get(str(declared))
+    except UnregisteredPlatform as exc:
+        raise UnregisteredPlatform(f"{str(exc).rstrip('.')}. The platform stands in the study's manifest.json") from None

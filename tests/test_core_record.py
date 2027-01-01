@@ -439,7 +439,7 @@ def test_explain_renders_from_the_record_not_from_the_committed_json(
         return real(self, *a, **k)
 
     monkeypatch.setattr(Path, "read_text", refuse)
-    assert cli.main(["explain", UNIT, "--study", demo.id]) == 0
+    assert cli.main(["explain", UNIT, "--study", demo.id, "--reveal"]) == 0
     out = capsys.readouterr().out
     assert band in out
     assert "never measured (" in out and "absence is NOT evidence" in out
@@ -483,6 +483,11 @@ def test_the_record_names_the_failure_modes_its_own_decisions_raised(
             )
 
 
+@pytest.mark.req("ARCH-17-01")
+def test_the_build_writes_no_model_text_into_a_record(demo: Study) -> None:
+    assert {b.record.prose for b in records.build_all(demo).values()} == {None}
+
+
 @pytest.mark.req("ARCH-9.8-01")
 def test_failure_modes_discriminate_between_units(demo: Study) -> None:
     """A field that said the same thing everywhere would pass the test above and
@@ -498,6 +503,20 @@ def test_failure_modes_discriminate_between_units(demo: Study) -> None:
     # c9 is the demo's smallest cluster (167 cells) and its call rests on few
     # markers, so the thin-profile mode is the one that must be there.
     assert "unit:thin_profile" in by_unit["c9"], by_unit["c9"]
+
+
+@pytest.mark.req("ARCH-9.8-01", "ARCH-17.1-02")
+def test_the_mixed_signal_the_page_shows_for_c3_is_a_failure_mode_of_its_record(demo: Study) -> None:
+    """The Markers page says of c3 "mixed signal, re-check this". The record names the rival and what the measurement
+    said of it, and both read the same rule. It moves no band and asks for no re-check."""
+    from panoscope.agent.discriminate import discriminate
+
+    built = records.build_all(demo)
+    named = {u: {d.outcome for d in b.record.decisions if d.step == "rival"} for u, b in built.items()}
+    assert named == {u: {discriminate(u).alt_B or "none"} for u in built} and named["c3"] == {"T_Cells"}
+    assert "CD4 is a marker of c3 and a reference marker of T_Cells" in [w for d in built["c3"].record.decisions for w in d.because]
+    assert {u for u, b in built.items() if "unit:mixed_profile" in b.record.failure_modes} == {u for u in named if named[u] != {"none"}}
+    assert not [d for b in built.values() for d in b.record.decisions if d.step == "rival" and d.rule in b.verdict.demotions]
 
 
 @pytest.mark.req("ARCH-17.1-01")

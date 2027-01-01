@@ -17,12 +17,12 @@ from __future__ import annotations
 import pytest
 
 from panoscope.agent.grounding_check import (
-    Extractor,
     GroundingChecker,
     GroundingResult,
     SourceIndex,
 )
 from panoscope.agent.types import GroundingSidecar
+from tests.conftest import DEMO_ID
 
 
 # --------------------------------------------------------------------------- #
@@ -370,31 +370,31 @@ def test_a_cell_type_abbreviation_is_not_an_unmeasured_gene(checker_real_lit):
 
 @pytest.mark.req("ARCH-9.5-04")
 def test_an_undetectable_genes_absence_is_gated_too(checker_real_lit):
-    """ON the panel and still never measured -- the half the gate used to exempt.
+    """ON the panel, and nothing follows from its absence -- the half the gate used to exempt.
 
-    The pass asked ``is_on_panel`` alone, so all 49 genes that produced no usable
-    spatial signal walked through: they ARE on the panel, and the detectability
+    The pass asked ``is_on_panel`` alone, so all 49 genes that jazzPanda gave to no
+    cluster walked through: they ARE on the panel, and the detectability
     frame is the one that refused them. 17.5% of this study's panel sat outside
     the headline rule, including genes a biologist actually asks about in a
     breast tumour.
 
     ADIPOQ is the anchor because it is unambiguously both: on the 280-gene panel,
-    and in the 49-row no-signal set.
+    and in the 49-row set that was given to no cluster.
     """
     src = SourceIndex()
     assert src.is_on_panel("ADIPOQ"), "anchor must be ON the panel"
-    assert not src.is_detectable("ADIPOQ"), "anchor must have no usable signal"
+    assert not src.is_detectable("ADIPOQ"), "anchor must be given to no cluster"
 
     answer = "ADIPOQ is absent here, which argues against an adipocyte component."
     result = checker_real_lit.check(answer, None, "c1")
     assert result.ok is False, (
-        "an on-panel gene that produced NO SIGNAL was reasoned from as if its "
+        "an on-panel gene that was given to NO CLUSTER was reasoned from as if its "
         "absence were evidence, and the gate accepted it"
     )
     v = [x for x in result.violations if x.kind == "panel_absence"]
     assert v and v[0].ref == "ADIPOQ", result.summary()
-    assert "no usable signal" in v[0].detail, (
-        f"the violation must name the frame that refused it: {v[0].detail}"
+    assert "was measured, but jazzPanda gave it to no cluster" in v[0].detail, (
+        f"the violation must say what happened to it: {v[0].detail}"
     )
 
 
@@ -410,7 +410,7 @@ def test_no_statistic_is_served_for_a_gene_that_produced_no_signal():
     src = SourceIndex()
     assert src.is_on_panel("ADIPOQ") and not src.is_detectable("ADIPOQ")
     assert src.stat_value("ADIPOQ", "glm_coef") is None, (
-        "a statistic was served for a gene that produced no usable signal"
+        "a statistic was served for a gene that was given to no cluster"
     )
     # ...and a real, observed gene still resolves, so this is not a blanket None.
     assert src.stat_value("ERBB2", "glm_coef") is not None
@@ -540,20 +540,17 @@ def test_tested_and_not_reported_still_passes(checker_real_lit):
 
 
 @pytest.mark.req("ARCH-9.5-04")
-def test_failed_detectability_is_a_real_frame_and_passes(checker_real_lit):
-    """The second gene frame. 49 of the demo's 280 panel genes carry NoSig and
-    genuinely WERE unmeasurable here, so a sentence saying so is true. A gate
-    that read "on the panel" as "measured" would refuse it."""
+def test_a_gene_given_to_no_cluster_was_measured_all_the_same(checker_real_lit):
+    """The second gene frame. jazzPanda gave 49 of the demo's 280 panel genes to no cluster, and 19 of those are in at
+    least 15% of the cells of some cluster. So "never measured" is false of them, and nothing follows from their absence."""
     src = SourceIndex()
-    assert src.is_on_panel("ADIPOQ") and not src.is_detectable("ADIPOQ")
-    for answer in (
-        # the frame claim governs ADIPOQ directly -- this is the clause the
-        # detectability guard has to answer, and it is TRUE
-        "ADIPOQ was never measured in this study.",
-        "ADIPOQ is on the panel but produced no usable spatial signal, so it "
-        "was never measured here.",
-    ):
-        assert checker_real_lit.check(answer, None, "c2").ok is True, answer
+    assert src.is_on_panel("PPARG") and not src.is_detectable("PPARG")
+    for false in ("PPARG was never measured in this study.", "PPARG is off-panel, so it says nothing about c7."):
+        [v] = checker_real_lit.check(false, None, "c7").violations
+        assert (v.kind, v.ref) == ("fabricated_absence", "PPARG") and "so it was measured" in v.detail
+    for true in ("PPARG was measured, but jazzPanda gave it to no cluster, so its absence does not count against adipocytes.",
+                 "The absence of PPARG does not rule out adipocytes, because jazzPanda gave it to no cluster."):
+        assert checker_real_lit.check(true, None, "c7").ok is True, true
 
 
 def test_fabricated_absence_of_a_whole_category_fails(checker_real_lit):
@@ -604,12 +601,12 @@ def test_naming_the_genuinely_off_panel_genes_answers_the_category(checker_real_
     assert checker_real_lit.check(answer, None, "c9").ok is True
 
 
-def test_naming_an_on_panel_gene_with_no_usable_signal_is_not_a_panel_claim(
+def test_naming_an_on_panel_gene_given_to_no_cluster_is_not_a_panel_claim(
         checker_real_lit):
     """The other half of the sentence above, and the one this dataset cannot reach.
 
-    ``discriminate.offpanel_absent`` holds two kinds of never-measured marker since
-    the cutover: off the panel, and on the panel with no usable spatial signal (49 of
+    ``discriminate.offpanel_absent`` holds two kinds of unusable marker since
+    the cutover: off the panel, and measured but given to no cluster (49 of
     280 demo genes). Calling the second off-panel would be a fabricated fact about the
     panel, so the prose branches -- and the gate must accept the new clause, which on
     the demo study nothing but this test exercises: no canonical marker of any of the
@@ -622,11 +619,11 @@ def test_naming_an_on_panel_gene_with_no_usable_signal_is_not_a_panel_claim(
     for symbol in ("GNLY", "PRF1"):
         assert src.is_on_panel(symbol), f"{symbol} left the panel; pick another case"
         assert str(data.get_marker(symbol)["top_cluster"]) == "NoSig", (
-            f"{symbol} now carries spatial signal; pick another case"
+            f"{symbol} now marks a cluster; pick another case"
         )
     answer = (
-        "GNLY, PRF1 -- canonical NK_Cells markers -- are on the panel but "
-        "produced no usable spatial signal, so they cannot settle it."
+        "GNLY, PRF1 -- canonical NK_Cells markers -- were measured, but "
+        "jazzPanda gave them to no cluster, so they cannot settle it."
     )
     assert checker_real_lit.check(answer, None, "c3").ok is True
 
@@ -971,7 +968,7 @@ def test_the_floor_does_not_refuse_the_apps_own_answers(checker_real_lit):
         for q in ("", "what supports this call?", "what was never measured?",
                   "could this be something else?", "what about the missing marker?",
                   "what would settle it?", "how confident are you?"):
-            resp = fb.fallback_opening(unit) if not q else fb.fallback_answer(q, unit)
+            resp = fb.fallback_answer(q, unit) if q else fb.generic_fallback(unit)
             if resp is None:
                 continue
             total += 1
@@ -1081,23 +1078,60 @@ def test_the_gate_does_not_refuse_a_fully_grounded_answer():
     assert result.ok is True, result.summary()
 
 
-@pytest.mark.req("UI-4.5-03", gap=True)
+@pytest.mark.req("UI-4.5-03")
 @pytest.mark.parametrize("phrase", [
     "The call is consistent across samples.",
     "ERBB2 is confirmed in all four sections.",
     "The c1 call is reproducible across replicates.",
+    "ERBB2 is high in both samples, which backs the call.",
 ])
-def test_replicate_agreement_is_never_claimed_as_corroboration(checker_real_lit, phrase):
-    """Agreement under joint clustering is not independent evidence (ARCH §9.10)."""
-    result = checker_real_lit.check(f"ERBB2 glm 21.44 drives c1. {phrase}", None, "c1")
-    assert result.ok is False, "replicate agreement passed as corroboration"
+def test_replicate_agreement_is_never_claimed_as_corroboration(phrase):
+    """Agreement under joint clustering is not independent evidence (ARCH §9.10). Code has to stop
+    these words, as it stops a typed number: here the Claim Checker lets everything through."""
+    from panoscope.agents.evidence import Book
+    from panoscope.data.study import Study
+    from tests.agents.test_answer import run, st
+
+    said = run(Book(Study.open(DEMO_ID)), st("measured", ev=["ERBB2@c1"], about=["c1"]),
+               st("inference", phrase, pre=[0], about=["c1"], direction="for"))
+    assert 1 in said.problems, "replicate agreement passed as corroboration"
 
 
-@pytest.mark.req("ARCH-11-01", gap=True)
-def test_a_claim_not_packed_into_this_turn_fails_even_when_it_exists_in_scope():
-    """The claim exists and is in scope, but nothing packed it into this turn's
-    context; the sidecar carries no claims. Citing it must still fail."""
-    sidecar = GroundingSidecar(numbers=(), markers=("LUM",), pmids=(), notes_used=())
-    result = _claim_checker().check(
-        "LUM is a canonical Stromal marker [claim:curated:marks:LUM:Stromal].", sidecar, "c2")
-    assert result.ok is False, "a claim never packed into the turn was accepted"
+@pytest.mark.req("UI-4.5-03")
+@pytest.mark.parametrize("phrase", [
+    "The samples do not agree on ERBB2.",
+    "The c1 call does not hold across samples.",
+    "Check whether ERBB2 holds across samples.",
+    "Does ERBB2 stay high in all sections?",
+    "The markers are consistent with tumour cells in this sample.",
+    "ERBB2 is high in c1 and the sample was fixed.",
+])
+def test_doubt_about_replicates_and_a_plain_consistent_with_are_not_refused(phrase):
+    from panoscope.agents.words import alike
+
+    assert alike(phrase) == ""
+
+
+@pytest.mark.req("ARCH-11-01")
+def test_a_lab_note_is_cited_only_after_it_was_looked_up(app_tree):
+    """The note exists and applies here. That is not enough: until an agent has recalled it in this
+    conversation, a statement that rests on it is refused, and the biologist never sees it."""
+    from panoscope.agent import memory, tools
+    from panoscope.cases.session import Session
+    from panoscope.data.study import Study
+    from tests.agents.fakes import models, scripted, use
+    from tests.cases.test_session import fact, say, yes
+
+    study = Study.open(DEMO_ID)
+    note = memory.create_note(
+        claim="TCL1A reads high at the edge of a section", scope="lab", basis="own_validation",
+        dataset=DEMO_ID, note_type="marker_convention", subject_markers=["TCL1A"],
+        attributed_to="Ana", literature_search=lambda _q: (), base_dir=tools.memory_base_dir())
+    cites = say(fact("lab", f"note:{note.id}"))
+    lead = scripted(cites, cites, use(("recall_knowledge", {"about": "TCL1A"})), cites)
+    s = Session(study, models(case_lead=lead, claim_checker=yes()), by="Ana")
+    unseen, seen = (s.say(q, unit="c8") for q in ("Is TCL1A enough?", "What do we know of TCL1A?"))
+    assert unseen["run"]["sent_back"] == [[f"statement 0: no evidence called 'note:{note.id}'"]] * 2
+    assert note.claim not in str(unseen["shown"])
+    [shown] = [x for x in seen["shown"] if x["kind"] == "lab"]
+    assert shown["evidence"] == [f"note:{note.id}"] and note.claim in shown["text"]

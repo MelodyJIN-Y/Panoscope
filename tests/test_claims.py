@@ -191,6 +191,7 @@ def test_ordering_is_stable_within_an_authority():
         == ["curated:b", "curated:a"]
 
 
+@pytest.mark.req("ARCH-10.5-03")
 def test_no_claim_field_can_hold_a_number():
     """"Reference data may never supply a value" -- structurally, not by convention.
 

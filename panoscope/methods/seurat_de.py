@@ -1,5 +1,7 @@
-"""Seurat's cluster-vs-rest differential expression, declared: what it measures, and
-what it does not.
+"""Seurat's FindAllMarkers, declared: what it measures, and what it does not.
+
+**It is marker analysis.** The table compares one cluster with all other cells, so it asks
+what a cluster is. It says nothing about a difference between conditions.
 
 Almost all *declaration*: **this method's ``does_not_measure`` is jazzPanda's
 ``measures``, and the reverse**, so a reader can tell which question produced a number.
@@ -7,10 +9,12 @@ Almost all *declaration*: **this method's ``does_not_measure`` is jazzPanda's
 **The failure this prevents:** an ``avg_log2FC`` read as spatial organisation.
 Seurat compares per-cell expression and never looks at a coordinate.
 
-**COMPARISON has no band** (§9.1). :meth:`SeuratDE.rubric` exists because
-``MethodModule`` requires it and §9.4's rubric-divergence invariant compares this
-ladder against jazzPanda's: :data:`BAND_EDGES` is a per-item **effect-size** ladder,
-never put on a unit. The edges are the conventional log2 fold-change breaks (4x, 2x,
+**jazzPanda stays the primary marker method**, and its rules set the band. This one is
+compared with it and can never raise a band, because both read the same cells.
+:meth:`SeuratDE.rubric` exists because ``MethodModule`` requires it and §9.4's
+rubric-divergence invariant compares this ladder against jazzPanda's:
+:data:`BAND_EDGES` is a per-item **effect-size** ladder, never put on a unit. The
+edges are the conventional log2 fold-change breaks (4x, 2x,
 1.5x, 1.2x), declared as conventions, not tuned: there is no calibration set for
 this statistic.
 
@@ -26,13 +30,11 @@ from panoscope.core.measure import Reading, measure_unit
 from panoscope.methods import _table
 from panoscope.types.contracts import PlatformAdapter, UnitSpec, UnrecognisedResult
 from panoscope.types.evidence import Direction, NormalisedEvidence
-from panoscope.types.measured import (
-    Coverage, Frame, Measured, MeasuredState, MeasuredWorld,
-)
+from panoscope.types.measured import Frame, Measured, MeasuredState, MeasuredWorld
 from panoscope.types.subject import EntityKind, Subject, gene, subject
 from panoscope.types.subject import unit as unit_entity
 from panoscope.types.trace import Trace, Traced, fmt_num, ref
-from panoscope.workflows.de import REPLICATE_COVERAGE, REPLICATE_FLOOR, WORKFLOW_ID
+from panoscope.workflows.marker import WORKFLOW_ID
 
 # --------------------------------------------------------------------------- #
 # The schema this method can read. A ``FindAllMarkers`` frame, as Seurat writes
@@ -132,11 +134,9 @@ class SeuratDE:
         "missing here cannot be read as tested and unchanged"
     )
 
-    # ARCHITECTURE §9.6: for a COMPARISON the rival is a CONFOUND, and the space of
-    # confounds comes from the DATA and the design -- per-sample consistency, effect
-    # within cell type, driving-cell concentration -- never from a reference list.
-    # The contract allows a module to say this, and this module says it.
-    rival_space: Literal["reference", "data", "none"] = "data"
+    # A rival to a cluster's identity is another cell type, and those come from the
+    # reference, as they do for jazzPanda.
+    rival_space: Literal["reference", "data", "none"] = "reference"
 
     # Looked up live (CRAN's Seurat citation page, 2026-11-02), not written from
     # memory. The v5 methods paper is the citation that resolves today; the test
@@ -185,10 +185,8 @@ class SeuratDE:
              store: Any) -> Traced[dict[str, NormalisedEvidence]]:
         """Precomputed ``FindAllMarkers`` output in, normalised evidence out, by unit.
 
-        Reads, never recomputes. The capability frames and the **sample count** come
-        from the adapter; the count lands as a unit-level :class:`Coverage` against
-        :data:`REPLICATE_FLOOR`, which makes too few replicates an UNDERPOWERED
-        **unit** (§9.5) for the workflow's replicate check.
+        Reads, never recomputes. The capability frames come from the adapter. No floor on
+        replicates: one sample is enough to compare a cluster with the rest of its cells.
         """
         import pandas as pd  # local: keeps `import panoscope.methods` free of pandas
 
@@ -197,11 +195,7 @@ class SeuratDE:
         spec = self.detect_unit(table)
         world = MeasuredWorld(adapter.frames(store))
         conditions = adapter.standing_conditions(store)
-        samples = tuple(adapter.samples(store))
         rows = _table.rows(table)
-
-        replicates = Coverage(REPLICATE_COVERAGE, k=len(samples), n=len(samples),
-                              floor=REPLICATE_FLOOR)
 
         out: dict[str, NormalisedEvidence] = {}
         for uid in spec.units:
@@ -220,7 +214,6 @@ class SeuratDE:
                 world=world,
                 reported=(reported,),
                 conditions=conditions,
-                unit_coverage=(replicates,),
             ))
         return tr.done(out)
 
@@ -264,9 +257,9 @@ class SeuratDE:
     def rubric(self, ev: NormalisedEvidence) -> Traced[str]:
         """Per-item EFFECT SIZE off this method's own statistic. **Never a band.**
 
-        COMPARISON has no label space; ``workflows/de.py`` never calls this for a
-        unit. What a magnitude of *its* statistic is worth is the method's to say
-        (§9.4). ``abs()``: direction rides on the ``EvidenceItem``.
+        jazzPanda's rules set a cluster's band. What a magnitude of *its* statistic is
+        worth is the method's to say (§9.4). ``abs()``: direction rides on the
+        ``EvidenceItem``.
         """
         t = Trace()
         lead = next((i for i in ev.items if i.measured.carries_number), None)
@@ -289,9 +282,10 @@ class SeuratDE:
     def traversals(self) -> tuple[tuple[str, str], ...]:
         """Reference-graph edges this method's evidence licenses following.
 
-        None, by declaration: rivals come from the data (``rival_space="data"``).
+        A gene raised in a cluster licenses "what is this gene a canonical marker of" and
+        "what else marks that type", as for jazzPanda, and nothing about regulation.
         """
-        return ()
+        return (("marker_of", "forward"), ("marker_of", "reverse"))
 
 
 def _edge(label: str) -> float:

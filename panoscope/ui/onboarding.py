@@ -4,46 +4,42 @@ A two-step gate the app shows before the dashboard:
 
 1. **Landing** — brand, one-line pitch, the three things that make Panoscope
    different, and a "Get started" call to action.
-2. **Upload** — a results-folder path box. Panoscope links the folder's files into
+2. **Upload** — a folder path box. Panoscope links a results folder's files into
    a study under the user data root, recognises each through the method registry,
    shows the §6.4 intake checklist, asks only what is missing, and builds the study
-   deterministically (``pipeline.run``) for this session. "Explore the demo" opens
-   the bundled precomputed study instead.
+   deterministically (``pipeline.run``) for this session. A folder of raw data is
+   converted first (``raw_folder``) and then goes the same way. "Explore the demo"
+   opens the bundled precomputed study instead.
 """
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
-import html
 import json
+import re
 import shutil
-import threading
-import time
-from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
-from panoscope import methods, platforms
+from panoscope import methods, panel_audit, platforms
 from panoscope.agent import config as cfg
 from panoscope.agent import intake
 from panoscope.agent import loop as agent_loop
+from panoscope.convert.load import called, name_clusters
 from panoscope.data import layout
 from panoscope.data import study as study_mod
 from panoscope.data.study import Study
+from panoscope.platforms.xenium import UnreadableStoreFile, is_control_probe
 from panoscope.reference import sources as ref_sources
 from panoscope.reference import view as ref_view
+from panoscope.reference.gene_names import symbol_for
 from panoscope.types.contracts import UndeclaredClustering
 
 from panoscope.agent import profile as agent_profile
-from panoscope.ui import nav, state
-
-
-def _detected_tissue() -> str:
-    """The active dataset's tissue and platform from its manifest ("" if unreadable)."""
-    from panoscope.ui import data_access as da
-
-    return " · ".join(p for p in da.tissue_platform() if p)
+from panoscope.ui import nav, papers, raw_folder, state
 
 
 # --------------------------------------------------------------------------- #
@@ -105,7 +101,7 @@ h1 a.anchor-link, h2 a.anchor-link { display:none !important; }
 }
 .pano-ob-feat b{ color:var(--accent); font-weight:650; }
 
-/* ---- hero visual (right column): cell-map panel + floating verdict card ---- */
+/* ---- hero visual (right column): cell-map panel + floating example card ---- */
 .pano-hero-vis{ position:relative; width:100%; max-width:396px; margin:0 0 1rem auto; }
 .pano-hero-svg{
   width:100%; height:auto; display:block; border:1px solid var(--hair); border-radius:20px;
@@ -120,7 +116,7 @@ h1 a.anchor-link, h2 a.anchor-link { display:none !important; }
 .pano-hc-id{ font-family:var(--sans); font-weight:700; color:var(--ink); font-size:.92rem; letter-spacing:-.01em; }
 .pano-hc-id b{ color:var(--accent); }
 .pano-hc-band{
-  font-family:var(--sans); font-weight:650; font-size:.64rem; color:#fff; background:var(--c-vh);
+  font-family:var(--sans); font-weight:650; font-size:.64rem; color:#fff; background:var(--accent);
   padding:.18rem .5rem; border-radius:999px; letter-spacing:.02em;
 }
 .pano-hc-row{
@@ -155,13 +151,6 @@ h1 a.anchor-link, h2 a.anchor-link { display:none !important; }
 }
 [data-testid="stTextArea"] textarea::placeholder{ color:var(--faint) !important; }
 
-/* Detected-tissue chip: read-only, grounded from the dataset manifest. */
-.pano-ob-detected{
-  display:inline-flex; align-items:center; gap:.4rem; margin:.35rem 0 .1rem;
-  font-family:var(--sans); font-size:.92rem; font-weight:600; color:var(--ink);
-  background:var(--accent-soft); border:1px solid var(--accent); border-radius:999px;
-  padding:.28rem .8rem;
-}
 .pano-ob-note{ font-family:var(--sans); color:var(--faint); font-size:.78rem; margin-top:1.1rem; }
 .pano-ob-note b{ color:var(--muted); }
 
@@ -226,44 +215,61 @@ _HERO_SVG = (
     '<circle cx="128" cy="158" r="62" fill="none" stroke="#0F7B87" stroke-width="1.4" '
     'stroke-dasharray="5 5" opacity="0.7"/>'
     '<text x="128" y="86" text-anchor="middle" font-family="ui-monospace, monospace" '
-    'font-size="12" font-weight="700" fill="#0F7B87">c2 &#183; Stromal</text>'
+    'font-size="12" font-weight="700" fill="#0F7B87">cluster X</text>'
     '</svg>'
 )
 
 
 def _hero_visual_html() -> str:
-    """Cell-map panel (SVG as a data-URI img, sanitizer-proof) + a floating verdict card."""
+    """Cell-map panel (SVG as a data-URI img, sanitizer-proof) + a floating card. Both are invented: a real
+    cluster here would give away a call that the app hides."""
     uri = "data:image/svg+xml;base64," + base64.b64encode(_HERO_SVG.encode("utf-8")).decode()
     return f"""
 <div class="pano-hero-vis">
-  <img class="pano-hero-svg" src="{uri}" alt="Spatial cell map"/>
+  <img class="pano-hero-svg" src="{uri}" alt="An invented map of cells"/>
   <div class="pano-hero-card">
     <div class="pano-hc-top">
-      <div class="pano-hc-id"><b>c2</b> · Stromal</div>
-      <div class="pano-hc-band">Very High</div>
+      <div class="pano-hc-id">Cluster <b>X</b></div>
+      <div class="pano-hc-band">Invented example</div>
     </div>
-    <div class="pano-hc-row"><span class="g">LUM</span><span class="v">glm 18.00</span></div>
-    <div class="pano-hc-row"><span class="g">POSTN</span><span class="v">glm 15.80</span></div>
-    <div class="pano-hc-row off"><span class="g">COL1A1</span><span class="v">not measured</span></div>
-    <div class="pano-hc-cite">cited to real literature</div>
+    <div class="pano-hc-row"><span class="g">gene A</span><span class="v">observed</span></div>
+    <div class="pano-hc-row"><span class="g">gene B</span><span class="v">measured, not a marker here</span></div>
+    <div class="pano-hc-row off"><span class="g">gene C</span><span class="v">never measured</span></div>
+    <div class="pano-hc-cite">gene C says nothing either way</div>
   </div>
 </div>
 """
 
 _HERO_TEXT = """
 <div class="pano-ob">
-  <span class="pano-ob-kicker">● annotation-confidence layer</span>
-  <h1 class="pano-ob-h1">Turn <span class="accent">jazzPanda</span> markers into a call you can trust.</h1>
-  <p class="pano-ob-lead">Ask about a cluster in plain language; Panoscope answers with a cell-type call,
-  a confidence level, and the evidence behind it. Every number traces to jazzPanda's spatial output, and
-  every literature claim carries a real PubMed citation, never one from memory.</p>
+  <span class="pano-ob-kicker">● interpretation layer</span>
+  <h1 class="pano-ob-h1">Judge a result you did not make, and <span class="accent">keep the reasons</span>.</h1>
+  <p class="pano-ob-lead">Panoscope reads the results of several methods for spatial data, and never runs one. It shows
+  what a result supports and what was never measured, tests other explanations, and keeps a record of how each call was
+  argued. The call is yours.</p>
   <div class="pano-ob-feats">
     <span class="pano-ob-feat"><b>Grounded</b> · every number traces to source</span>
     <span class="pano-ob-feat"><b>Panel-absence catch</b> · off-panel ≠ absent</span>
-    <span class="pano-ob-feat"><b>Real citations</b> · looked up in PubMed, never from memory</span>
+    <span class="pano-ob-feat"><b>Real citations</b> · looked up, never from memory</span>
   </div>
 </div>
 """
+
+
+_SHIPPED = (cfg.BUNDLED_DEMO_ID, "demo_mini", "synthetic_multisample_fixture")    # the demo, and what the tests use
+
+
+def _go_back() -> None:
+    """A study built before opens again as it was left. One that was only loaded holds nothing but the names that came with it."""
+    mine = [s for s in (Study(i, root) for root, i in layout.known_studies())
+            if s.id not in _SHIPPED and {p.name for p in s.interp.glob("*")} - {"annotation.json"}]
+    if not mine:
+        return
+    chosen = st.selectbox("Or go back to one of your studies", mine, key="ob_mine",
+                          format_func=lambda s: " · ".join(filter(None, (s.id, s.tissue, s.platform))))
+    if st.button("Open it", key="ob_open"):
+        state.open_study(chosen)
+        _nav(nav.SUMMARY_PAGE)
 
 
 def render_landing() -> None:
@@ -286,52 +292,9 @@ def render_landing() -> None:
                 with st.container(key="pano_ob_cta"):
                     if st.button("Get started  →", width="stretch", key="ob_start"):
                         _nav("upload")
+            _go_back()
         with right:
             st.markdown(_hero_visual_html(), unsafe_allow_html=True)
-
-
-def _ready_line() -> str:
-    """The final progress line, with the study's own cluster count and panel size.
-
-    Both are derived from the same readers the plots use, never from the manifest
-    or a constant. A number that cannot be derived is left out, never defaulted.
-    """
-    from panoscope.agent import config as cfg
-    from panoscope.agent import data as agent_data
-    from panoscope.ui import data_access as da
-
-    bits: list[str] = []
-    try:
-        # Gated on the study's own marker table, so a study without one is never
-        # counted from the demo's fallback.
-        n_clusters = len(cfg.CLUSTER_ORDER) if agent_data._markers_top().exists() else 0
-        if n_clusters:
-            bits.append(f"{n_clusters} clusters")
-    except Exception:  # noqa: BLE001 - underivable is stated by omission, never faked
-        pass
-    try:
-        n_panel = len(da.panel_names())
-        if n_panel:
-            bits.append(f"{n_panel}-gene panel")
-    except Exception:  # noqa: BLE001 - same
-        pass
-    return "Interpretation ready." + (f" {', '.join(bits)}." if bits else "")
-
-
-def _run_progress() -> None:
-    """Short staged progress for the demo hand-off; it reads the precomputed tree, runs nothing."""
-    steps = [
-        ("Reading jazzPanda output (markers_top.csv)…", 0.28),
-        ("Applying the panel-absence rule to the gene panel…", 0.52),
-        ("Scoring confidence from spatial glm_coef…", 0.72),
-        ("Grounding cell-type notes with looked-up citations…", 0.9),
-        (_ready_line(), 1.0),
-    ]
-    bar = st.progress(0.0, text="Starting…")
-    for msg, frac in steps:
-        time.sleep(0.5)
-        bar.progress(frac, text=msg)
-    time.sleep(0.35)
 
 
 _KEY_OF = {"assay": "platform"}  # checklist field -> manifest key, where they differ
@@ -342,12 +305,25 @@ def _stage(folder: Path) -> Study:
     and copy its ``reference/lab_markers.csv`` (the lab list is the study's own release).
 
     The id carries a hash of the resolved path, so two folders sharing a name never share
-    a study.
+    a study. A folder may have any name, and the files of its cases can not.
     """
     folder = folder.resolve()
-    sid = f"{folder.name}-{hashlib.sha1(str(folder).encode()).hexdigest()[:8]}"
+    own, said = folder / "manifest.json", {}
+    if own.is_file():
+        try:
+            said = dict(json.loads(own.read_text(encoding="utf-8")))
+        except (ValueError, TypeError):
+            raise ValueError(f"{own} cannot be read. Repair it, or take it out of the folder") from None
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "-", folder.name).lstrip("-._") or "study"
+    sid = f"{name}-{hashlib.sha1(str(folder).encode()).hexdigest()[:8]}"
     store = Study(id=sid, data_root=layout.user_data_root())
     store.inputs.mkdir(parents=True, exist_ok=True)
+
+    def dated(at: Path) -> dict[Path, int]:
+        return {f.relative_to(at): f.stat().st_mtime_ns for f in (at, *at.rglob("*")) if f.is_file()}
+    for p in (store.inputs / n for n in (store.manifest.get("copied", ()) if store.exists else ())):
+        if not p.is_symlink() and dated(p) != dated(folder / p.name):         # their table was replaced since, by whatever date, or is gone
+            shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
     for p in folder.iterdir():
         dst = store.inputs / p.name
         wanted = (p.is_file() and p.name != "manifest.json") or (p.is_dir() and p.name == "samples")
@@ -358,12 +334,63 @@ def _stage(folder: Path) -> Study:
         (store.dir / ref_view.LAB_FILE).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(lab, store.dir / ref_view.LAB_FILE)
     if not store.exists:
-        own = folder / "manifest.json"
-        man = {**(json.loads(own.read_text()) if own.is_file() else {}), "dataset_id": store.id}
+        man = {**said, "dataset_id": store.id}
         if (folder / "samples").is_dir() and "samples" not in man:  # read off the folder names
             man["samples"] = sorted(d.name for d in (folder / "samples").iterdir() if d.is_dir())
         _write_manifest(store, man)
     return store
+
+
+def _tested(folder: Path) -> dict[str, str]:
+    """The genes in jazzPanda's marker table, which has a row for each one that it tested, by the name that they have there and by
+    their official symbol. Empty without such a table."""
+    try:
+        genes = pd.read_csv(folder / "markers_top.csv", usecols=["gene"])["gene"].astype(str)
+    except (ValueError, OSError):
+        return {}
+    genes = [g for g in genes if not is_control_probe(g)]
+    return {symbol_for(g): g for g in genes} | {g.upper(): g for g in genes}
+
+
+def _there(gene: str, tested: dict[str, str]) -> str | None:
+    """The marker table's name for a gene of the list, which may call it by another: HER2 is ERBB2. None when it has no row."""
+    return tested.get(gene.upper()) or tested.get(symbol_for(gene) or gene.upper())
+
+
+def _gene_lists(folder: Path, found: dict) -> dict[Path, str]:
+    """The files that could say which genes were measured, and what each holds, when the folder has no panel.parquet.
+    Which of them does is for the biologist to say: a list of favourite genes looks the same."""
+    out: dict[Path, str] = {}
+    if (folder / "panel.parquet").is_file():
+        return out
+    tested = _tested(folder)
+    for p in (p for p, m in found.items() if m is None and p.stat().st_size < 5_000_000):      # not a table of cells
+        try:
+            text = p.read_text(encoding="utf-8-sig")
+            genes, listed = panel_audit.read_genes(text), {_there(g, tested) for g in panel_audit.read_panel(text)["gene"]} - {None}
+        except (ValueError, OSError, csv.Error):
+            continue
+        if (listed if tested else any(map(symbol_for, genes))):
+            out[p] = f"{p.name}: {len(genes)} genes"
+            if without := sorted({*tested.values()} - listed):
+                out[p] += (f", but {len(without)} of the genes in markers_top.csv {'is' if len(without) == 1 else 'are'} not among them, "
+                           f"such as {without[0]}")
+    return out
+
+
+def _set_panel(store: Study, file: Path, said: str) -> None:
+    """The list that the biologist chose becomes the study's panel, and the manifest keeps what was said. A gene goes by its name
+    in the results. One that jazzPanda has no row for was left out of the analysis: to say that it gave no signal would be false."""
+    text, tested = file.read_text(encoding="utf-8-sig"), _tested(store.inputs)
+    panel, there = panel_audit.read_panel(text), {g: _there(g, tested) for g in panel_audit.read_genes(text) if tested}
+    out = panel["gene"].isin([g for g, name in there.items() if not name])
+    panel["gene"] = [there.get(g) or g for g in panel["gene"]]
+    for name in ("panel.parquet", "left_out.csv"):
+        (store.inputs / name).unlink(missing_ok=True)          # never through a link into the biologist's own folder
+    panel[~out].drop_duplicates("gene").to_parquet(store.inputs / "panel.parquet", index=False)
+    if out.any():
+        panel[out].assign(why="was measured, but has no row in markers_top.csv").to_csv(store.inputs / "left_out.csv", index=False)
+    _write_manifest(store, _state(store.manifest, {intake.MEASURED_SET: said}))
 
 
 def _write_manifest(store: Study, man: dict) -> None:
@@ -377,28 +404,50 @@ def _state(man: dict, fields: dict[str, str]) -> dict:
     return {**man, **keys, "stated": sorted({*(man.get("stated") or ()), *keys})}
 
 
-def _apply(store: Study, draft: intake.Draft, answers: dict[str, str]) -> bool:
-    """The biologist's answers, validated by the draft, written to the staged manifest."""
-    stated, ok = {}, True
+def _apply(store: Study, draft: intake.Draft, answers: dict[str, str]) -> list[str]:
+    """The biologist's answers, validated by the draft, written to the staged manifest. Gives why one was not taken."""
+    stated, unsaid, refused = {}, set(), []
     for field, value in answers.items():
-        many = field in intake.BACKGROUND[1:]  # list-valued: comma-separated entries
+        many = field in ("papers_of_interest", "expected_cell_types")      # a convention is a sentence, commas and all
         try:
             for v in (value.split(",") if many else [value]):
                 if v.strip():
                     draft = draft.stated(field, v)
         except (ValueError, UndeclaredClustering) as exc:
-            st.error(f"{field}: {exc}")
-            ok = False
+            refused.append(f"{field}: {exc}")
             continue
         if value.strip() and field not in intake.BACKGROUND:
-            stated[field] = draft.condition(field).value
-    man = {**store.manifest, "background": draft.background.to_manifest()}
+            if (said := draft.condition(field)).known:
+                stated[field] = said.value
+            else:                          # "unknown" was typed, and takes back what was said before
+                unsaid.add(_KEY_OF.get(field, field))
+    man = {k: v for k, v in store.manifest.items() if k not in unsaid} | {"background": draft.background.to_manifest()}
+    man["stated"] = [k for k in man.get("stated") or () if k not in unsaid]
     if "tissue" in stated:                 # a re-stated tissue drops the old ontology id
         gone = ("tissue_id", "tissue_label")
         man = {k: v for k, v in man.items() if k not in gone}
         man["stated"] = [k for k in man.get("stated") or () if k not in gone]
     _write_manifest(store, _state(man, stated))
-    return ok
+    if said := answers.get("lab_conventions", "").strip():
+        refused += _keep_convention(store, said)
+    return refused
+
+
+def _keep_convention(store: Study, said: str) -> list[str]:
+    """A convention of the lab is a lab note of this study too: recalled where it applies, and a person can widen it."""
+    from panoscope.agent import memory
+    from panoscope.agent.tools import memory_base_dir
+    from panoscope.knowledge.levels import draft_memory
+
+    base = memory_base_dir()
+    if any(n.claim == said for n in memory.notes_in_study(store.id, base)):
+        return []
+    try:
+        new = draft_memory(said, study=store, base_dir=base).draft
+    except ValueError as exc:
+        return [f"lab_conventions: {exc}"]
+    memory.save_draft(new, attributed_to=cfg.actor(), trigger="manual_add", base_dir=base)
+    return []
 
 
 def _render_tissue_id(store: Study) -> None:
@@ -438,163 +487,121 @@ def _build(store: Study) -> None:
             pipeline_run.run(store.id)
     except Exception as exc:  # noqa: BLE001 - a blocked build is shown, never a traceback
         state.apply_session_study()
-        st.error(str(exc))
+        st.error(raw_folder.coded(store, str(exc)))
         return
     study_mod.clear_cache()
+    st.cache_data.clear()                      # the pages may have shown this study before it had its results
     state.open_study(store)
     st.session_state["ob_corpus"] = store.id   # next: offer the literature corpus
     st.rerun()
 
 
-# Background corpus builds, by study id: they outlive the page that started them.
-_JOBS: dict[str, dict] = {}
-
-
-def _start_corpus(store: Study) -> None:
-    """Build (resuming) the study's corpus on a thread; progress lands in ``_JOBS``."""
-    from panoscope.corpus import build as corpus_build
-    from panoscope.corpus.read import Receipt
-
-    job = _JOBS[store.id] = {"at": (0, 1, "starting"), "done": False, "error": ""}
-
-    def work() -> None:
-        receipt = Receipt()
-        try:
-            corpus_build.build(store, today=date.today(), receipt=receipt, resume=True,
-                               progress=lambda i, n, line: job.update(at=(i, n, line)))
-            corpus_build.refresh_notes(store)
-            job["at"] = (1, 1, receipt.text)
-        except Exception as exc:  # noqa: BLE001 - shown on the page, never a dead thread
-            job["error"] = str(exc)
-        finally:
-            job["done"] = True
-
-    threading.Thread(target=work, daemon=True).start()
-
-
-@st.fragment(run_every=2)
-def _corpus_progress(sid: str) -> None:
-    job = _JOBS[sid]
-    i, n, line = job["at"]
-    if job["error"]:
-        st.error(job["error"])
-    elif job["done"]:
-        st.success(f"Corpus built. {line}")
-    else:
-        st.progress(i / max(n, 1), text=f"[{i}/{n}] {line}")
-
-
-def _corpus_refusal(store: Study) -> str:
-    """Why the corpus cannot be built for this study now, or "" (the build's own checks)."""
-    from panoscope.corpus.store import CorpusUnavailable
-    from panoscope.corpus.window import context_for
-
+def _render_proposal_step(store: Study) -> None:
+    """After Build: the model's cell-type proposal, asked for by name (a build never
+    calls a model). Each proposal stays one tap behind the evidence on Markers."""
     if not agent_loop.has_model_key():
-        return ("corpus build refused: no model key (set ANTHROPIC_API_KEY to your own "
-                "API key; see docs/llm-access.md)")
-    try:
-        context_for(store)
-    except CorpusUnavailable as exc:
-        return str(exc)
-    return ""
+        return
+    if st.button("Propose cell types with the model", key="ob_propose"):
+        from panoscope.agents.models import OverBudget
+        from panoscope.pipeline.stages import annotate
+
+        with st.spinner("Proposing cell types…"):
+            try:
+                st.session_state["ob_proposed"] = len(annotate.propose(store.id))
+            except OverBudget as exc:
+                st.error(f"Stopped: {exc}")
+        study_mod.clear_cache()
+    if (n := st.session_state.get("ob_proposed")) is not None:
+        st.caption(f"Clusters with a proposal: {n}. Each is yours to accept or replace.")
 
 
-def _render_corpus_exchange() -> None:
-    """The primary path: export a brief for the biologist's own LLM, then import its file."""
-    from panoscope.corpus import build as corpus_build
-    from panoscope.corpus.brief import write
-    from panoscope.corpus.exchange import import_file
-    from panoscope.corpus.store import CorpusUnavailable
-
-    store = cfg.current_study()
-    st.caption("Build it in your own LLM: export the brief, run it in any client with "
-               "literature tools, then import the file it writes. Panoscope re-fetches every "
-               "paper and checks every quote itself.")
-    if st.button("Export brief for your own LLM", key="ob_corpus_brief", type="primary"):
-        try:
-            with st.spinner("Looking up the vocabulary (HGNC, MeSH)"):
-                st.session_state["ob_brief_dir"] = str(write(store))
-        except CorpusUnavailable as exc:
-            st.error(str(exc))
-    if out := st.session_state.get("ob_brief_dir"):
-        st.success(f"Brief written to {out}. Paste BRIEF.md into your LLM client.")
-    path = st.text_input("Corpus file from your LLM", key="ob_corpus_file",
-                         placeholder="/path/to/corpus.jsonl")
-    if st.button("Import corpus file", key="ob_corpus_import", disabled=not path.strip()):
-        try:
-            _, receipt = import_file(store, Path(path.strip()).expanduser(), today=date.today())
-            corpus_build.refresh_notes(store)
-            st.session_state["ob_corpus_receipt"] = receipt
-        except (CorpusUnavailable, OSError) as exc:     # refused, or no such file
-            st.error(str(exc))
-    if receipt := st.session_state.get("ob_corpus_receipt"):
-        st.code("\n".join(receipt), language=None)
-
-
-def _render_corpus_step(sid: str) -> None:
-    """After Build: offer the literature corpus. Skipped, notes read "cannot settle"."""
-    from panoscope.corpus import build as corpus_build
-
-    st.markdown(f"**Literature corpus** · {corpus_build.header(sid)}")
-    _render_corpus_exchange()
-    st.caption("Or build it here through the Anthropic API with your own key:")
-    job = _JOBS.get(sid)
-    if job is not None:
-        _corpus_progress(sid)
-    if job is None or job["error"]:            # not started, or failed: offer it (again)
-        if refused := _corpus_refusal(cfg.current_study()):
-            st.caption(f"{refused}. Notes read \"{corpus_build.NOT_BUILT}\".")
-        elif st.button("Build literature corpus", key="ob_corpus_build"):
-            _start_corpus(cfg.current_study())
-            st.rerun()
-    if job is None or not job["done"]:
-        st.caption("You can start annotating now; until the corpus is built, notes read "
-                   f"\"{corpus_build.NOT_BUILT}\". A running build keeps going.")
+def _render_corpus_step() -> None:
+    """After Build: offer the study's papers. Skipped, notes read "cannot settle"."""
+    running = papers.render(cfg.current_study())
+    st.caption("You can start annotating now. The Summary keeps this page, under Papers."
+               + (" A running build keeps going." if running else ""))
+    _render_proposal_step(cfg.current_study())
     if st.button("Start annotation  →", key="ob_corpus_skip"):
         st.session_state.pop("ob_corpus", None)
+        st.session_state.pop("ob_proposed", None)
         study_mod.clear_cache()
         st.cache_data.clear()
         _nav(nav.SUMMARY_PAGE)
 
 
 def _render_folder_intake() -> None:
-    """§6.4: read the folder, show the checklist, ask only what is missing, build."""
-    if sid := st.session_state.get("ob_corpus"):
-        _render_corpus_step(sid)
+    """§6.4: read the folder. Raw data is converted first; results are linked as they are."""
+    if st.session_state.get("ob_corpus") == cfg.current_study().id:      # not after another study was opened
+        _render_corpus_step()
         return
-    path = st.text_input("Results folder", key="ob_folder",
+    path = st.text_input("Results folder, or a folder of raw data", key="ob_folder",
                          placeholder="/path/to/your/results")
     folder = Path(path).expanduser() if path.strip() else None
-    if folder is None:
-        return
-    if not folder.is_dir():
+    if folder is not None and not folder.is_dir():
         st.error(f"{folder} is not a folder.")
         return
-    for p, m in sorted(methods.recognise_inputs(folder).items()):
+    if folder is None or raw_folder.is_raw(folder):
+        if store := raw_folder.render(folder):
+            _finish(store)
+        return
+    found = methods.recognise_inputs(folder)
+    lists = _gene_lists(folder, found)
+    for p, m in sorted(found.items()):
         st.markdown(f"- `{p.name}`: " + (f"{m.display_name} ({m.workflow})" if m
-                                         else "not recognised by any registered method"))
-    store = _stage(folder)
-    if not store.platform:
-        choice = st.selectbox("Platform (blocks the study until declared)", platforms.names(),
-                              index=None, key="ob_platform")
+                                         else "not recognised by any registered method" + ", but it lists genes" * (p in lists)))
+    try:
+        store = _stage(folder)
+        notes = name_clusters(store)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    for said in filter(None, (called(store.cluster_names), *notes)):
+        st.caption(said)
+    if platforms.id_of(store.platform or "") not in platforms.names():
+        title = {n: platforms.get(n).title for n in platforms.names()}
+        if store.platform:
+            st.warning(f"This study is said to come from “{store.platform}”. Finished tables are read for RNA that was measured with "
+                       f"{', '.join(title.values())}. If it was one of these, choose it here. If not, load the folder of raw data first, "
+                       "then add this result to that study.")
+        choice = st.selectbox("Platform (blocks the study until declared)", title, index=None, key="ob_platform", format_func=title.get,
+                              help="Not in the list? Load the folder of raw data first, then add this result to that study.")
         if choice:
-            _write_manifest(store, _state(store.manifest, {"assay": choice}))
+            _write_manifest(store, _state(store.manifest, {"assay": title[choice]}))
             st.rerun()
         return
-    draft = intake.derive(platforms.for_study(store), store)
-    st.code(draft.checklist().render(), language=None)
+    _finish(store, lists)
 
+
+def _finish(store: Study, lists: dict[Path, str] | None = None) -> None:
+    """Show the checklist, ask only what is missing, build. Both kinds of folder end here."""
+    try:
+        draft = intake.derive(platforms.for_study(store), store)
+    except UnreadableStoreFile as exc:
+        st.error(f"{exc} Replace it in your folder, then open the folder again.")
+        return
+    st.code(raw_folder.coded(store, draft.checklist().render()), language=None, wrap_lines=True)      # what to add must not run off the edge
+    if lists and (left := store.left_out):
+        st.caption(f"{len(left)} of the genes that were measured {'has' if len(left) == 1 else 'have'} no row in markers_top.csv, so "
+                   f"{'it counts' if len(left) == 1 else 'they count'} as left out of the analysis.")
+
+    for said in st.session_state.pop("ob_refused", ()):
+        st.error(said)
     with st.form("ob_intake", clear_on_submit=True):
+        panel = st.selectbox("Which file lists every gene that was measured?", lists, index=None, key="ob_panel",
+                             format_func=lists.get, placeholder=draft.measured_from or "Choose a file") if lists else None
         answers = {f: st.text_input(f, key=f"ob_f_{f}")
                    for f in intake.ITEMS[1:] if draft.status(f) is not intake.Status.KNOWN}
         answers |= {f: st.text_input(f"{f} (optional)", key=f"ob_f_{f}")
                     for f in intake.BACKGROUND}
-        if st.form_submit_button("Apply", key="ob_apply") and _apply(store, draft, answers):
-            st.rerun()
+        if st.form_submit_button("Apply", key="ob_apply"):
+            if panel:
+                _set_panel(store, panel, lists[panel])
+            st.session_state["ob_refused"] = _apply(store, draft, answers)
+            st.rerun()                                     # also when one was refused: the others were taken, and have to show it
     if store.tissue:
         _render_tissue_id(store)
     if not agent_loop.has_model_key():
-        st.caption("no proposal: no model key. Every cluster opens not yet called, yours to call.")
+        st.caption("no proposal: no model key." + (" Every cluster opens not yet called, yours to call." if not store.unit_labels else ""))
     if draft.missing:
         st.warning("Blocked until declared: " + ", ".join(draft.missing))
     elif st.button("Build  →", key="ob_build", type="primary"):
@@ -610,7 +617,8 @@ def render_upload() -> None:
             """
 <div class="pano-ob">
   <h2 class="pano-ob-h2">Bring your own results</h2>
-  <p class="pano-ob-sub">Point Panoscope at the folder holding your panel and method results. It reads what
+  <p class="pano-ob-sub">Point Panoscope at the folder holding your method results and the list of the genes that were
+  measured (the panel file from 10x, or one gene a line), or at a folder of raw data from any platform. It reads what
   is there, asks only about what is missing, and builds the interpretation; you review it.</p>
 </div>
 """,
@@ -618,54 +626,44 @@ def render_upload() -> None:
         )
         _render_folder_intake()
 
-        # Tissue is read from the dataset (grounded) — the agent reasons within it and
-        # prefers tissue-relevant literature (a real cross-tissue paper is still fine).
-        tissue = _detected_tissue()
-        if tissue:
-            st.markdown(
-                '<div class="pano-ob-card-h" style="margin-top:1.4rem;">Detected from your dataset</div>'
-                f'<div class="pano-ob-detected">🧬 {html.escape(tissue)}</div>'
-                '<div class="pano-ob-card-d">Read from your data. Panoscope reasons within this tissue and '
-                "prefers tissue-relevant papers; a real cross-tissue reference is still valid.</div>",
-                unsafe_allow_html=True,
-            )
-
         # Optional personal sub-focus — sharpens WHICH real paper is cited, saved locally.
         st.markdown(
             '<div class="pano-ob-card-h" style="margin-top:1.2rem;">Anything more specific? '
             '<span style="color:var(--faint);font-weight:400;">· optional</span></div>'
             '<div class="pano-ob-card-d">One line about your angle — a subtype, a program, a marker you '
-            "care about. It sharpens which real paper gets cited, on top of the tissue above. "
-            "<b>Saved locally on your machine; never uploaded.</b></div>",
+            "care about. It sharpens which real paper gets cited. <b>Saved on this machine. It is sent to a model only "
+            "when you ask one to propose cell types or to write notes.</b></div>",
             unsafe_allow_html=True,
         )
         with st.container(key="pano_ob_profile"):
-            interest = st.text_area(
+            st.text_area(
                 "research focus",
                 value=agent_profile.load(),
                 key="ob_profile",
+                on_change=lambda: agent_profile.save(st.session_state["ob_profile"]),
                 label_visibility="collapsed",
                 placeholder="e.g. CAF heterogeneity, HER2+ subtypes, spatial immunology",
                 height=72,
             )
 
         st.markdown(
-            '<div class="pano-ob-note"><b>Runs on precomputed jazzPanda output.</b> No live jazzPanda '
-            "run, so the demo is deterministic and every number on screen has a checkable source.</div>",
+            '<div class="pano-ob-note"><b>No method is run here.</b> Panoscope reads results that were made '
+            "elsewhere, so every number on screen has a checkable source.</div>",
             unsafe_allow_html=True,
         )
 
-        col, _sp = st.columns([1, 2])
-        with col:
-            with st.container(key="pano_ob_cta"):
+        analyze, demo = False, layout.root_of(cfg.BUNDLED_DEMO_ID)
+        if demo:
+            col, _sp = st.columns([1, 2])
+            with col, st.container(key="pano_ob_cta"):
                 analyze = st.button("Explore the demo  →", width="stretch", key="ob_analyze")
+        else:
+            st.caption("The demo study is not on this computer. It comes with the source code, not with the installed package.")
         with st.container(key="pano_ob_skip"):
             skip = st.button("← back", key="ob_back")
 
         if skip:
             _nav("welcome")
         if analyze:
-            agent_profile.save(interest)
-            state.open_study(None)
-            _run_progress()
+            state.open_study(Study(cfg.BUNDLED_DEMO_ID, demo))
             _nav("summary")   # enter the dashboard

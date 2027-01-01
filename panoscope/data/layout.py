@@ -66,6 +66,18 @@ def user_data_root() -> Path:
     return Path(env or Path.home() / ".panoscope" / "data").expanduser().resolve()
 
 
+def known_studies() -> tuple[tuple[Path, str], ...]:
+    """(data root, study id) of every study in the usual place, then of those built from somebody's own files.
+    The answer does not depend on which study is open."""
+    usual = _resolve_cached(None, os.getenv(ENV_DATA_ROOT), os.getcwd())
+    return tuple((r, sid) for r in dict.fromkeys((usual, user_data_root())) for sid in available_studies(r))
+
+
+def root_of(study_id: str) -> Optional[Path]:
+    """The data root that holds a study, looking in the usual place first."""
+    return next((r for r, sid in known_studies() if sid == study_id), None)
+
+
 def clear_cache() -> None:
     """Forget memoized resolutions. Tests that change cwd or env must call this."""
     _resolve_cached.cache_clear()

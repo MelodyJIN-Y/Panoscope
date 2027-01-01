@@ -49,7 +49,7 @@ aliases = ["A07"]
 [[req]]
 id      = "ARCH-9.5-04"
 source  = "ARCH 9.5 / 7.5; CLAUDE.md Data | IMPLEMENTATION.md §2.2"
-text    = "Detectability is a second gene frame: on-panel gene with no usable signal is not admitted (49/280 demo)"
+text    = "Detectability is a second gene frame: a panel gene that jazzPanda gave to no cluster is not admitted (49/280 demo). It was measured, and no sentence, row or export says that it was not"
 aliases = ["A08", "IMPL-07"]
 
 [[req]]
@@ -67,7 +67,7 @@ aliases = ["A10"]
 [[req]]
 id      = "ARCH-9.5-06"
 source  = "ARCH 9.5 table"
-text    = "Differential abundance with n=2 is UNDERPOWERED at the UNIT level, not item"
+text    = "A change in how common a cell type is, compared between fewer than three donors a side, is UNDERPOWERED as a whole comparison and gives no number"
 aliases = ["A11"]
 
 [[req]]
@@ -91,7 +91,7 @@ aliases = ["A14"]
 [[req]]
 id      = "ARCH-11-01"
 source  = "ARCH 11 Grounding gate"
-text    = "A cited claim must have been in the packed context for that turn, not merely exist"
+text    = "A lab note can be cited only after it was looked up in this conversation. That it exists is not enough. A quote or a test result can be cited whenever a case of this study holds it, also one from an earlier conversation"
 aliases = ["A15"]
 
 [[req]]
@@ -162,7 +162,7 @@ aliases = ["A26", "IMPL-51"]
 
 [[req]]
 id      = "CLAUDE-ST-01"
-source  = "CLAUDE.md Structure; ARCH 4.1/9.4 | IMPLEMENTATION.md §3 invariant"
+source  = "CLAUDE.md Structure; ARCH 4.1/9.4 | IMPLEMENTATION.md §3"
 text    = "Every method declares does_not_measure and assumptions (mandatory, non-empty)"
 aliases = ["A27", "IMPL-23"]
 
@@ -175,13 +175,13 @@ aliases = ["A28"]
 [[req]]
 id      = "CLAUDE-ST-02"
 source  = "CLAUDE.md Structure"
-text    = "Each workflow has skills/<workflow>/SKILL.md: marker, enrichment, de-interpretation"
+text    = "Each analysis has skills/<analysis>/SKILL.md and each method skills/<analysis>/<method>/SKILL.md, and a case reads those of its own analysis"
 aliases = ["A29"]
 
 [[req]]
 id      = "ARCH-9.4-01"
-source  = "ARCH 9.4 | IMPLEMENTATION.md §3 invariant"
-text    = "Rubric divergence invariant: spatial rubric and mean-expression rubric give different bands on high-FC/low-localisation case"
+source  = "ARCH 9.4 | IMPLEMENTATION.md §3"
+text    = "Only jazzPanda's markers carry a band. Another method's markers are shown and compared with them, never banded. So a gene with a high fold change in a cluster where its transcripts do not sit reads as differ as expected, with the reason. A gene that jazzPanda gave to no cluster reads as not comparable"
 aliases = ["A30", "IMPL-22"]
 
 [[req]]
@@ -205,10 +205,8 @@ aliases = ["A33"]
 [[req]]
 id      = "ARCH-5.1-02"
 source  = "ARCH 5.1"
-text    = "SpatialData .zarr reader behind panoscope[spatial], validated against tidy adapter"
+text    = "A person's own SpatialData store loads without AI, and gives the same cells, counts, genes, samples and clusters as the tidy files of the study that it was written from"
 aliases = ["A34"]
-status  = "deferred"
-reason  = "ARCH §5.1 puts the SpatialData reader off the critical path; the tidy adapter is the reader of record until it lands (test plan Stage 8)"
 
 [[req]]
 id      = "ARCH-5.2-01"
@@ -219,7 +217,7 @@ aliases = ["A35"]
 [[req]]
 id      = "ARCH-5.2-02"
 source  = "ARCH 5.2"
-text    = "Export exception: confirmed calls written back as obs column on export, never into the store"
+text    = "The calls a person confirmed can be taken out for each cell, as a file for squidpy or napari, and are never written into the store"
 aliases = ["A36"]
 
 [[req]]
@@ -231,7 +229,7 @@ aliases = ["A37", "IMPL-18"]
 [[req]]
 id      = "ARCH-5.3-02"
 source  = "ARCH 5.3"
-text    = "Scope hierarchy sample<dataset<study<lab; transfer check not invoked for sample, fires for study, hard for lab"
+text    = "A note holds for its own study until a person raises it to a project, the lab, or other labs. At home nothing is compared. In any other study another tissue, species or assay stops it, a condition that was not recorded is named and no agent may then use the note, and any other difference is said with it (docs/memory-design.md §4, §9)"
 aliases = ["A38"]
 
 [[req]]
@@ -249,13 +247,13 @@ aliases = ["A40"]
 [[req]]
 id      = "ARCH-6.2-02"
 source  = "ARCH 6.2"
-text    = "inferred only via biologist confirming a model proposal; a proposal cannot be stored as a condition"
+text    = "inferred only via a person confirming a proposal, the Data Converter's included; an unconfirmed proposal cannot be stored as a condition"
 aliases = ["A41"]
 
 [[req]]
 id      = "ARCH-6.2-03"
 source  = "ARCH 6.2/6.3"
-text    = "unknown is first-class and propagates; a check reading unknown returns cannot-be-settled naming the field"
+text    = "unknown is first-class and propagates; what reads an unknown condition says it cannot tell, and names the condition"
 aliases = ["A42"]
 
 [[req]]
@@ -272,14 +270,34 @@ aliases = ["A44", "IMPL-15"]
 
 [[req]]
 id      = "ARCH-6.3-04"
-source  = "ARCH 6.3 | IMPLEMENTATION.md §2.2 (Phase 0 amendment)"
+source  = "ARCH 6.3 | IMPLEMENTATION.md §2.2"
 text    = "Missing annotation label set is the starting state, not a blocker; review opens on annotation"
 aliases = ["A45", "IMPL-08"]
 
 [[req]]
+id      = "ARCH-6.3-06"
+source  = "ARCH 6.3"
+text    = "Whatever a file calls a cluster, its ID in the study is c and a number, so that every sentence, link and check finds it. A name in words becomes the cluster's supplied call, hidden until somebody asks for it; the files of the biologist and of a signed package stay as they are"
+
+[[req]]
+id      = "ARCH-6.3-07"
+source  = "ARCH 6.3"
+text    = "The files of one study call a cluster by the same name. A table or result that says c1, where c1 is an ID that a name in words was given here, is refused; a signed package that is added later is read by the study's IDs and says so. Tables that have no cluster in common are refused, and a result for a cluster that no page shows is named"
+
+[[req]]
+id      = "ARCH-6.3-08"
+source  = "ARCH 6.3"
+text    = "A table that the biologist replaced or took away is read again whatever its date, and the next build leaves nothing of the old one. Their own folder, and what a person put into the study, are never touched"
+
+[[req]]
+id      = "ARCH-6.3-05"
+source  = "ARCH 6.3"
+text    = "The measured set comes from a file and is never typed. Without a panel.parquet, the biologist says which file lists every gene that was measured, shown by its name and its number of genes, controls not counted; code never picks one. A gene on that list with no row in jazzPanda's table counts as left out of the analysis"
+
+[[req]]
 id      = "ARCH-6.4-01"
 source  = "ARCH 6.4; CLAUDE.md"
-text    = "Intake reads everything derivable first (zero questions for on-disk facts), then checklist, then chat only on ticked/blocking; stop early"
+text    = "Intake reads everything derivable first and shows each value it found for a person to confirm; it asks without a suggestion only where no file says; stop early"
 aliases = ["A46"]
 
 [[req]]
@@ -291,13 +309,13 @@ aliases = ["A47"]
 [[req]]
 id      = "ARCH-6.4-03"
 source  = "ARCH 6.4"
-text    = "Lab conventions/caveats stored as lab-scoped claims at setup"
+text    = "A lab convention given at setup becomes a note of that study, which the agents can recall and a person can raise to the lab (docs/memory-design.md §4: knowledge starts at the narrowest level)"
 aliases = ["A48"]
 
 [[req]]
 id      = "ARCH-6.5-01"
 source  = "ARCH 6.5"
-text    = "Skill path: grounding checker shipped as executable in skill folder; study artifact carries its verdicts + provider/route/model/queried_at"
+text    = "What a biologist's own AI brings back is checked when it is imported, not in that client: every identifier is looked up, every quote is compared word for word, and what fails is left out and listed. The version held names the model, the provider, the client and the date (IMPLEMENTATION.md §6.1). This covers papers only. The marker and gene-set skills have no checker outside the app and are not meant to be used there"
 aliases = ["A49"]
 
 [[req]]
@@ -309,13 +327,13 @@ aliases = ["A50"]
 [[req]]
 id      = "ARCH-7.3-01"
 source  = "ARCH 7.3 | implementation_plan.md P2.3"
-text    = "Missing reference node reads 'not in reference data', never 'does not exist'"
+text    = "Missing reference node reads 'not in reference data', never 'does not exist'; the same type in another spelling finds its list, and a call without a list is said to have none, never to lack its markers"
 aliases = ["A51", "PLAN-10"]
 
 [[req]]
 id      = "ARCH-7.5-01"
 source  = "ARCH 7.5"
-text    = "evaluability applies to every claim class; transfer_check only to manifest-sourced claims; curated/literature get provenance stamp"
+text    = "Every claim class is checked for what the panel could show; lab notes run evaluability on the genes they rest on and compare the study's conditions, manifest claims use transfer_check; curated and literature claims get a provenance stamp"
 aliases = ["A52"]
 
 [[req]]
@@ -327,16 +345,14 @@ aliases = ["A53"]
 [[req]]
 id      = "ARCH-7.5-03"
 source  = "ARCH 7.5; 15; CLAUDE.md"
-text    = "Never report '% conditional' as a result; class-level constants rendered once as a banner"
+text    = "Never report '% conditional' as a result. The banner for what all claims of a class share is CORP-A8"
 aliases = ["A54"]
 
 [[req]]
 id      = "ARCH-7.5-04"
 source  = "ARCH 7.5; 20.5"
-text    = "Demotion floor: show band stability as claim store grows (10/100/1000) or adopt one-demotion-per-condition-class"
+text    = "The band and the re-check flag that the build sets do not move however many claims it reads: 10, 100 or 1000, half of them conditional. A biologist's own label shows its own band"
 aliases = ["A55"]
-status  = "decision"
-reason  = "open decision ARCH §20.5: show band stability as the claim store grows, or adopt one demotion per condition class (test plan Stage 8)"
 
 [[req]]
 id      = "ARCH-10.3-01"
@@ -353,7 +369,7 @@ aliases = ["A57"]
 [[req]]
 id      = "ARCH-8.1-02"
 source  = "ARCH 8.1 | implementation_plan.md P3.2 / D2"
-text    = "Scope = reference walk + each cluster's top ~10 markers; top-up writes a new corpus version"
+text    = "Papers are collected in full for the reference markers of the candidate cell types and each cluster's ten strongest genes, and lightly for the rest of the panel. More genes can be added later, as a new version, and the older version is kept (docs/harness-design.md §13)"
 aliases = ["A58", "PLAN-15"]
 
 [[req]]
@@ -389,7 +405,7 @@ aliases = ["A63", "CORP-A13"]
 [[req]]
 id      = "ARCH-9.6-01"
 source  = "ARCH 9.6"
-text    = "Rival test per task kind; comparison rivals come from the data; honest failure names what cannot be settled"
+text    = "Each analysis names the other explanations of its result, and the approved test for each one that has a test. For conditions the tests read the study's own donors and cell counts. A test that cannot tell names what is missing. An explanation without a test is shown as one for papers, or as one that nothing here can settle"
 aliases = ["A64"]
 
 [[req]]
@@ -407,13 +423,13 @@ aliases = ["A66"]
 [[req]]
 id      = "ARCH-9.7.3-01"
 source  = "ARCH 9.7.3"
-text    = "DE composition vs expression from cluster abundances"
+text    = "For a change between conditions, the approved test composition_shift asks whether a change in the mixture of cells could explain it, from each donor's own cell counts"
 aliases = ["A67"]
 
 [[req]]
 id      = "ARCH-9.7.4-01"
 source  = "ARCH 9.7.4; 13.6"
-text    = "Cross-method coherence (FC vs spatial coef) and a cross-method plot"
+text    = "Where a cluster has both jazzPanda's spatial coefficient and another method's effect for the same genes, one figure sets them against each other, as the methods gave them. A gene with a result and no coefficient there is named beside the figure"
 aliases = ["A68"]
 
 [[req]]
@@ -443,13 +459,13 @@ aliases = ["A72", "IMPL-28"]
 [[req]]
 id      = "ARCH-9.11-02"
 source  = "ARCH 9.11"
-text    = "Output four buckets: checkable, agreed, disagreed unexpectedly, not checkable with results provided"
+text    = "Several methods on one question: agree, differ as expected and why, conflict, or not comparable and who could not speak. Agreement is never called proof"
 aliases = ["A73"]
 
 [[req]]
 id      = "ARCH-9.12-01"
 source  = "ARCH 9.12"
-text    = "Downstream propagation: a flagged call carries its flag into every dependent result ('4 downstream results depend on a call I flagged')"
+text    = "Downstream propagation: a result that rests on cell-type calls names the flagged and the undecided ones, on its page and in its report; it is never re-scored for them"
 aliases = ["A74"]
 
 [[req]]
@@ -479,7 +495,7 @@ aliases = ["A78"]
 [[req]]
 id      = "ARCH-10.4-02"
 source  = "ARCH 10.4"
-text    = "Retrieval: traversal depth<=2, hybrid BM25+dense RRF, relevance floor ('no support found'), pack under budget, per-turn log"
+text    = "Retrieval: a word match over the study's own papers, at most eight returned; a word searched for to its end in vain reads as thin literature, an unfinished search does not; each search is kept in the case with what it returned"
 aliases = ["A79"]
 
 [[req]]
@@ -491,19 +507,19 @@ aliases = ["A80"]
 [[req]]
 id      = "ARCH-10.5-02"
 source  = "ARCH 10.5"
-text    = "No LLM dedupe, background consolidation or auto-editing; contradicted lab claims flagged, never auto-invalidated; supersession only by owner"
+text    = "Only a person, by name, may link, generalise, narrow, retire or promote a note, one proposal at a time, and the originals are never edited (docs/memory-design.md §6). A note that this study's measurement contradicts says so beside it, and nothing is withdrawn because of it"
 aliases = ["A81"]
 
 [[req]]
 id      = "ARCH-10.6-01"
 source  = "ARCH 10.6"
-text    = "Lab claims one JSON file per claim in git; never rewritten"
+text    = "Each lab note is one JSON file, kept on this computer and out of this project's git. A join or a promotion writes a new file that names its sources, and the originals stay byte for byte"
 aliases = ["A82"]
 
 [[req]]
 id      = "ARCH-10.6-02"
 source  = "ARCH 10.6"
-text    = "Two append-only logs: usage and disagreement events"
+text    = "Two records that are only added to: what became of each note from another study when a call was made, and whether the conversation or a page had shown it before the call (docs/memory-design.md §7); and the signed case, which names the paper a call went against and the version of the papers"
 aliases = ["A83"]
 
 [[req]]
@@ -515,7 +531,7 @@ aliases = ["A84", "UI-62"]
 [[req]]
 id      = "CLAUDE-MEM-02"
 source  = "CLAUDE.md Memory | implementation_plan.md P4.3 / §5.3"
-text    = "Capture at override asks scope and basis in two taps, not a form"
+text    = "Capture at override asks what the call rests on, not a form; the call holds for its cluster, and widening it is a separate step under Lab notes"
 aliases = ["A85", "PLAN-22"]
 
 [[req]]
@@ -526,11 +542,9 @@ aliases = ["A86"]
 
 [[req]]
 id      = "ARCH-11-02"
-source  = "ARCH 11"
-text    = "Answer policy (strict/balanced/permissive) travels separately so same context can be replayed"
+source  = "ARCH 11; docs/harness-design.md 10"
+text    = "The same question can be put again with one part left out, and every run says which part was missing. This replaces the answer policy (strict, balanced, permissive)"
 aliases = ["A87"]
-status  = "decision"
-reason  = "no answer-policy object is built; whether policy travels apart from context for replay is open (test plan 6b, A87)"
 
 [[req]]
 id      = "ARCH-11.1-01"
@@ -553,13 +567,13 @@ aliases = ["A90"]
 [[req]]
 id      = "ARCH-11.2-02"
 source  = "ARCH 11.2; llm-access §5 P0"
-text    = "Prompt caching mandatory (1h TTL elicitation, 5m autonomous) + usage receipt"
+text    = "Every request of a version 3 agent asks for prompt caching, with the parts that do not change first, and its tokens, cache reads and cost are recorded. The cache lasts five minutes; the one-hour cache for slow conversations is not used. The two older clients do not cache: the one that proposes cell types and writes the notes of a build, and the one that reads papers"
 aliases = ["A91"]
 
 [[req]]
 id      = "ARCH-11.2-03"
 source  = "ARCH 11.2; llm-access §5 P0/P1"
-text    = "Configurable client: ANTHROPIC_BASE_URL honoured + one OpenAI-compatible adapter behind PANOSCOPE_PROVIDER (anthropic|openai_compatible|vertex|bedrock|local)"
+text    = "Each agent's model is a setting. A bare name is Anthropic's, through ANTHROPIC_BASE_URL when a gateway is set. `provider:name` is any other provider LangChain supports, once its package is installed, and then no Anthropic key is asked for. A model without a price in the settings is refused, because the spending limit could not hold for it. The older client, which reads papers and helps to build a study, is Anthropic's only"
 aliases = ["A92"]
 
 [[req]]
@@ -586,7 +600,7 @@ source  = "llm-access §3"
 text    = "Skill install/run standalone, independent of app"
 aliases = ["A96"]
 status  = "deferred"
-reason  = "a standalone skill run happens in the biologist's own agent client, outside this suite (test plan 6b, A96)"
+reason  = "docs/llm-access.md section 3: such a skill runs in the biologist's own client, without the checks of the app. None is packaged for it yet, and no test here can run one"
 
 [[req]]
 id      = "ARCH-12-01"
@@ -597,19 +611,19 @@ aliases = ["A97"]
 [[req]]
 id      = "ARCH-12-02"
 source  = "ARCH 12"
-text    = "Source, version and licence per claim; --official-sources-only flag"
+text    = "Every edge of the reference names its source, release and licence, and the report names the releases that were used. (The filter on official sources is CORP-A10)"
 aliases = ["A98"]
 
 [[req]]
 id      = "ARCH-13.1-01"
 source  = "ARCH 13.1"
-text    = "Fixed shell (unit rail, header, chat, claims drawer, report export); workflow-supplied panels"
+text    = "Fixed shell (unit rail, header, one conversation per study, report export); workflow-supplied panels; each sentence opens in place onto its evidence and who stands behind it"
 aliases = ["A99"]
 
 [[req]]
 id      = "ARCH-13.1-02"
 source  = "ARCH 13.1"
-text    = "Unregistered analysis type degrades gracefully to a generic surface that claims nothing"
+text    = "A file or a signed result of a method that nobody registered here is named as not read, and nothing is claimed about it. The rest of the study opens as before. The surface that would show its rows is UI-3.1-01"
 aliases = ["A100"]
 
 [[req]]
@@ -621,7 +635,7 @@ aliases = ["A101", "UI-11"]
 [[req]]
 id      = "ARCH-13.2-02"
 source  = "ARCH 13.2"
-text    = "Volcano says 'K of ~20,000 tested, panel-scoped'; enrichment bar K of N; hexbin bin size in µm + area-normalised; UMAP names embedding"
+text    = "A volcano says how many genes it drew, of the genes on the panel and not of the whole transcriptome; enrichment bar K of N; hexbin bin size in µm + area-normalised; UMAP names embedding"
 aliases = ["A102"]
 
 [[req]]
@@ -633,7 +647,7 @@ aliases = ["A103"]
 [[req]]
 id      = "ARCH-13.4-01"
 source  = "ARCH 13.4; CLAUDE.md | docs/interface-design.md §2.3"
-text    = "Four states visibly distinct in evidence table; never-measured row named with reason, no number, not blank/zero"
+text    = "Four states visibly distinct in the evidence table; a never-measured row is named, stands under a heading that gives the reason, and shows no number, no blank and no zero"
 aliases = ["A104", "UI-04"]
 
 [[req]]
@@ -663,7 +677,7 @@ aliases = ["A108"]
 [[req]]
 id      = "ARCH-17-01"
 source  = "ARCH 17"
-text    = "Interpretation record written by core at run time; factual layer deterministic (same inputs same bytes); generated layer separable and gated"
+text    = "The deterministic record is written at run time, same inputs same bytes, with no model text in it. What an agent adds goes into the case under its own name, after the checks that code makes of a reply. Its reasons, open questions, flags, what it says the papers do not cover, and what would settle or withdraw an objection are marked as not checked; the objection itself is read by the Claim Checker. The report of a signed case is the same bytes each time"
 aliases = ["A109"]
 
 [[req]]
@@ -681,19 +695,19 @@ aliases = ["A111", "IMPL-41"]
 [[req]]
 id      = "ARCH-18-03"
 source  = "ARCH 18"
-text    = "spec_version on every artifact from day one"
+text    = "A record, a list of decisions, a case, the papers, a lab note and the manifest each say which version of their format they are in. The cluster files keep the first version's form byte for byte, and the manifest that lists them carries the version"
 aliases = ["A112"]
 
 [[req]]
 id      = "ARCH-18-04"
 source  = "ARCH 18"
-text    = "panoscope explain, panoscope diff <run_a> <run_b>, panoscope doctor"
+text    = "panoscope explain, panoscope diff <run_a> <run_b>, panoscope doctor. explain and diff leave out a supplied call that nobody has asked to see, with its band; --reveal shows them, and the case records that"
 aliases = ["A113"]
 
 [[req]]
 id      = "ARCH-18-05"
 source  = "ARCH 18"
-text    = "Structured logs with correlation id per turn"
+text    = "Each question and each reply is one numbered row of a file that is only added to. The reply's row keeps every tool call with its inputs and result, what the checks sent back, the model, tokens, cost, time and how it ended (docs/harness-design.md §7). The Claim Checker's own calls are counted in the study's spending, not in this row"
 aliases = ["A114"]
 
 [[req]]
@@ -705,7 +719,7 @@ aliases = ["A115", "IMPL-50"]
 [[req]]
 id      = "ARCH-18-07"
 source  = "ARCH 18"
-text    = "Per-intake cost receipt from provider usage figures"
+text    = "What a model cost while a study was set up is kept with the study, from the usage the provider reports, for every step that asks a model: the Data Converter's run in inputs/conversion.json, the receipt for reading papers in the version of the papers, and the proposal of cell types in interp/annotation.json"
 aliases = ["A116"]
 
 [[req]]
@@ -716,7 +730,7 @@ aliases = ["A117"]
 
 [[req]]
 id      = "ARCH-4-03"
-source  = "ARCH 4 / 19 phase 4 | IMPLEMENTATION.md §7 Phase D gate"
+source  = "ARCH 4 | IMPLEMENTATION.md §7 Phase D"
 text    = "Two studies open in one process with no leakage"
 aliases = ["A118", "IMPL-43"]
 
@@ -729,7 +743,7 @@ aliases = ["A119"]
 [[req]]
 id      = "ARCH-15-01"
 source  = "ARCH 15; CLAUDE.md"
-text    = "Refused: novelty verdict, SVG interpretation, ensemble voting, citation-count weighting"
+text    = "Refused: novelty verdict, ensemble voting, citation-count weighting"
 aliases = ["A120"]
 
 [[req]]
@@ -807,13 +821,13 @@ aliases = ["IMPL-19"]
 [[req]]
 id      = "IMPL-3-02"
 source  = "IMPLEMENTATION.md §3"
-text    = "Xenium frames: var_names minus negative controls; panel size never a constant"
+text    = "Frames: the names in the panel file minus the controls, by one list of control names for every platform, which the converter, the panel audit and the check of a method result use too; panel size never a constant"
 aliases = ["IMPL-20"]
 
 [[req]]
 id      = "IMPL-4-01"
 source  = "IMPLEMENTATION.md §4"
-text    = "Every PlotSpec has non-empty conditionality and its fields resolve to NormalisedEvidence fields"
+text    = "Every figure is drawn by one function, which refuses a figure without a full record of its conditions. The Markers page declares each of its figures with the function that builds that record, and draws no other"
 aliases = ["IMPL-24"]
 
 [[req]]
@@ -837,7 +851,7 @@ aliases = ["IMPL-29"]
 [[req]]
 id      = "IMPL-6.1-02"
 source  = "IMPLEMENTATION.md §6.1"
-text    = "Every imported id is resolved by code against Europe PMC; unresolved ids rejected, never kept"
+text    = "Every imported id is resolved by code against Europe PMC; unresolved ids rejected, never kept; a site that does not answer refuses the import and writes nothing"
 aliases = ["IMPL-30"]
 
 [[req]]
@@ -885,7 +899,7 @@ aliases = ["IMPL-37"]
 [[req]]
 id      = "IMPL-6.1-10"
 source  = "IMPLEMENTATION.md §6.1 / A12"
-text    = "Every version copied to versions/<hash>.sqlite, never overwritten; hash covers statements, settings, ledger and query log"
+text    = "Every version copied to versions/<hash>.sqlite, never overwritten, and usable again; hash covers every row the store holds"
 aliases = ["IMPL-38"]
 
 [[req]]
@@ -893,6 +907,21 @@ id      = "IMPL-6.1-11"
 source  = "IMPLEMENTATION.md §6.1"
 text    = "Import prints a receipt: accepted/rejected with reasons, unresolved ids, rung distribution"
 aliases = ["IMPL-39"]
+
+[[req]]
+id      = "IMPL-6.1-12"
+source  = "IMPLEMENTATION.md §6.1"
+text    = "An import takes the place of papers Panoscope collected itself only when that is asked for, and what it replaces is kept"
+
+[[req]]
+id      = "ARCH-8.3-02"
+source  = "ARCHITECTURE.md §8.3; docs/harness-design.md §13"
+text    = "Everybody outside a build reads the last finished version, compared with the fingerprint it was saved under; an unfinished, changed, damaged or other tissue's collection is said, never read"
+
+[[req]]
+id      = "ARCH-8.3-03"
+source  = "ARCHITECTURE.md §8.3; docs/harness-design.md §13"
+text    = "A stopped collection is continued, not started over, and asks only for what is missing; a refused key or an empty account ends it after one request with the reason"
 
 [[req]]
 id      = "IMPL-7-01"
@@ -945,7 +974,7 @@ aliases = ["IMPL-49"]
 [[req]]
 id      = "IMPL-10-01"
 source  = "IMPLEMENTATION.md §10"
-text    = "Enrichment unit-level confidence deleted; header is '7 supported · 3 suggestive · 12 untestable'"
+text    = "Enrichment unit-level confidence deleted; header is '7 enriched · 3 suggestive · 0 not enriched · 12 untestable'"
 aliases = ["IMPL-52"]
 
 [[req]]
@@ -981,7 +1010,7 @@ aliases = ["UI-03"]
 [[req]]
 id      = "UI-2.3-02"
 source  = "docs/interface-design.md §2.3"
-text    = "jazzPanda status mapping: own cluster detected; other cluster / NoSig not supporting; off panel never measured; QC-failed probe qc_failed"
+text    = "jazzPanda status mapping: own cluster detected; other cluster not supporting; NoSig measured, given to no cluster; off panel never measured; QC-failed probe qc_failed"
 aliases = ["UI-05"]
 
 [[req]]
@@ -999,7 +1028,7 @@ aliases = ["UI-07"]
 [[req]]
 id      = "UI-2.3-04"
 source  = "docs/interface-design.md §2.3 / §3 BlockSpec"
-text    = "A never-measured row is reachable by SEARCH (typing COL1A1/HYPOXIA lands on its row with its reason)"
+text    = "A gene or a gene set typed by name leads to its row, with its state and the reason, also when it was never measured (COL1A1, HYPOXIA), on the page and in the conversation"
 aliases = ["UI-08"]
 
 [[req]]
@@ -1013,6 +1042,12 @@ id      = "UI-2.3-06"
 source  = "docs/interface-design.md §2.3"
 text    = "Coverage ribbon: one stacked bar with the four counts labelled, against the unit total"
 aliases = ["UI-10"]
+
+[[req]]
+id      = "UI-2.3-07"
+source  = "docs/interface-design.md §2.5"
+text    = "A row that argues nothing says on the row itself why: never measured, because it is off the panel; left out of this analysis; or measured and given to no cluster"
+aliases = []
 
 [[req]]
 id      = "UI-2.4-01"
@@ -1029,13 +1064,13 @@ aliases = ["UI-13"]
 [[req]]
 id      = "UI-2.5-02"
 source  = "docs/interface-design.md §2.5"
-text    = "Band chip opens a rubric card: band edges, this unit's position, band_basis, full demotions trail"
+text    = "The page says what set the band: its edges, this cluster's position, what it rests on, and every step that moved it"
 aliases = ["UI-14"]
 
 [[req]]
 id      = "UI-2.5-03"
 source  = "docs/interface-design.md §2.5"
-text    = "Band-position micro-bar and specificity pair (pearson vs max_gc_corr) columns"
+text    = "A drawn bar shows where a marker stands between the band edges, beside the specificity pair (pearson / best elsewhere), which is written as two numbers"
 aliases = ["UI-15"]
 
 [[req]]
@@ -1047,7 +1082,7 @@ aliases = ["UI-16"]
 [[req]]
 id      = "UI-2.5-05"
 source  = "docs/interface-design.md §2.5"
-text    = "Detail plots: discrimination lollipop; cross-unit marker x cluster matrix with hatched never-measured cells; shared-evidence graph; decision ledger export"
+text    = "Figure under the call: its known markers and those of the type its markers also point at, in every cluster; a gene that was never measured keeps a hatched row with the reason, and a gene that was given to no cluster has its dots. What two clusters share is shown for gene sets (UI-2.6-04), because a gene marks one cluster only. The export of the decisions is UI-5.8.6-01"
 aliases = ["UI-17"]
 
 [[req]]
@@ -1077,7 +1112,7 @@ aliases = ["UI-21"]
 [[req]]
 id      = "UI-2.7-01"
 source  = "docs/interface-design.md §2.7"
-text    = "COMPARISON surface: rail lists contrasts with design; confound-checklist header (panel scoping, replication, composition, cross-method) each ok/flagged/not assessable"
+text    = "COMPARISON surface: the header states the contrast and its design, and a confound checklist (panel scoping, replication, composition, cross-method), each ok, flagged or not assessable"
 aliases = ["UI-22"]
 
 [[req]]
@@ -1089,8 +1124,14 @@ aliases = ["UI-23"]
 [[req]]
 id      = "UI-2.7-03"
 source  = "docs/interface-design.md §2.7"
-text    = "Volcano with a gutter for not-testable and never-measured genes; replicate strip; paired arm maps on locked scale; never a difference map; composition bar"
+text    = "Volcano with a margin for the genes its axes cannot hold: how many were tested without an adjusted p, or measured without a result, with the first four names of each, and that no gene off the panel was measured"
 aliases = ["UI-24"]
+
+[[req]]
+id      = "UI-2.7-04"
+source  = "docs/interface-design.md §2.7"
+text    = "Donor by donor, for the gene somebody looks for and else the strongest result: a point for each donor, the share of the donor's cells that are in the cluster as a bar under it, and the gene cell by cell on the tissue of both conditions in the same colours. Never a difference map"
+aliases = []
 
 [[req]]
 id      = "UI-2.8-01"
@@ -1113,7 +1154,7 @@ aliases = ["UI-27"]
 [[req]]
 id      = "UI-2.9-01"
 source  = "docs/interface-design.md §2.9"
-text    = "Five authorities with an authority spine (one gutter mark per sentence); inference requires non-empty premises"
+text    = "Six kinds of sentence, one mark each: measured here; supplied or a reference list; a paper; the lab's note; reasoning; general knowledge. A reasoning sentence rests on evidence or on another sentence, otherwise it is removed"
 aliases = ["UI-29"]
 
 [[req]]
@@ -1131,12 +1172,12 @@ aliases = ["UI-31"]
 [[req]]
 id      = "UI-2.9-04"
 source  = "docs/interface-design.md §2.9"
-text    = "Enforcement split: falsified measurement rejects the turn and falls back; unresolvable PMID drops ONLY that sentence and shows a visible '1 sentence removed' stub"
+text    = "An unsupported sentence, a wrong number or a paper nobody holds alike, goes back to the model once and is then removed alone, with a visible line that says so; the answer written by code replaces the reply only when nothing useful is left"
 aliases = ["UI-32"]
 
 [[req]]
 id      = "UI-2.9-05"
-source  = "docs/interface-design.md §2.9 / known gap"
+source  = "docs/interface-design.md §2.9"
 text    = "Inline citations in chat link every real id, including PMCIDs"
 aliases = ["UI-33"]
 
@@ -1155,7 +1196,7 @@ aliases = ["UI-35"]
 [[req]]
 id      = "UI-3-02"
 source  = "docs/interface-design.md §3 PlotSpec / R7"
-text    = "Pin capability matrix with two distinct honest failures: unsupported kind vs missing artifact"
+text    = "A view that cannot be drawn says which reason it is: not something it takes, never measured, or not prepared for this study"
 aliases = ["UI-36"]
 
 [[req]]
@@ -1166,14 +1207,14 @@ aliases = ["UI-37"]
 
 [[req]]
 id      = "UI-1.3-01"
-source  = "docs/interface-design.md §1.3 Week 0 / §4.3"
+source  = "docs/interface-design.md §1.3 / §4.3"
 text    = "DEFAULT_BIN_UM is 50 µm"
 aliases = ["UI-38"]
 
 [[req]]
 id      = "UI-1.3-02"
-source  = "docs/interface-design.md §1.3 Week 0"
-text    = "Manifest artifact sha256 surfaced in a UI footer and in exported docx/PDF"
+source  = "docs/interface-design.md §1.3"
+text    = "The page and the Word report both name the results they were drawn from, by the manifest's sha256 or the evidence fingerprint"
 aliases = ["UI-39"]
 
 [[req]]
@@ -1232,7 +1273,7 @@ aliases = ["UI-48"]
 
 [[req]]
 id      = "UI-5.2-01"
-source  = "docs/interface-design.md §5.2 / P4.2"
+source  = "docs/interface-design.md §5.2"
 text    = "States OPEN/ACCEPTED/OVERRIDDEN/DEFERRED; export refused unless every cluster terminal; DEFERRED is terminal; partial annotation allowed"
 aliases = ["UI-49"]
 
@@ -1245,36 +1286,36 @@ aliases = ["UI-50"]
 [[req]]
 id      = "UI-5.2-03"
 source  = "docs/interface-design.md §5.2 / §5.7"
-text    = "Defer = 1 tap + reason code auto-filled from discriminate (settleable_on_panel -> 'panel can settle it, gene X'; else 'needs another assay')"
+text    = "Defer = 1 tap; the reason is written for the biologist: the case's own open question, else the rival and the genes that would separate it, else that nobody has asked to see the supplied call; NEEDS_ASSAY only when something on record needs a gene that is off this panel or was given to no cluster"
 aliases = ["UI-51"]
 
 [[req]]
 id      = "UI-5.2-04"
 source  = "docs/interface-design.md §5.2 / §5.6 / §5.7"
-text    = "Accepting a FLAGGED (verify) call costs 2 taps + a drafted validation note + literature reconciliation; unflagged accept is 1 tap"
+text    = "Accepting a FLAGGED (verify) call costs 2 taps + what was checked, saved as a validation note with its literature check; unflagged accept is 1 tap"
 aliases = ["UI-52"]
 
 [[req]]
 id      = "UI-5.2-05"
 source  = "docs/interface-design.md §5.2 / §5.7"
-text    = "Override: 2 taps (scope, basis) + confirm; +1 explicit confirm when scope is dataset/lab"
+text    = "Override: the call, what it rests on, and one save; it holds for this cluster. Widening it to a project or the lab is a separate confirmed step under Lab notes"
 aliases = ["UI-53"]
 
 [[req]]
 id      = "UI-5.2-06"
 source  = "docs/interface-design.md §5.2"
-text    = "Export freeze is 1 heavy confirm; reopen after export becomes an attributed ADDENDUM with a reason"
+text    = "Export freeze is 1 heavy confirm, which names text that was written over another draft; the files of every report are kept and can be downloaded again; reopening after a report went out asks for a reason, and the next report names the clusters decided again"
 aliases = ["UI-54"]
 
 [[req]]
 id      = "UI-5.2-07"
 source  = "docs/interface-design.md §5.2"
-text    = "STALE overlay: claim_sha changed under a committed decision flags (never auto-revokes); recommit gated by a forced diff"
+text    = "The case keeps the fingerprint of its evidence. When the results change, the board, the case report and the Summary say the decision was made on older results, and the call stands (never revoked by code)"
 aliases = ["UI-55"]
 
 [[req]]
 id      = "UI-5.3-01"
-source  = "docs/interface-design.md §5.3 step 1 / P4.1"
+source  = "docs/interface-design.md §5.3 step 1"
 text    = "Every cluster opens evidence-first (markers with four states, reference canonical lists, corpus cards); proposal one tap away"
 aliases = ["UI-56"]
 
@@ -1287,31 +1328,31 @@ aliases = ["UI-57"]
 [[req]]
 id      = "UI-5.3-03"
 source  = "docs/interface-design.md §5.3 step 4"
-text    = "Attach an exhibit receipt {view, subject, bin_um, artifact_sha}"
+text    = "Pictures are kept with a case as {view, subject, bin_um, one_scale, sample, evidence}, never as a bitmap; the case draws them again and the report prints them in words"
 aliases = ["UI-58"]
 
 [[req]]
 id      = "UI-5.3-04"
 source  = "docs/interface-design.md §5.3 step 5"
-text    = "One-tap pressure test (skeptic) for flagged/contested clusters"
+text    = "One-tap second opinion from the Challenger on any cluster; the objection stays in the case and decides nothing"
 aliases = ["UI-59"]
 
 [[req]]
 id      = "UI-5.3-05"
 source  = "docs/interface-design.md §5.3 step 6"
-text    = "Commit control disabled while an unconfirmed NoteDraft is open"
+text    = "Commit control disabled while a draft decision on that cluster is open in the conversation"
 aliases = ["UI-60"]
 
 [[req]]
 id      = "UI-5.3-06"
 source  = "docs/interface-design.md §5.3 step 7"
-text    = "Identical commit bar mounted on the unit page and the Summary board, one store"
+text    = "The same decision bar on the cluster's own page and on the cluster opened from the Summary, over one record"
 aliases = ["UI-61"]
 
 [[req]]
 id      = "UI-5.3-07"
-source  = "docs/interface-design.md §5.3 step 9 / §5.8.1"
-text    = "Every transition is appended to the decision ledger; review_state is a replayable projection"
+source  = "docs/interface-design.md §5.3 step 9"
+text    = "Every transition is appended to the decision ledger, and the Summary counts decisions from that record"
 aliases = ["UI-63"]
 
 [[req]]
@@ -1323,24 +1364,24 @@ aliases = ["UI-64"]
 [[req]]
 id      = "UI-5.4-01"
 source  = "docs/interface-design.md §5.4"
-text    = "DecisionRecord fields: id, ts, actor, dataset, unit, workflow_id, claim_ref(sha), decision, final_call, reason_codes, note_ids, exhibits, argument_digest, supersedes"
+text    = "A decision is kept twice: the signed case holds its id, study, subject, analysis, person, action, label, basis, evidence fingerprint, the supplied call as it was read, what disagreed, the codes and the case it continues; the study's list of decisions holds state, label, who, when, reason codes and the note id. The case is signed first. Every page and file shows the call from the list. A decision in use that is not the signed one, whose signed case can no longer be relied on, or whose lab note gives another cell type is named, and holds the report back"
 aliases = ["UI-65"]
 
 [[req]]
 id      = "UI-5.4-02"
 source  = "docs/interface-design.md §5.4"
-text    = "Closed reason-code vocabulary (OFFPANEL_CANON, TISSUE_CONTEXT, OWN_VALIDATION, LAB_CONVENTION, SPILLOVER, LIT_CONTRADICTS, THIN_EVIDENCE, NEEDS_ASSAY) each mapping to one report sentence"
+text    = "Closed reason-code vocabulary (OFFPANEL_CANON, MIXED_CELLS, OWN_VALIDATION, LAB_CONVENTION, SPILLOVER, LIT_CONTRADICTS, THIN_EVIDENCE, NEEDS_ASSAY), each set by code and mapping to one report sentence"
 aliases = ["UI-66"]
 
 [[req]]
 id      = "UI-5.5-01"
 source  = "docs/interface-design.md §5.5"
-text    = "Argument digest of load-bearing moves, refs-unresolved moves dropped, frozen at commit"
+text    = "The signed case is the digest: each explanation and where the tests left it, the wording of every fact cited, what disagreed and what is still open. Nothing can be added to it; later work opens a new case that continues it"
 aliases = ["UI-67"]
 
 [[req]]
 id      = "UI-5.5-02"
-source  = "docs/interface-design.md §5.5 / §5.8.5"
+source  = "docs/interface-design.md §5.5"
 text    = "Report carries a 'Decision -' movement per cluster (AI call vs your call, why it differs, literature check, exhibit)"
 aliases = ["UI-68"]
 
@@ -1352,25 +1393,25 @@ aliases = ["UI-69"]
 
 [[req]]
 id      = "UI-5.8.6-01"
-source  = "docs/interface-design.md §5.8.6"
-text    = "CSV export appends decided_by, decided_at, decision, reason_codes, decision_id after the locked 11 columns; report stamped with report id + manifest sha"
+source  = "docs/interface-design.md §5.8"
+text    = "CSV export appends decided_by, decided_at, decision, reason_codes, decision_id, spec_version after the locked 11 columns, and a call nobody asked to see reads 'not yet called' and keeps its re-check flag; the report is stamped with its id, date, person, evidence fingerprint and the clusters decided again since the last one"
 aliases = ["UI-70"]
 
 [[req]]
 id      = "UI-5.8.7-01"
-source  = "docs/interface-design.md §5.8.7"
+source  = "docs/interface-design.md §5.1 / §5.6 / §5.8"
 text    = "Seven decision grounding tests (terminal per exported unit; claim_sha resolves; decision never influences confidence_score; reason code maps to note/flag; override dissent in report; digest refs resolve)"
 aliases = ["UI-71"]
 
 [[req]]
 id      = "UI-5.3-09"
-source  = "docs/interface-design.md §5.3 / P4 known gap"
-text    = "Label picker offers reference candidates plus the biologist's expected cell types (expected shown beside, never alone)"
+source  = "docs/interface-design.md §5.3"
+text    = "Label picker offers reference candidates plus the biologist's expected cell types (expected shown beside, never alone), by name and never in the order of the clusters"
 aliases = ["UI-73"]
 
 [[req]]
 id      = "UI-7-01"
-source  = "docs/interface-design.md §7 known gap"
+source  = "ARCH 7.1 | reference/view.py View.scope"
 text    = "Reference View.scope (what a source could not narrow) is shown in the UI"
 aliases = ["UI-74"]
 
@@ -1407,10 +1448,8 @@ aliases = ["SKM-06"]
 [[req]]
 id      = "SKM-3c-01"
 source  = "skills/marker-interpretation/SKILL.md 3c row 2 / A28"
-text    = "Multiple genes from one pathway, no single canonical marker -> Medium (needs gene-to-pathway Membership)"
+text    = "Several genes from one pathway and no canonical marker read Low and ask for a re-check, however strong the genes are: a pathway list is reference data, and never sets a band"
 aliases = ["SKM-07"]
-status  = "deferred"
-reason  = "pathway-membership Medium needs a gene-to-pathway Membership source that is not built; when built it is an explicit rubric rule (test plan 6b, SKM-07)"
 
 [[req]]
 id      = "SKM-3e-01"
@@ -1451,7 +1490,7 @@ aliases = ["SKM-13"]
 [[req]]
 id      = "SKM-S6-01"
 source  = "skills/marker-interpretation/SKILL.md Step 6"
-text    = "Override capture note {claim, scope: cluster|dataset|lab, basis, status, tension}, dated and attributed, two taps"
+text    = "Override capture note {claim, scope: cluster, basis, status, tension}, dated and attributed; a drafted note offers its cluster or this study; project and lab scope are reached only from Lab notes, as a new note beside the first"
 aliases = ["SKM-14"]
 
 [[req]]
@@ -1466,12 +1505,12 @@ source  = "skills/marker-interpretation/SKILL.md 3c rows 4-5"
 text    = "Stress/proliferation overlays still sit on an underlying lineage: label 'Stressed/Proliferating [Lineage]'"
 aliases = ["SKM-16"]
 status  = "deferred"
-reason  = "overlay naming is model behaviour, checked by evals, not by a deterministic test (test plan 6b, SKM-16)"
+reason  = "no test here can show what a model writes, and evals/ has no case for it. The version 2 skill (marker-interpretation 3c) tells it to the model that proposes cell types on the load page; the version 3 skills say to look for the type underneath (marker-analysis; shared/how-calls-go-wrong)"
 
 [[req]]
 id      = "SKE-S1-01"
 source  = "skills/enrichment-interpretation/SKILL.md Step 1"
-text    = "Tiers: enriched q<0.05, >=3 leading-edge, >=3 set genes on panel; suggestive q in [0.05,0.25] with verify; else untestable"
+text    = "Tiers: enriched q<0.05, >=3 leading-edge and >=3 set genes that jazzPanda gave to a cluster; suggestive q in [0.05,0.25] with verify; else untestable"
 aliases = ["SKE-01"]
 
 [[req]]
@@ -1495,7 +1534,7 @@ aliases = ["SKE-04"]
 [[req]]
 id      = "SKE-S3-01"
 source  = "skills/enrichment-interpretation/SKILL.md Step 3"
-text    = "Cross-lineage programs flagged as a tension, never a re-typing; concordant never 'reinforces' the call"
+text    = "Cross-lineage programs flagged as a tension, on the page and in the report, never a re-typing; concordant never 'reinforces' the call"
 aliases = ["SKE-05"]
 
 [[req]]
@@ -1561,7 +1600,7 @@ aliases = ["SKC-08"]
 [[req]]
 id      = "SKC-WIN-01"
 source  = "skills/corpus-building/SKILL.md The window"
-text    = "Widen one rung at a time only when the narrow window gave <2 papers with a statement; wider papers never crowd out narrow"
+text    = "A cell type with fewer than two papers that say something about the gene in this tissue is searched one step wider at a time, and what that finds is labelled and never placed before the papers of this tissue"
 aliases = ["SKC-09"]
 
 [[req]]
@@ -1585,7 +1624,7 @@ aliases = ["SKC-12"]
 [[req]]
 id      = "PLAN-P1.1-01"
 source  = "implementation_plan.md P1.1"
-text    = "Path box reads a folder, recognises each file by matching every registered method's required columns, picks the adapter; unrecognised files listed, never guessed"
+text    = "Path box reads a folder of results, recognises each file by matching every registered method's required columns, picks the adapter; unrecognised and unreadable files listed, never guessed. A folder with no panel and no recognised result is read as raw data: code or the Data Converter proposes how the files fit, code checks it, and a person confirms each part before anything is written; its signed results and a table of clusters can be added later, and nothing it already has is replaced"
 aliases = ["PLAN-01"]
 
 [[req]]
@@ -1615,7 +1654,7 @@ aliases = ["PLAN-05"]
 [[req]]
 id      = "PLAN-P1.5-01"
 source  = "implementation_plan.md P1.5"
-text    = "Seurat DE reads its statistic column from its declaration; every de_*.csv loaded; marker inputs optional"
+text    = "Each DE method reads its statistic column from its declaration; every de_*.csv loaded; marker inputs optional"
 aliases = ["PLAN-06"]
 
 [[req]]
@@ -1657,7 +1696,7 @@ aliases = ["PLAN-13"]
 [[req]]
 id      = "PLAN-P3.1-01"
 source  = "implementation_plan.md P3.1"
-text    = "Corpus build after the reference view, before review: CLI and intake step with progress; resumable, checkpointed, rate-limited; user's own API key"
+text    = "Corpus build after the reference view, before review: CLI and intake step with progress; resumable, checkpointed, rate-limited; user's own API key; the intake step asks for a spending limit in US dollars and how deep to read, and a build that stops at its limit says so and can be continued"
 aliases = ["PLAN-14"]
 
 [[req]]
@@ -1687,10 +1726,10 @@ aliases = ["PLAN-19"]
 [[req]]
 id      = "PLAN-P3.6-01"
 source  = "implementation_plan.md P3.6"
-text    = "Re-pilot POSTN/breast, ERBB2/breast, CXCL13/kidney vs v1 judge: recall >=7/10 each, grounding >=8"
+text    = "Try the literature reading on three known pairs before any real corpus: POSTN and ERBB2 in breast, CXCL13 in kidney; recall at least 7 of 10 and grounding at least 8 for each"
 aliases = ["PLAN-20"]
 status  = "deferred"
-reason  = "live, model-judged re-pilot: eval work, never in the default suite (test plan §2.10)"
+reason  = "it needs paid model calls and a person's reading, and it has not been run: no study has a corpus (docs/harness-design.md section 13)"
 
 [[req]]
 id      = "PLAN-P3C-01"
@@ -1730,7 +1769,7 @@ aliases = ["CORP-A5"]
 
 [[req]]
 id      = "CORP-A8"
-source  = "corpus_requirements_final.md A8 / C#28"
+source  = "ARCH 7.5 | corpus_requirements_final.md A8 / C#28"
 text    = "Per-source formation conditions drive the §7.5 class banner, shown once, never per claim"
 aliases = ["CORP-A8"]
 
@@ -1743,19 +1782,19 @@ aliases = ["CORP-A9"]
 [[req]]
 id      = "CORP-A10"
 source  = "corpus_requirements_final.md A10"
-text    = "--official-sources-only flag backed by a source column"
+text    = "A study can keep to official sources: those with an open licence, and the lab's own list. `panoscope build --official-sources-only` sets it, it is kept with the study until it is turned off, and the study's scope names the sources that were not read"
 aliases = ["CORP-A10"]
 
 [[req]]
 id      = "CORP-A11"
 source  = "corpus_requirements_final.md A11 / C#29"
-text    = "Append-only disagreement-event log (biologist vs literature, per corpus version)"
+text    = "A call that goes against a paper is kept in its signed case, which is only added to, with the paper and the version of the papers it came from, and the report says both"
 aliases = ["CORP-A11"]
 
 [[req]]
 id      = "CORP-A12"
 source  = "corpus_requirements_final.md A12 / C#30"
-text    = "A claim tied to an old corpus version resolves against it or says it cannot; Tension stores URI+stance+metadata"
+text    = "What a search found is kept in the case under its own question, with the paper's own words, its side, its citation and the version of the papers, so it can still be read when those papers are no longer held. The same question to the same papers is not paid for twice. Older versions are kept. A lab note keeps the identifier, side and citation of each paper it was compared with"
 aliases = ["CORP-A12"]
 
 [[req]]
@@ -1767,7 +1806,7 @@ aliases = ["CORP-A14"]
 [[req]]
 id      = "CORP-A16"
 source  = "corpus_requirements_final.md A16 / C#32"
-text    = "Utterance-named keys (note types #4/#5, out-of-set rivals) return NOT_BUILT plus an optional dated top-up writing a NEW version"
+text    = "A gene or a cell type somebody names, for which no papers were collected, reads \"not looked up, so it cannot settle this\". Beside it is an offer to collect papers on it, which writes a new dated version"
 aliases = ["CORP-A16"]
 
 [[req]]
@@ -1779,7 +1818,7 @@ aliases = ["CORP-A17"]
 [[req]]
 id      = "CORP-A19"
 source  = "corpus_requirements_final.md A19 / C#40"
-text    = "Eval harnesses pin reference and corpus versions so coverage changes cannot silently flip expected outcomes"
+text    = "The older evaluations name the reference release they expect and refuse a changed one. No evaluation reads the papers collected on this machine: the version 3 suites work in a throwaway folder with papers of their own, so new papers cannot change an expected outcome"
 aliases = ["CORP-A19"]
 
 [[req]]
@@ -1802,11 +1841,9 @@ aliases = ["CORP-A22"]
 
 [[req]]
 id      = "CORP-A23"
-source  = "corpus_requirements_final.md A23 / C#41"
-text    = "Planned modules corpus/fetch.py, spans.py, version.py and test_corpus_* (floor, alias, staleness)"
+source  = "ARCH 8.3, 10.4; skills/corpus-building/SKILL.md Inputs"
+text    = "The corpus has a relevance floor, searches a restricted alias only beside its cell type, and says when it is stale"
 aliases = ["CORP-A23"]
-status  = "decision"
-reason  = "the corpus landed as store/read/retrieve/window/channels rather than fetch/spans/version; floor and staleness are tested under the built names. Confirm the planned split is superseded"
 
 [[req]]
 id      = "CORP-A24"
@@ -1871,7 +1908,7 @@ aliases = ["CORP-B6"]
 [[req]]
 id      = "CORP-B7"
 source  = "corpus_requirements_final.md §C #19"
-text    = "tissue_match computed at read time for ordering only; never fed to transfer or verify"
+text    = "How close a paper's setting is to the study's is graded by code when the paper is read (W0 to W5). The grade orders the evidence, names the heading it stands under, and decides which papers count for or against a call: only those in this study's own setting (W0). No band, no transfer check, no re-check flag and no agent reads it (ARCHITECTURE.md §8.1, docs/harness-design.md §13)"
 aliases = ["CORP-B7"]
 
 [[req]]
@@ -1879,3 +1916,114 @@ id      = "PLAN-T5-01"
 source  = "TEST_PLAN.md §3 5.25; ui_inventory (refusal and state messages never asserted)"
 text    = "Every refusal and empty state says what is missing in plain words on the screen: never blank, never a traceback"
 aliases = []
+
+# --------------------------------------------------------------------------- #
+# Added 2026-11-17 by the v2 completeness review: requirements that had no row.
+# --------------------------------------------------------------------------- #
+[[req]]
+id      = "ARCH-17.1-02"
+source  = "ARCH 17.1"
+text    = "A cluster's record names the other cell type that its own markers point at, and what the measurement says of it. The report of a case states that, the explanations considered, what became of each, and the tests that separated them"
+aliases = []
+
+[[req]]
+id      = "CLAUDE-MEM-04"
+source  = "CLAUDE.md Memory; ARCH 10.4"
+text    = "No scope-free memory: nothing saved in one study reaches another study's prompt except through the scope check"
+aliases = []
+
+[[req]]
+id      = "CLAUDE-CMD-01"
+source  = "CLAUDE.md Commands; Compliance"
+text    = "panoscope build is deterministic: it never calls a model, with or without a key"
+aliases = []
+
+[[req]]
+id      = "IMPL-7-03"
+source  = "IMPLEMENTATION.md §7 Phase D"
+text    = "No demo constant in code every study runs: tissue wording, cluster ids in tool schemas, cell-type hints, and the canonical seed applied by label"
+aliases = []
+
+[[req]]
+id      = "IMPL-8-03"
+source  = "IMPLEMENTATION.md §8"
+text    = "panoscope fetch-demo fetches the demo study by DOI and verifies its checksum; the fixture study ships in the wheel"
+aliases = []
+
+[[req]]
+id      = "IMPL-9-05"
+source  = "IMPLEMENTATION.md §9"
+text    = "CI jobs: core (no extras, no network), spatial, reference, licence, lint, wheel-size, out-of-tree"
+aliases = []
+
+[[req]]
+id      = "ARCH-18-09"
+source  = "ARCH 18"
+text    = "Performance budgets for the reference view build (< 2 min) and the corpus build (< 30 min)"
+aliases = []
+status  = "deferred"
+reason  = "both need sources that are fetched and a real corpus build, which no study has. The 30 minutes no longer fit the light depth: its batches may take up to 24 hours (corpus/light.py), so ARCH 18 needs a new number first"
+
+[[req]]
+id      = "ARCH-8.2-03"
+source  = "ARCH 8.2; CLAUDE.md citations"
+text    = "A fully searched key with little support reads as thin literature, distinct from an incomplete search"
+aliases = []
+
+[[req]]
+id      = "UI-5.7-01"
+source  = "interface-design §5.7"
+text    = "Bulk-close of the remaining unflagged clusters; a flagged one is left for its own decision"
+aliases = []
+
+[[req]]
+id      = "ARCH-4.1-01"
+source  = "ARCH 4.1; docs/analysis-skills.md 3 and 6"
+text    = "The gene-set question also reads camera and GSEA results. Where two methods agree, that is not extra proof. No separate over-representation method was added: jazzPanda's own gene-set test is one"
+aliases = []
+
+[[req]]
+id      = "ARCH-11-03"
+source  = "docs/main-agent-design.md 9; agents/models.yaml"
+text    = "A second model reads each sentence that a model wrote in an answer against its evidence, and can only flag or remove it. Which model does which job is set for each agent. This replaces the entailment flag and the escalation turns"
+aliases = []
+
+[[req]]
+id      = "ARCH-11-04"
+source  = "ARCH 11; evals/README.md"
+text    = "How often the Claim Checker removes a true sentence, and how many false ones it stops, is measured"
+aliases = []
+status  = "deferred"
+reason  = "the sentences are ready (evals/README.md, the block planted); it needs a live run with a model key. ARCH 11 wanted a flag and not a gate until this is known"
+
+[[req]]
+id      = "ARCH-10.5-03"
+source  = "docs/memory-design.md 5; agents/evidence.py"
+text    = "A measured value is found by its evidence ID and read from the method's own result; a stored claim has no field for one"
+aliases = []
+
+[[req]]
+id      = "UI-2.8-04"
+source  = "interface-design §2.5, §2.8"
+text    = "The cell map and the UMAP name their two layers, this cluster and the other clusters, and a click on a name hides that layer while the other stays in its place. The chosen gene has a picture of its own on the same tissue, so that a colour on the map means one thing"
+aliases = []
+
+[[req]]
+id      = "CLAUDE-AG-01"
+source  = "CLAUDE.md Agents; docs/harness-design.md"
+text    = "Every request of an agent, and of the older client that proposes cell types and writes notes, is read before it is sent. Single cells, positions, file paths, keys, addresses and the names of studies, samples and patients never go. The reader of papers sends the papers, gene names, and the study's tissue and cell-type names, and nothing else of the study. The guard reads those names, and the disease that a search carries, before any of them goes, for single requests and for batches. It does not search the papers, which hold coordinates and file paths of their own"
+
+[[req]]
+id      = "MEM-5-01"
+source  = "docs/memory-design.md §5"
+text    = "A biologist can exclude a cluster with their own call for it, such as doublets. The case, both reports, the table of calls and the cells file say so, taking the decision back undoes it, and no number changes"
+
+[[req]]
+id      = "MEM-5-02"
+source  = "docs/memory-design.md §5"
+text    = "A note stands beside what it is about: the gene's row or the gene set's row, in the clusters where it holds"
+
+[[req]]
+id      = "MEM-5-03"
+source  = "docs/memory-design.md §5"
+text    = "Only its author can take a note back, with a reason. No study uses it after that and a new report leaves it out of its notes, the first file stays byte for byte, and Lab notes lists it with the reason"

@@ -1,9 +1,9 @@
 """edgeR: a condition contrast on PSEUDOBULK counts, with the replicates modelled.
 
-The second method in ``de-interpretation``; nothing in ``core/``, ``workflows/de.py``
+The method in ``de-interpretation``; nothing in ``core/``, ``workflows/de.py``
 or the composition root knows this file exists (ARCHITECTURE §4).
 
-**What differs from ``methods/seurat_de.py`` is the DECLARATION.** edgeR fits a
+**It compares conditions, which ``methods/seurat_de.py`` does not.** edgeR fits a
 negative binomial GLM over samples nested in conditions, so its p-value is a
 condition-level statement given enough replicates; that is declared in
 :attr:`assumptions`. It does not make §9.7's check 2 settle:
@@ -179,8 +179,7 @@ class EdgeR:
 
         Reads, never recomputes. The capability frames and the **sample count**
         come from the adapter; the count lands as a unit-level :class:`Coverage`
-        against :data:`~panoscope.workflows.de.REPLICATE_FLOOR`, under the same name
-        ``seurat_de`` writes.
+        against :data:`~panoscope.workflows.de.REPLICATE_FLOOR`.
         """
         import pandas as pd  # local: keeps `import panoscope.methods` free of pandas
 

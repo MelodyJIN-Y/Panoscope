@@ -1,0 +1,4 @@
+pathway,cluster,pval,padj,log2err,ES,NES,size,leading_edge
+MADE_UP_SET_A,c1,0.0001,0.0005,0.5,0.7,2.1,14,EPCAM;KRT8;KRT19
+MADE_UP_SET_B,c1,0.01,0.03,0.4,-0.6,-1.7,11,CD3E;GZMB
+MADE_UP_SET_C,c2,NA,NA,NA,0.3,NA,6,LUM

@@ -18,12 +18,17 @@ Grounding discipline:
 
 from __future__ import annotations
 
-from functools import lru_cache, wraps
+import re
+from functools import wraps
 from pathlib import Path
+from typing import Iterable, Iterator, Optional
 
 import pandas as pd
+import pyarrow.parquet as pq
 
 from panoscope.agent import config as cfg
+from panoscope.data.study import per_build
+from panoscope.platforms.base import as_text
 from panoscope.platforms.xenium import (
     is_control_annotation, is_control_probe,
 )
@@ -75,6 +80,14 @@ def _umap_csv() -> Path:
     return resolved("viz/umap.csv", "embeddings/umap.csv")
 
 
+def _expr_parquet() -> Path:
+    return resolved("viz/expr.parquet", "embeddings/marker_expr.parquet")
+
+
+def _expr_csv() -> Path:
+    return resolved("viz/expr.csv", "embeddings/marker_expr.csv")
+
+
 def _density_dir() -> Path:
     return resolved("viz/hexbin", "density")
 
@@ -90,8 +103,8 @@ _PANEL_COLS = ["gene", "ensembl_id", "annotation"]
 
 
 def _per_study(fn):
-    """Cache a zero-arg reader keyed on the current study, so studies never share a slot."""
-    cached = lru_cache(maxsize=16)(lambda _study: fn())
+    """Cache a zero-arg reader keyed on the current study and its build, so neither two studies nor two builds share a slot."""
+    cached = per_build(16)(lambda _study: fn())
 
     @wraps(fn)
     def wrapper():
@@ -111,20 +124,49 @@ def _require(path, produced_by: str):
     return path
 
 
-def _read_table(parquet_path, csv_path, produced_by: str) -> pd.DataFrame:
+#: The columns that name a cell, its sample and its cluster.
+_NAMES = ("cell_id", "sample", "donor", "cluster")
+
+#: What pandas calls labels of its own once they are a column. No gene has such a name.
+_LABELS = re.compile(r"index|level_\d+|__index_level_\d+__|Unnamed: \d+")
+
+
+def by_place(table: pd.DataFrame, *names: str) -> pd.DataFrame:
+    """A table with its rows as they lie in the file. pandas may have saved labels of its own beside them: those are no gene,
+    and they do not say where a row is. ``cell_id``, and what else is in ``names``, may have been saved as labels only."""
+    kept = [n for n in table.index.names if n in ("cell_id", *names) and n not in table]
+    table = table.reset_index(level=kept).reset_index(drop=True)
+    return table.drop(columns=[c for c in table if _LABELS.fullmatch(str(c))])
+
+
+def by_name(table: pd.DataFrame) -> pd.DataFrame:
+    """The same table, ready to be joined with another: an ID is a name (:func:`as_text`), so the 1 of one is the "1" of the other."""
+    for c in _NAMES:
+        if c in table:
+            table[c] = as_text(table[c]).reindex(table.index)
+    return table
+
+
+def read_table(parquet_path, csv_path, produced_by: str, columns: Optional[list[str]] = None) -> pd.DataFrame:
     """Read a tidy table as parquet if present, else csv; fail loudly if neither.
 
     The R prep writes ``.csv`` (no ``arrow`` package in R). Preferring parquet
     lets a later optional conversion speed loads without changing callers.
     """
-    if parquet_path.exists():
-        return pd.read_parquet(parquet_path)
-    if csv_path.exists():
-        return pd.read_csv(csv_path)
-    raise FileNotFoundError(
-        f"[data] required tidy file missing: {parquet_path} (or .csv) — "
-        f"produced by {produced_by}. Run the prep step before loading."
-    )
+    if not (parquet_path.exists() or csv_path.exists()):
+        raise FileNotFoundError(
+            f"[data] required tidy file missing: {parquet_path} (or .csv) — "
+            f"produced by {produced_by}. Run the prep step before loading."
+        )
+    held = (pd.read_parquet(parquet_path, columns=columns) if parquet_path.exists()
+            else pd.read_csv(csv_path, usecols=columns, dtype=dict.fromkeys(_NAMES, str)))
+    return by_name(by_place(held, *_NAMES))[columns or slice(None)]
+
+
+def cell_names(parquet: Path, csv: Path) -> pd.DataFrame:
+    """``cell_id``, ``sample`` and ``donor``, as far as the table has them, for every row of a table of cells or of their genes."""
+    held = pq.read_schema(parquet).names if parquet.exists() else pd.read_csv(csv, nrows=0).columns
+    return read_table(parquet, csv, "", [c for c in ("cell_id", "sample", "donor") if c in held])
 
 
 # --------------------------------------------------------------------------- #
@@ -141,7 +183,7 @@ def load_markers() -> pd.DataFrame:
     the same rule ``XeniumAdapter._detectable_genes`` uses.
     """
     path = _require(_markers_top(), "scripts prep (markers_top.csv)")
-    df = pd.read_csv(path)
+    df = pd.read_csv(path, dtype={"top_cluster": str})
     missing = set(_MARKERS_TOP_COLS) - set(df.columns)
     if missing:
         raise ValueError(f"[data] markers_top.csv missing columns {missing}")
@@ -242,10 +284,9 @@ def _panel_table() -> pd.DataFrame:
     """``panel.parquet`` exactly as the vendor wrote it: panel genes AND controls. The single read."""
     path = _require(_panel_parquet(), "scripts prep (panel.parquet)")
     df = pd.read_parquet(path)
-    missing = set(_PANEL_COLS) - set(df.columns)
-    if missing:
-        raise ValueError(f"[data] panel.parquet missing columns {missing}")
-    return df[_PANEL_COLS]
+    if "gene" not in df.columns:
+        raise ValueError("[data] panel.parquet has no column called gene")
+    return df.reindex(columns=_PANEL_COLS, fill_value="")            # the others are optional, as pipeline/stages/prep.py says
 
 
 @_per_study
@@ -310,7 +351,7 @@ def load_cells() -> pd.DataFrame:
     Reads data/cells/cells.parquet (produced by the R prep step). Fails loudly
     with a named FileNotFoundError if the file is missing.
     """
-    return _read_table(_cells_parquet(), _cells_csv(), "scripts/prep_data.R (cells.parquet/.csv)")
+    return read_table(_cells_parquet(), _cells_csv(), "scripts/prep_data.R (cells.parquet/.csv)")
 
 
 def get_cluster_cells(cluster: str) -> pd.DataFrame:
@@ -329,7 +370,64 @@ def load_umap() -> pd.DataFrame:
 
     Reads data/embeddings/umap.parquet (produced by the R prep step).
     """
-    return _read_table(_umap_parquet(), _umap_csv(), "scripts/prep_data.R (umap.parquet/.csv)")
+    return read_table(_umap_parquet(), _umap_csv(), "scripts/prep_data.R (umap.parquet/.csv)")
+
+
+_EXPR_BY = "scripts/prep_expr.py (expr.parquet/.csv)"
+
+
+def genes_of(table: Path) -> tuple[str, ...]:
+    """The genes of a parquet table that has a row for each cell. Labels of pandas are none (:func:`by_place`)."""
+    schema = pq.read_schema(table)
+    if "cell_id" not in schema.names:
+        return ()
+    labels = {*_NAMES, *map(str, (schema.pandas_metadata or {}).get("index_columns", ()))}
+    return tuple(c for c in schema.names if c not in labels and not _LABELS.fullmatch(c))
+
+
+@_per_study
+def expr_genes() -> tuple[str, ...]:
+    """The genes with a value for each exported cell."""
+    if (path := _expr_parquet()).exists():
+        return genes_of(path)
+    names = list(read_table(path, _expr_csv(), _EXPR_BY))
+    return tuple(c for c in names if c not in _NAMES) if "cell_id" in names else ()
+
+
+def expr(genes: Iterable[str] = ()) -> pd.DataFrame:
+    """Every exported cell (``cell_id``), with its value of these genes. Say which: a table of 5,000 genes and all cells
+    needs more memory than a laptop has."""
+    return read_table(_expr_parquet(), _expr_csv(), _EXPR_BY, ["cell_id", *genes])
+
+
+def in_pieces(path: Path, columns: Optional[list[str]] = None, values: int = 50_000_000) -> Iterator[pd.DataFrame]:
+    """A table of cells and genes, a piece of the cells at a time, each of about ``values`` numbers. A row keeps the number that it
+    has in the whole table."""
+    table, before = pq.ParquetFile(path), 0
+    for rows in table.iter_batches(max(1, values // len(columns or table.schema.names)), columns=columns):
+        piece = by_place(rows.to_pandas())
+        piece.index += before
+        before += len(piece)
+        yield piece
+
+
+@_per_study
+def in_cells() -> dict[str, dict[str, tuple[float, float]]]:
+    """Gene, in upper case -> cluster -> (its mean, the share of cells with any of it), over the exported cells. The build
+    counted both for the dot plot. Empty when no expression was exported."""
+    path = cfg.current_study().viz / "aggregates" / "dotplot.parquet"
+    if not path.is_file():
+        return {}
+    df = pd.read_parquet(path, columns=["gene", "cluster", "mean", "pct"])
+    return {str(g).upper(): dict(zip(d["cluster"], zip(d["mean"], d["pct"] / 100))) for g, d in df.groupby("gene")}
+
+
+def holds_more(gene: str, cluster: str, than: Iterable[str]) -> bool:
+    """Whether a cluster's exported cells hold more of a gene, on average, than those of every cluster in ``than``.
+
+    A method may give each gene to one cluster only. "Not a marker here" then does not mean that these cells lack it."""
+    cells, than = in_cells().get(gene.upper(), {}), tuple(than)
+    return bool(than) and cluster in cells and all(cells[cluster][0] > cells.get(c, (0.0, 0.0))[0] for c in than)
 
 
 def get_density(gene: str, bin_um: int = 50) -> pd.DataFrame:

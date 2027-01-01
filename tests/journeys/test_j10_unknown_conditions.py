@@ -2,34 +2,12 @@
 from __future__ import annotations
 
 import re
-from io import BytesIO
 
 import pytest
 
 from tests.conftest import DEMO_ID
+from tests.journeys.flow import freeze, word
 from tests.ui.screen import open_app
-
-
-def _docx(monkeypatch) -> dict:
-    from panoscope.ui import report
-
-    got: dict = {}
-    real = report.working_docx
-
-    def keep(*a, **k):
-        got["docx"] = real(*a, **k)            # the very bytes the download serves
-        return got["docx"]
-
-    monkeypatch.setattr(report, "working_docx", keep)
-    return got
-
-
-def _text(data: bytes) -> str:
-    import docx
-
-    d = docx.Document(BytesIO(data))
-    return "\n".join([p.text for p in d.paragraphs]
-                     + [c.text for t in d.tables for r in t.rows for c in r.cells])
 
 
 @pytest.mark.req("ARCH-6.2-03", "ARCH-6.3-02", "ARCH-8.1-03")
@@ -60,18 +38,19 @@ def test_undeclared_fixation_and_disease_never_block_and_the_brief_says_not_decl
     assert "Disease state: not declared (window W0*)" in md
 
 
-@pytest.mark.req("ARCH-6.2-03", "ARCH-6.2-01", gap=True)
-def test_the_exported_report_names_every_unknown_condition(isolated, monkeypatch):
+@pytest.mark.req("ARCH-6.2-03", "ARCH-6.2-01")
+def test_the_exported_report_names_every_unknown_condition(isolated):
     """When the biologist decides every cluster and exports, Then the report lists each
-    condition with its provenance, so 'unknown' cannot be read as 'FFPE, untreated'."""
+    condition with how it is known, so 'unknown' cannot be read as 'FFPE, untreated'."""
     from panoscope.data.study import Study
     from panoscope.pipeline import decisions as D
 
-    got = _docx(monkeypatch)
     for c in Study.open(DEMO_ID).units:
         D.defer(c, by="tester", at="2026-11-09T00:00:00")
-    assert len(open_app("summary").download_button) == 2
-    text = _text(got["docx"]).lower()
-    assert all(re.search(rf"{f}\W+(unknown|not declared)", text)      # any wording, named
-               for f in ("fixation", "disease.state")), [
-        ln for ln in text.splitlines() if "unknown" in ln][:5]
+    measured = word(freeze(open_app("summary"))).split("What was measured", 1)[1].split("Samples:", 1)[0]
+    said = dict(ln.split(": ", 1) for ln in measured.strip().splitlines())
+    assert said["Fixation"] == said["Disease state"] == "unknown", said
+    known = {name: v for name, v in said.items() if v != "unknown"}
+    assert {"Tissue", "Platform"} <= set(known)
+    for name, v in known.items():
+        assert re.search(r" \((read from|stated by|proposed, then confirmed by) .*\)$", v), (name, v)

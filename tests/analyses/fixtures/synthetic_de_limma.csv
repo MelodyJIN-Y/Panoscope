@@ -1,0 +1,4 @@
+gene,cell_type,contrast,logFC,AveExpr,t,P.Value,adj.P.Val,B
+ISG15,Macrophage,treated vs control,2.0,6.8,7.5,1e-6,1e-4,6.1
+LUM,Fibroblast,treated vs control,-1.2,5.9,-4.2,0.001,0.02,0.4
+CD3E,T cell,treated vs control,NA,2.0,NA,NA,NA,NA

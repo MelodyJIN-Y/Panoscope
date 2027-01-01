@@ -3,7 +3,7 @@
 Panoscope's confident floor requires every citation to resolve to a *real*
 PubMed record fetched through an actual connector. This module owns that
 connector: it spawns the same stdio server ``.mcp.json`` declares
-(``npx -y @cyanheads/pubmed-mcp-server@latest``), keeps one warm MCP session
+(``npx -y @cyanheads/pubmed-mcp-server``, at one fixed version), keeps one warm MCP session
 alive on a dedicated background asyncio loop, and exposes plain synchronous
 methods so the rest of the (sync, Streamlit) codebase never touches asyncio.
 
@@ -72,9 +72,12 @@ except Exception:  # pragma: no cover - environment without mcp SDK
 # Constants
 # --------------------------------------------------------------------------- #
 SERVER_COMMAND = "npx"
-SERVER_ARGS = ("-y", "@cyanheads/pubmed-mcp-server@latest")
+# One version, not "latest": its answers are read as text, and it runs on this computer with the PubMed key.
+SERVER_ARGS = ("-y", "@cyanheads/pubmed-mcp-server@2.12.9")
+#: What the program is given, beside the few names that the MCP library lets through (PATH, HOME, ...). Not the model key.
+_PASSED_ON = ("NCBI_", "NPM_CONFIG_", "NODE_EXTRA_CA_CERTS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
 
-# Tool names on @cyanheads/pubmed-mcp-server (verified live this session).
+# Its tool names (looked up live with 2.12.9 on 2026-12-25).
 TOOL_SEARCH = "pubmed_search_articles"
 TOOL_FETCH = "pubmed_fetch_articles"
 
@@ -403,7 +406,7 @@ class PubMedMCP:
         from contextlib import AsyncExitStack
 
         try:
-            env = dict(os.environ)  # pass creds + PATH through to npx/node
+            env = {k: v for k, v in os.environ.items() if k.upper().startswith(_PASSED_ON)}
             params = StdioServerParameters(
                 command=SERVER_COMMAND,
                 args=list(SERVER_ARGS),

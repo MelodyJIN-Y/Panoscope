@@ -15,9 +15,9 @@ per generator     -- whether one generator is responsible. A seam that only one
                      style trips is a different problem from one every style trips.
 
 A property this scorer deliberately does NOT compute: "byte-identical across model
-families" as a single headline. §16.3 words the claim that way, and worded that way
-it is true of the pure fields by construction and false of the seam, so one number
-over both would be meaningless. The two are reported apart.
+families" as a single headline. Worded that way it is true of the pure fields by
+construction and false of the seam, so one number over both would be meaningless. The
+two are reported apart, and no two families were compared.
 
 ``summarise`` returns the numbers; ``main`` prints them. Tests score committed
 fixtures offline, which is what makes the README's figures checkable.

@@ -2930,6 +2930,46 @@
       ]
     },
     {
+      "rule": "rival:asked",
+      "outcome": "T_Cells",
+      "because": [
+        "CD4 is a marker of c3 and a reference marker of T_Cells"
+      ],
+      "refs": [
+        "unit|u=unit:c3",
+        "gene|g=gene:CD4"
+      ]
+    },
+    {
+      "rule": "measure:never_measured",
+      "outcome": "never_measured",
+      "because": [
+        "gene:CD3D never_measured in panel:xenium_hbreast_sample1"
+      ],
+      "refs": [
+        "gene|g=gene:CD3D"
+      ]
+    },
+    {
+      "rule": "rival:ambiguous",
+      "outcome": "T_Cells",
+      "because": [
+        "T_Cells: canonical_in_frame 6/7 (floor 1)",
+        "CD4 observed in c3",
+        "CD3D not in frame; they argue nothing"
+      ],
+      "refs": [
+        "unit|u=unit:c3",
+        "gene|g=gene:CD4",
+        "gene|g=gene:IL7R",
+        "gene|g=gene:PTPRC",
+        "gene|g=gene:TRAC",
+        "gene|g=gene:CD3E",
+        "gene|g=gene:CD8A",
+        "gene|g=gene:CD3D"
+      ]
+    },
+    {
       "rule": "claims:evaluable",
       "outcome": "evaluable",
       "because": [
@@ -2943,7 +2983,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:22824040; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:22824040; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD163:Macrophages"
@@ -2963,7 +3003,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:22824040; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:22824040; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CD68:Macrophages"
@@ -2983,7 +3023,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:39633050; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:39633050; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:CSF1R:Macrophages"
@@ -3003,7 +3043,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:FCER1G:Macrophages"
@@ -3023,7 +3063,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:21404581; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:21404581; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:FCGR3A:Macrophages"
@@ -3043,7 +3083,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:41268550; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:41268550; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:ITGAX:Macrophages"
@@ -3063,7 +3103,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:6607035; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:6607035; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:LYZ:Macrophages"
@@ -3101,10 +3141,11 @@
     ]
   ],
   "undecidable": [
-    "replicate concordance (ARCHITECTURE 9.10) does not apply: the study holds one sample (xenium_hbreast_sample1), so there is no second reading for this unit's profile to be compared against"
+    "the study holds one sample, so nothing shows whether another sample would give the same markers"
   ],
   "spec_version": "0.1",
   "failure_modes": [
+    "unit:mixed_profile",
     "marker:nonspecific"
   ],
   "prose": null

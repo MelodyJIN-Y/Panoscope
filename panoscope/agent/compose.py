@@ -12,12 +12,14 @@ same call; otherwise the chat silently overrules the biologist.
 
 What it does NOT do: invent. An override renames a call; it never supplies a
 number, moves a band or adds a marker. The statistics in a composed object are
-the computed ones, unchanged.
+the computed ones, unchanged. Which of them drive the call follows the new call:
+the old call's own markers do not speak for it.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from types import SimpleNamespace
 from typing import Optional
 
 from panoscope.agent.types import ClusterVerdict, OffPanelNote
@@ -26,19 +28,23 @@ from panoscope.agent.types import ClusterVerdict, OffPanelNote
 # --------------------------------------------------------------------------- #
 # The biologist's notes
 # --------------------------------------------------------------------------- #
-def override_notes() -> dict:
+def override_notes(dataset: Optional[str] = None) -> dict:
     """The most-recent firing ``celltype_override`` note per cluster (one that
     carries a new call), keyed by cluster.
 
     Study-gated by ``memory.notes_in_study``: an override is the biologist's own
     call, so applying it to a study they never made it in attributes their
     judgement somewhere they never gave it.
+
+    While a note file is damaged, a note counts only with the saved decision that names
+    it: the file may be the one that takes the call back.
     """
     from panoscope.agent import memory
+    from panoscope.pipeline import store
 
     out: dict = {}
     try:
-        for n in memory.notes_in_study():  # sorted by created_at -> last write wins
+        for n in memory.notes_in_study(dataset):  # sorted by created_at -> last write wins
             if (
                 getattr(n, "type", "") == "celltype_override"
                 and n.scope == "cluster"
@@ -48,15 +54,25 @@ def override_notes() -> dict:
                 out[n.scope_ref.cluster] = n
     except Exception:  # noqa: BLE001 - a malformed note never breaks the composition
         return {}
-    return out
+    alone = out and {n.id for n in out.values()} - {d.get("note_id") for d in store.load_decisions(dataset).values()}
+    return {c: n for c, n in out.items() if n.id not in alone} if alone and memory.damaged_notes() else out
+
+
+def own_calls() -> dict:
+    """What :func:`compose_verdict` lays over each cluster that the biologist called themselves. The saved decision gives the
+    label, always. Its note adds a lineage and a category, as long as it gives the same cell type: a note file can be lost,
+    changed, or left behind on another computer, and the call stays the one that was signed."""
+    from panoscope.pipeline import decisions
+
+    notes, own = override_notes(), {c: d["label"] for c, d in decisions.current().items() if d["state"] == decisions.OVERRIDDEN}
+    return {c: n if (n := notes.get(c)) is not None and n.subject_cell_type.strip() == label
+            else SimpleNamespace(subject_cell_type=label) for c, label in own.items()}
 
 
 def override_call(cluster: str) -> Optional[str]:
-    """The confirmed NEW cell-type call for ``cluster``, or None."""
-    ov = override_notes().get(cluster)
-    if ov is None:
-        return None
-    return ov.subject_cell_type.strip()  # override_notes keeps only non-empty calls
+    """The biologist's own cell type for ``cluster``, or None."""
+    ov = own_calls().get(cluster)
+    return ov.subject_cell_type.strip() if ov is not None else None
 
 
 # --------------------------------------------------------------------------- #
@@ -97,16 +113,22 @@ def compose_verdict(v: ClusterVerdict, ov) -> ClusterVerdict:
 
     ``verify`` is left as the rubric set it: literature dissent is a display flag only.
     """
-    new_call = ov.subject_cell_type.strip()  # non-empty: see override_notes
-    changes: dict = {"cell_type": new_call, "cell_type_short": new_call}
-    if getattr(ov, "subject_lineage", "").strip():
-        changes["lineage"] = ov.subject_lineage.strip()
-    if getattr(ov, "subject_category", "").strip():
-        changes["category"] = ov.subject_category.strip()
+    from panoscope.agent import annotation
+    from panoscope.core.compat import CAVEAT_FOR
+    from panoscope.core.verdict import FLAG_LOW_PEARSON
+    from panoscope.corpus.retrieve import type_key
+
+    new_call = ov.subject_cell_type.strip()  # non-empty: see own_calls
+    # What the note says, else what this study says of that cell type. Never the old call's: that was another type.
+    known = next((m for m in annotation.load_annotation().values() if type_key(m["cell_type"]) == type_key(new_call)), {})
+    changes: dict = {"cell_type": new_call, "cell_type_short": new_call,
+                     **{f: getattr(ov, f"subject_{f}", "").strip() or known.get(f, "") for f in ("lineage", "category")}}
     changes["offpanel_notes"] = offpanel_notes_for(new_call, v.offpanel_notes)
-    # The opening is renamed and carries the new notes; its numbers are untouched.
+    # The opening is renamed and carries the new call's notes and driving markers; their numbers are untouched.
+    listed, vague = {g.upper() for g in annotation.canonical_markers(new_call)}, dict(CAVEAT_FOR)[FLAG_LOW_PEARSON]
     changes["opening"] = dataclasses.replace(
-        v.opening, cell_type=new_call, offpanel_notes=changes["offpanel_notes"])
+        v.opening, cell_type=new_call, offpanel_notes=changes["offpanel_notes"],
+        driving_markers=tuple(m for m in v.evidence if m.gene.upper() in listed and vague not in m.caveats))
     return dataclasses.replace(v, **changes)
 
 
@@ -119,7 +141,7 @@ def composed_verdict_for(cluster: str) -> ClusterVerdict:
     from panoscope.pipeline.v1_verdicts import verdict_for
 
     v = verdict_for(cluster)
-    ov = override_notes().get(cluster)
+    ov = own_calls().get(cluster)
     return compose_verdict(v, ov) if ov is not None else v
 
 
@@ -142,4 +164,5 @@ __all__ = [
     "offpanel_notes_for",
     "override_call",
     "override_notes",
+    "own_calls",
 ]

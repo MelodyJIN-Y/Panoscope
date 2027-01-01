@@ -27,13 +27,17 @@ actually writes.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
+from itertools import cycle, islice
 
 import pytest
 
+from panoscope import platforms
 from panoscope.claims.store import ClaimStore
 from panoscope.data import layout
 from panoscope.data.study import Study
 from panoscope.pipeline import records
+from panoscope.types.claim import Authority
 
 DEMO = "xenium_hbreast_sample1"
 
@@ -95,6 +99,28 @@ def test_an_off_panel_curated_marker_is_reported_not_dropped(
         "and the off-panel half is being dropped"
     )
     assert any(v == "withheld:never_measured" for _u, _c, v in withheld)
+
+
+@pytest.mark.req("ARCH-7.5-04")
+@pytest.mark.parametrize("n", [10, 100, 1000])
+def test_the_bands_stand_still_as_the_claim_store_grows(n: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ARCHITECTURE 7.5 asks for this at 10, 100 and 1000 claims: if each conditional claim could lower a band, every band
+    would sink to Low. Every second claim here is a lab claim that comes back with conditions, because this study cannot
+    settle them. The band is set before any claim is read, so none of them moves it."""
+    def bands(built):
+        return {u: (b.verdict.band, b.verdict.verify) for u, b in built.items()}
+
+    study = Study.open(DEMO)
+    before = bands(records.build_all(study))
+    labels = {m["cell_type"] for m in study.unit_labels.values()}
+    seed = [c for c in records._claim_store(study)[0] if c.object in labels]
+    lab = dict(authority=Authority.LAB, conditions=platforms.for_study(study).standing_conditions(study), author="tester")
+    store = ClaimStore(tuple(replace(c, id=f"{c.id}-{i}", **(lab if i % 2 else {})) for i, c in enumerate(islice(cycle(seed), n))))
+    monkeypatch.setattr(records, "_claim_store", lambda _study: (store, ""))
+    after = records.build_all(study)
+    assert sum(len(b.record.claims_used) for b in after.values()) == n             # every claim was read
+    assert any(d.rule == "transfer:cannot_be_settled" for b in after.values() for d in b.record.decisions)
+    assert bands(after) == before
 
 
 @pytest.mark.parametrize("study_id", _studies())

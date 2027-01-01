@@ -41,18 +41,15 @@ def test_a_truncated_or_falsely_ok_search_reads_incomplete_never_thin(
         assert any("truncated" in g for g in state.gaps), (status, state.gaps)
 
 
-@pytest.mark.req("SKC-PAGE-01", gap=True)
+@pytest.mark.req("SKC-PAGE-01")
 def test_a_narrowed_then_fully_retrieved_search_reads_complete_and_shows_its_narrowing(
         isolated, monkeypatch, tmp_path):
     """Given the over-cap search narrowed with AND (M) and then fully retrieved
     (retrieved = total after narrowing), Then the import accepts the NARROWED line, the
     key carries no gap for that query, and the narrowing step is kept in the log."""
-    from panoscope.corpus.store import CorpusUnavailable
-
-    narrowed = _query("NARROWED", 120, 120, '"CD4" AND breast AND (M)')
-    try:
-        state = _import(isolated, monkeypatch, tmp_path, _query("TRUNCATED", 450, 200), narrowed)
-    except CorpusUnavailable as exc:                     # the schema has no NARROWED today
-        state, why = None, str(exc)
-    assert state is not None, why
+    wide, narrow = _query("NARROWED", 450, 0), _query("OK", 120, 120, '"CD4" AND breast AND (M)')
+    state = _import(isolated, monkeypatch, tmp_path, wide, narrow)
     assert not [g for g in state.gaps if "C1" in g], state.gaps
+    # a line that says it was narrowed, with no narrower one after it, left papers unread
+    alone = _import(isolated, monkeypatch, tmp_path, wide)
+    assert any("truncated" in g for g in alone.gaps), alone.gaps

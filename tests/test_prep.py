@@ -19,5 +19,6 @@ def test_noop_when_tidy_inputs_present(monkeypatch):
 def test_contract_error_when_inputs_absent_and_no_r(monkeypatch):
     # a dataset with no tidy inputs and no Rscript on PATH -> explicit contract error
     monkeypatch.setattr(prep.shutil, "which", lambda _name: None)
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(FileNotFoundError, match="an_unprepared_dataset_123 cannot be built yet") as said:
         prep.run_prep("an_unprepared_dataset_123")
+    assert str(prep._inputs_dir("an_unprepared_dataset_123")) not in str(said.value) and "scripts/" not in str(said.value)

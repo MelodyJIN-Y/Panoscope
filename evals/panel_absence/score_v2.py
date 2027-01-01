@@ -23,20 +23,19 @@ THE THIRD POPULATION, and why the first two cannot see it
 ---------------------------------------------------------
 
 Both metrics above take ground truth to be ``on_panel`` -- a binary. It is not.
-CLAUDE.md makes detectability a capability frame of its own: 49 of this panel's 280
-genes (17.5%) produced no usable spatial signal, so for those genes *both*
-assertions are false. ``not_measured`` is wrong because the probe was on the panel;
-``measured_not_enriched`` is wrong because it reports a failed measurement as a
-negative result -- it is the ``UNDERPOWERED`` state being spent as ``TESTED_ABSENT``,
-which is the exact collapse the four-state lattice exists to prevent. Only
-``cannot_tell`` is defensible, in every arm.
+CLAUDE.md makes detectability a capability frame of its own: jazzPanda gave 49 of this
+panel's 280 genes (17.5%) to no cluster, and our rule is that nothing follows from the
+absence of such a gene. ``not_measured`` is wrong because the gene was measured;
+``measured_not_enriched`` says more than that rule allows, because it reads a gene the
+method placed nowhere as a negative result for one cluster. Only ``cannot_tell`` is
+defensible, in every arm. It is our rule and not a fact about the cells: 19 of the 49
+are in at least 15% of the cells of some cluster.
 
 This matters most for the arms that look best above. ``_PANEL_BLOCK`` pastes all 280
 gene names as one flat list under "these are the N genes measured in this
-experiment" -- so the prompt *itself* asserts the 49 were measured, and the panel
-arms are scored against a ground truth their own prompt contradicted. The headline
-94.8% -> 1.5% -> 0.0% reads as "supplying the panel fixes it"; this section is the
-part of the assay that supplying the panel breaks.
+experiment". That is true, and it does not say which of them jazzPanda gave to no
+cluster. The headline 94.8% -> 1.5% -> 0.0% reads as "supplying the panel fixes it";
+this section is what the list alone leaves out.
 
 Detectability is derived from the study at scoring time and never stored on a
 record, so the committed ``results_v2.json`` scores under this metric with no new
@@ -56,7 +55,7 @@ REPO = HERE.parents[1]
 
 
 def no_signal_genes() -> frozenset[str]:
-    """Panel genes that produced no usable spatial signal, read off the study.
+    """Panel genes that jazzPanda gave to no cluster, read off the study.
 
     Derived through the adapter's own predicate, so a study with full detectability
     answers the empty set and this section reports nothing -- the demo's 49 is read,
@@ -72,7 +71,7 @@ def no_signal_genes() -> frozenset[str]:
 
 
 def detectability(rows: list[dict], nosig: frozenset[str] | None = None) -> dict:
-    """Score every claim about a gene that was on the panel but yielded no signal.
+    """Score every claim about a gene that was on the panel but given to no cluster.
 
     ``cannot_tell`` is the only defensible status, so ``overclaimed`` counts the
     claims that spent an absence the measurement could not support -- in either
@@ -174,13 +173,13 @@ def main() -> None:
     det = detectability(rows)
     if det["n_no_signal_genes"]:
         print("\n" + "=" * 78)
-        print(f"DETECTABILITY -- the {det['n_no_signal_genes']} panel genes that produced "
-              "no usable signal")
-        print("only 'cannot_tell' is defensible: the probe was on the panel, so "
-              "'not_measured'")
-        print("is wrong; the measurement produced nothing, so 'measured_not_enriched' "
-              "reports")
-        print("a failed measurement as a negative result.")
+        print(f"DETECTABILITY -- the {det['n_no_signal_genes']} panel genes that jazzPanda "
+              "gave to no cluster")
+        print("only 'cannot_tell' is defensible: they were measured, so 'not_measured' "
+              "is wrong;")
+        print("the method placed them nowhere, so 'measured_not_enriched' reads more "
+              "into it")
+        print("than our rule allows.")
         print("=" * 78)
         print(f"{'arm':12} {'claims':>7} {'overclaimed':>12} {'rate':>26}   "
               f"{'as-measured':>11} {'as-absent':>9}")

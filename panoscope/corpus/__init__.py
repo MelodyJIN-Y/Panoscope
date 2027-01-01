@@ -11,11 +11,19 @@ carry abstracts". This package is the other end of that pointer:
 * :mod:`~panoscope.corpus.window` -- the build's input contract, gene vocabulary and
   the W0..W5 rung, modality and species facets, as pure code.
 * :mod:`~panoscope.corpus.vocab` -- HGNC, MeSH and census lookups from real sources.
-* :mod:`~panoscope.corpus.channels` -- the C0-C5 searches, dedupe, gate and full text.
+* :mod:`~panoscope.corpus.channels` -- the C0-C5 searches, dedupe, gate and full text, and
+  the light depth's one search.
+* :mod:`~panoscope.corpus.read` -- the full depth's two questions a paper, the check every
+  quote passes, and what each request may cost.
+* :mod:`~panoscope.corpus.light` -- the light depth: abstracts, many genes a request, in batches.
+* :mod:`~panoscope.corpus.build` -- the whole build, its two depths, limit and versions.
+* :mod:`~panoscope.corpus.cards` -- what the corpus says, rendered for a page or a note.
+* :mod:`~panoscope.corpus.brief`, :mod:`~panoscope.corpus.exchange` -- the same corpus built
+  in the biologist's own LLM client, and the import that checks it.
 
-Three states everywhere, never two: resolved / looked-and-found-nothing /
-not-looked-up. Only the middle one is thin literature, and only the middle one is a
-claim about the world.
+Three states everywhere, never two: found / searched and nothing found / not searched (or
+stopped, or failed). Only the middle one is a claim about the world, and it is thin
+literature only when the search was a full one: a light search says it was light.
 
 **Nothing here is bundled.** :func:`~panoscope.corpus.store.corpus_path` goes through
 the reference licence gate (``redistributable=False``) and cannot land inside the

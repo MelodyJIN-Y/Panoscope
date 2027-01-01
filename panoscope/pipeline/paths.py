@@ -62,7 +62,7 @@ def clusters_dir(dataset_id: str, root: Optional[Path] = None) -> Path:
 
 
 def cluster_json(dataset_id: str, cluster: str, root: Optional[Path] = None) -> Path:
-    return clusters_dir(dataset_id, root) / f"{cluster}.json"
+    return clusters_dir(dataset_id, root) / f"{cluster.replace('/', '%2F')}.json"
 
 
 def verdicts_csv(dataset_id: str, root: Optional[Path] = None) -> Path:
@@ -86,7 +86,7 @@ def enrichment_dir(dataset_id: str, root: Optional[Path] = None) -> Path:
 
 
 def enrichment_cluster_json(dataset_id: str, cluster: str, root: Optional[Path] = None) -> Path:
-    return enrichment_dir(dataset_id, root) / f"{cluster}.json"
+    return enrichment_dir(dataset_id, root) / f"{cluster.replace('/', '%2F')}.json"
 
 
 def enrichment_csv(dataset_id: str, root: Optional[Path] = None) -> Path:

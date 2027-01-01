@@ -473,7 +473,6 @@ def test_a_study_with_no_marker_table_does_not_inherit_the_demos(tmp_path):
     """
     import pytest
 
-    from panoscope.agent import data as agent_data
     from panoscope.data.study import Study
 
     root = tmp_path / "studies" / "kidney_like"

@@ -202,6 +202,25 @@ def test_the_absence_page_names_the_question_rather_than_apologising():
     assert "Does this spike reach a surface?" in md
 
 
+def test_a_built_result_with_no_screen_is_not_called_no_result(tmp_path, monkeypatch):
+    """A study with comparison records and no Contrasts screen says exactly that."""
+    from types import SimpleNamespace
+
+    from panoscope.agent import config as cfg
+
+    rec = tmp_path / "records" / "comparison" / "de_a_vs_b"
+    rec.mkdir(parents=True)
+    (rec / "c1.json").write_text("{}")
+    monkeypatch.setattr(cfg, "current_study", lambda: SimpleNamespace(interp=tmp_path))
+    assert nav._records("comparison") == 1 and nav._records("assignment") == 0
+    shown: list[str] = []
+    monkeypatch.setattr("streamlit.markdown", lambda body, **_: shown.append(body))
+    nav.render_unavailable(nav.Tab(page="de-interpretation", title="Contrasts",
+                                   question="", kind="comparison"))
+    assert "has a contrasts result: 1 record built" in shown[0]
+    assert "No contrasts result" not in shown[0]
+
+
 # --------------------------------------------------------------------------- #
 # The ?page= contract
 # --------------------------------------------------------------------------- #
@@ -266,5 +285,5 @@ def test_the_rendered_strip_is_the_declared_one():
         w.uispec().title for w in sorted(
             workflows.WORKFLOWS.values(),
             key=lambda w: (nav._TASK_ORDER[w.task_kind], w.uispec().workflow_id))
-    ]
+    ] + ["More"]                              # every other analysis, and adding a result
     assert drawn == expected

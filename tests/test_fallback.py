@@ -1,17 +1,9 @@
-"""Grounding tests for the deterministic fallback store.
+"""Grounding tests for the deterministic answers of agent/fallback.py.
 
-The fallback path is what keeps the demo alive when the API is slow or down, so
-its responses must clear the SAME confident floor a live answer does: every marker,
-number, and off-panel line traces to source, and nothing is invented. These tests
-prove that by running every fallback response back through
-``agent.grounding_check.GroundingChecker`` and by pinning the c2 Stromal anchor
-(LUM's real glm_coef + the COL1A1/VIM off-panel notes) against live values from
-``agent.data`` so a fabricated number could never satisfy the assertions.
-
-Opening interpretations cite no live PMIDs on the fallback path, so the checker
-needs no real literature verifier — but we inject a permissive stub anyway (the
-public checker requires one to resolve any identifier) and additionally assert the
-sidecar carries no PMIDs.
+They stand in for a slow or failed model at build time, so they must clear the SAME floor
+as a live answer: every marker, number and off-panel line traces to source. Every answer
+goes back through ``agent.grounding_check.GroundingChecker``. None cites a paper, so the
+literature verifier is a permissive stub that is never asked.
 """
 
 from __future__ import annotations
@@ -19,7 +11,6 @@ from __future__ import annotations
 import pytest
 
 from panoscope.agent import config as cfg
-from panoscope.agent import data
 from panoscope.agent import fallback as F
 from panoscope.agent.grounding_check import GroundingChecker
 from panoscope.agent.types import AgentResponse, GroundingSidecar, Source
@@ -38,97 +29,6 @@ def _resolver_all_real(_ident: str) -> bool:
 @pytest.fixture
 def checker() -> GroundingChecker:
     return GroundingChecker(literature_verifier=_resolver_all_real)
-
-
-# --------------------------------------------------------------------------- #
-# c2 Stromal anchor — mentions LUM, its real glm_coef, and the off-panel notes
-# --------------------------------------------------------------------------- #
-def test_c2_opening_mentions_lum_and_real_glm_coef():
-    resp = F.fallback_opening("c2")
-    assert isinstance(resp, AgentResponse)
-    assert resp.used_fallback is True
-    assert resp.opening is True
-
-    # LUM is named in the prose.
-    assert "LUM" in resp.text
-
-    # The real LUM glm_coef (from source) is present, rendered to 2 decimals.
-    lum_glm = float(data.get_marker("LUM")["glm_coef"])
-    assert f"{lum_glm:.2f}" in resp.text  # e.g. "18.00"
-
-    # The sidecar carries the EXACT real number (not the rounded prose value).
-    sidecar_numbers = {(g, s): v for (g, s, v) in resp.grounding.numbers}
-    assert ("LUM", "glm_coef") in sidecar_numbers
-    assert sidecar_numbers[("LUM", "glm_coef")] == lum_glm
-
-    # LUM is the pinned marker (the leading driver).
-    assert resp.pin_marker == "LUM"
-
-
-def test_c2_opening_includes_col1a1_and_vim_offpanel_note():
-    resp = F.fallback_opening("c2")
-
-    # The off-panel canonical markers are named in the prose as absence context.
-    assert "COL1A1" in resp.text
-    assert "VIM" in resp.text
-    # And the panel-absence rule is stated (absence != evidence against).
-    assert "off-panel" in resp.text.lower()
-    assert "not evidence against" in resp.text.lower()
-
-    # They ride as `panel` Source chips (absence context, value "off-panel").
-    panel_refs = {s.ref for s in resp.sources if s.kind == "panel"}
-    assert {"COL1A1", "VIM"} <= panel_refs
-    assert panel_refs == {"COL1A1", "COL1A2", "DCN", "VIM", "FAP"}
-
-    # Every off-panel gene named is genuinely NOT on the panel (source-checked).
-    for gene in panel_refs:
-        assert data.panel_contains(gene) is False
-
-
-def test_c2_offpanel_genes_never_carry_a_number():
-    """Off-panel absence is not a statistic: no off-panel gene may appear in the
-    sidecar's numbers, and no `panel` chip may carry a numeric value."""
-    resp = F.fallback_opening("c2")
-    offpanel = {"COL1A1", "COL1A2", "DCN", "VIM", "FAP"}
-    number_genes = {g for (g, _s, _v) in resp.grounding.numbers}
-    assert offpanel.isdisjoint(number_genes)
-    for s in resp.sources:
-        if s.ref in offpanel:
-            assert s.value == "off-panel"
-
-
-# --------------------------------------------------------------------------- #
-# THE GUARANTEE — every c1..c9 opening fallback passes the grounding floor
-# --------------------------------------------------------------------------- #
-@pytest.mark.req("ARCH-11.1-01")
-def test_every_opening_fallback_passes_grounding(checker):
-    for cluster in cfg.CLUSTER_ORDER:
-        resp = F.fallback_opening(cluster)
-        result = checker.check(resp.text, resp.grounding, cluster)
-        assert result.ok is True, f"{cluster}: {result.summary()}"
-        # Opening interpretations assert no live literature on the fallback path.
-        assert resp.grounding.pmids == ()
-        assert resp.citations == ()
-
-
-def test_c1_opening_is_very_high_and_pins_erbb2(checker):
-    """Spot-check the clean calibration anchor (c1 Tumor, ERBB2)."""
-    resp = F.fallback_opening("c1")
-    assert "ERBB2" in resp.text
-    erbb2_glm = float(data.get_marker("ERBB2")["glm_coef"])
-    assert f"{erbb2_glm:.2f}" in resp.text
-    assert resp.pin_marker == "ERBB2"
-    assert resp.verify is False
-    assert checker.check(resp.text, resp.grounding, "c1").ok is True
-
-
-def test_c9_opening_carries_verify_true(checker):
-    """The shaky calibration anchor (c9 Mast, small-n) keeps verify=TRUE."""
-    resp = F.fallback_opening("c9")
-    assert resp.verify is True
-    assert "re-check" in resp.text.lower()
-    assert "CPA3" in resp.text
-    assert checker.check(resp.text, resp.grounding, "c9").ok is True
 
 
 # --------------------------------------------------------------------------- #
@@ -205,7 +105,6 @@ def test_generic_fallback_grounded_for_every_cluster(checker):
         resp = F.generic_fallback(cluster)
         assert isinstance(resp, AgentResponse)
         assert resp.used_fallback is True
-        assert resp.opening is False
         assert checker.check(resp.text, resp.grounding, cluster).ok is True
 
 
@@ -238,19 +137,15 @@ def test_match_prefers_canned_then_generic(checker):
 # Envelope invariants — every fallback carries the same shape a live answer does
 # --------------------------------------------------------------------------- #
 def test_every_fallback_has_sidecar_and_marks_fallback():
-    builders = [F.fallback_opening, F.generic_fallback]
     for cluster in cfg.CLUSTER_ORDER:
-        for build in builders:
-            resp = build(cluster)
-            assert isinstance(resp.grounding, GroundingSidecar)
-            assert resp.used_fallback is True
-            # verify mirrors the verdict's verify flag.
-            assert resp.verify == verdict_for_cluster(cluster).verify
+        resp = F.generic_fallback(cluster)
+        assert isinstance(resp.grounding, GroundingSidecar)
+        assert resp.used_fallback is True
+        # verify mirrors the verdict's verify flag.
+        assert resp.verify == verdict_for_cluster(cluster).verify
 
 
 def test_unknown_cluster_propagates_keyerror():
-    with pytest.raises(KeyError):
-        F.fallback_opening("c99")
     with pytest.raises(KeyError):
         F.generic_fallback("c99")
 
@@ -286,18 +181,6 @@ def test_settle_answer_flags_offpanel_without_recommending_experiments(checker):
     assert "off-panel" in low or "never measured" in low
     assert "ihc" not in low and "experiment" not in low
     assert checker.check(resp.text, resp.grounding, "c1").ok
-
-
-def test_proactive_settle_line_on_mixed_signal_cluster_clears_floor(checker):
-    # c3 (Macrophages) carries CD4 -> a genuine T-cell rival peaks here.
-    op = F.fallback_opening("c3")
-    assert "To settle" in op.text
-    assert checker.check(op.text, op.grounding, "c3").ok
-
-
-def test_no_proactive_settle_line_on_clean_cluster():
-    # c1 (Tumor) is a clean call with no rival in its own markers.
-    assert "To settle" not in F.fallback_opening("c1").text
 
 
 def test_a_rival_is_not_confused_with_one_whose_name_contains_it():
@@ -466,8 +349,6 @@ def test_the_chat_pane_speaks_the_biologists_call_not_the_replaced_one() -> None
     from panoscope.agent import annotation, config as cfg
     from panoscope.agent import memory
 
-    before = F.fallback_opening("c2").text
-    assert "Stromal" in before, "this test needs c2 to start out called Stromal"
     assert annotation.canonical_markers("CAF") == (), (
         "this test needs a call the annotation does NOT name; pick another"
     )
@@ -477,12 +358,6 @@ def test_the_chat_pane_speaks_the_biologists_call_not_the_replaced_one() -> None
         cluster="c2", subject_cell_type="CAF", subject_lineage="Stromal",
         subject_category="Mesenchymal", note_type="celltype_override",
         dataset=cfg.DATASET_ID, literature_search=lambda _q: (),
-    )
-
-    opening = F.fallback_opening("c2").text
-    assert opening.startswith("c2 reads as CAF"), opening
-    assert "replacing the computed Stromal" in opening, (
-        f"the call was adopted in silence: {opening}"
     )
 
     answers = {
@@ -504,12 +379,3 @@ def test_the_chat_pane_speaks_the_biologists_call_not_the_replaced_one() -> None
     assert "c2 CAF: Very High confidence" in answers["how confident are you?"].text
 
 
-def test_a_cluster_with_no_override_reads_exactly_as_before() -> None:
-    """The composition costs an unedited cluster nothing. c5's canonical T_Cells
-    phrasing is the one the annotation CAN source, and it has to survive the
-    branch added for the one it cannot."""
-    text = F.fallback_opening("c5").text
-    assert "c5 reads as T_Cells, Medium-High confidence" in text, text
-    assert "your call" not in text
-    assert ("CD3D is a canonical T Cells marker that is off-panel "
-            "(never measured here)") in text, text

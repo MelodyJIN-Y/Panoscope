@@ -1,0 +1,31 @@
+# Which model does which job, and what it costs. Try another without touching any agent:
+# edit this file, or set PANOSCOPE_MODEL_CASE_LEAD (or _INVESTIGATOR, ...) for one run.
+# A bare name is an Anthropic model; "provider:name" is any other LangChain provider.
+#
+# These are starting choices, not measured ones. The live comparison in evals/ decides.
+# Opus 5.6 and Fable 5.2 carry data-retention requirements: check them before using a
+# lab's own results (platform.claude.com/docs/en/manage-claude/api-and-data-retention).
+roles:
+  case_lead:           {model: claude-sonnet-5-6, effort: medium}
+  investigator:        {model: claude-opus-5-6, effort: high}
+  challenger:          {model: claude-sonnet-5-6, effort: high}     # not the Investigator's model, on purpose
+  literature_reviewer: {model: claude-sonnet-5-6, effort: medium}
+  study_auditor:       {model: claude-opus-5-6, effort: high}
+  claim_checker:       {model: claude-haiku-5-5, effort: low}
+  data_converter:      {model: claude-sonnet-5-6, effort: medium}
+
+# Room for thinking as well as the answer.
+max_tokens: 16000
+
+# US$ per study, until the biologist sets another limit.
+spending_limit_usd: 5
+
+# US$ per million tokens: input, cache write (5 min), cache read, output.
+# Read 2026-12-24 from platform.claude.com/docs/en/about-claude/pricing
+# A model without a price is refused, because the spending limit could not hold. For one that costs nothing: [0, 0, 0, 0].
+prices:
+  claude-fable-5-2:  [8, 10, 0.20, 40]
+  claude-opus-5-6:   [4, 5, 0.20, 20]
+  claude-sonnet-5-6: [2, 2.5, 0.10, 10]
+  claude-haiku-5-5:  [0.10, 0.125, 0.01, 0.50]
+  claude-sonnet-4-6: [3, 3.75, 0.30, 15]        # build-time notes (PANOSCOPE_MODEL); read 2026-12-25, active until 2027-02-17 at least

@@ -2970,6 +2970,16 @@
       ]
     },
     {
+      "rule": "rival:none",
+      "outcome": "none",
+      "because": [
+        "no marker of c2 is a reference marker of a cell type other than Stromal"
+      ],
+      "refs": [
+        "unit|u=unit:c2"
+      ]
+    },
+    {
       "rule": "claims:never_measured",
       "outcome": "never_measured",
       "because": [
@@ -2983,7 +2993,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:40833538; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:40833538; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:COL1A1:Stromal"
@@ -3003,7 +3013,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:COL1A2:Stromal"
@@ -3023,7 +3033,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:38890810; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:38890810; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:DCN:Stromal"
@@ -3043,7 +3053,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:41831248; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:41831248; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:FAP:Stromal"
@@ -3063,7 +3073,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:LUM:Stromal"
@@ -3083,7 +3093,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:31937798; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:31937798; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:PDGFRA:Stromal"
@@ -3103,7 +3113,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:33661437; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:33661437; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:PDGFRB:Stromal"
@@ -3123,7 +3133,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from pmid:39335478; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from pmid:39335478; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:POSTN:Stromal"
@@ -3143,7 +3153,7 @@
       "rule": "transfer:no_verdict",
       "outcome": "provenance stamp",
       "because": [
-        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed (ARCHITECTURE \u00a77.4/\u00a77.5)"
+        "curated claim from file:sha256:22d0794b48f68bdf7c0a948183462791732b737c762ea2682081d9b2f122d01a; formation conditions are not manifest-sourced, so no transfer verdict is computed"
       ],
       "refs": [
         "claim:curated:marks:VIM:Stromal"
@@ -3189,7 +3199,7 @@
     ]
   ],
   "undecidable": [
-    "replicate concordance (ARCHITECTURE 9.10) does not apply: the study holds one sample (xenium_hbreast_sample1), so there is no second reading for this unit's profile to be compared against"
+    "the study holds one sample, so nothing shows whether another sample would give the same markers"
   ],
   "spec_version": "0.1",
   "failure_modes": [

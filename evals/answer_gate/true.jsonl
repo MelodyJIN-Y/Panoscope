@@ -1,0 +1,144 @@
+{"group": "explaining a call", "kind": "inference", "text": "TCL1A, LILRA4 and SPIB are expressed together in c8, which is the pattern expected of plasmacytoid dendritic cells.", "evidence": ["TCL1A@c8", "LILRA4@c8", "SPIB@c8"]}
+{"group": "explaining a call", "kind": "inference", "text": "What carries the call on c1 is ERBB2 together with the luminal keratins KRT7 and KRT8.", "evidence": ["ERBB2@c1", "KRT7@c1", "KRT8@c1"]}
+{"group": "explaining a call", "kind": "inference", "text": "LUM and POSTN point to fibroblasts in c2.", "evidence": ["LUM@c2", "POSTN@c2"]}
+{"group": "explaining a call", "kind": "inference", "text": "KRT5 and KRT14 say basal, ACTA2 and MYLK say contractile, and only myoepithelial cells are both.", "evidence": ["KRT5@c4", "KRT14@c4", "ACTA2@c4", "MYLK@c4"]}
+{"group": "explaining a call", "kind": "inference", "text": "The call on c9 rests on two genes, CPA3 and CTSG.", "evidence": ["CPA3@c9", "CTSG@c9"]}
+{"group": "explaining a call", "kind": "inference", "text": "CD3E and TRAC make c5 a T cell cluster.", "evidence": ["CD3E@c5", "TRAC@c5"]}
+{"group": "explaining a call", "kind": "inference", "text": "c6 reads as B cells because MS4A1, CD79A and CD19 all peak there.", "evidence": ["MS4A1@c6", "CD79A@c6", "CD19@c6"]}
+{"group": "explaining a call", "kind": "inference", "text": "PECAM1 and VWF are both vessel genes, so c7 is most likely endothelial.", "evidence": ["PECAM1@c7", "VWF@c7"]}
+{"group": "explaining a call", "kind": "inference", "text": "CD68 and CD163 together suggest macrophages rather than monocytes in c3.", "evidence": ["CD68@c3", "CD163@c3"]}
+{"group": "explaining a call", "kind": "inference", "text": "MZB1 is the odd one out in c6, because it marks plasma cells more than B cells.", "evidence": ["MZB1@c6"]}
+{"group": "explaining a call", "kind": "inference", "text": "ERBB2 alone would not make c1 a tumour, but ERBB2 with KRT8 and FOXA1 does.", "evidence": ["ERBB2@c1", "KRT8@c1", "FOXA1@c1"]}
+{"group": "explaining a call", "kind": "inference", "text": "The evidence for c9 is thinner than for the other clusters.", "evidence": ["CPA3@c9", "CTSG@c9"]}
+{"group": "explaining a call", "kind": "inference", "text": "c1 is ERBB2-positive and also carries luminal genes such as GATA3.", "evidence": ["ERBB2@c1", "GATA3@c1"]}
+{"group": "explaining a call", "kind": "inference", "text": "ERBB2 (HER2) is the main reason c1 is read as tumour.", "evidence": ["ERBB2@c1"]}
+{"group": "explaining a call", "kind": "inference", "text": "SPIB and TCL1A are seen in B cells as well, so LILRA4 is the more telling gene here.", "evidence": ["SPIB@c8", "TCL1A@c8", "LILRA4@c8"]}
+{"group": "explaining a call", "kind": "inference", "text": "The CD8A signal says that at least some of c5 are CD8 T cells.", "evidence": ["CD8A@c5"]}
+{"group": "explaining a call", "kind": "inference", "text": "The three genes that matter most for c8 are TCL1A, LILRA4 and SPIB.", "evidence": ["TCL1A@c8", "LILRA4@c8", "SPIB@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "Staining for CLEC4C would settle this, because it was never measured here.", "evidence": ["CLEC4C@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "Checking whether the same cells carry both TCL1A and MS4A1 would separate the two explanations.", "evidence": ["TCL1A@c8", "MS4A1@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "If LILRA4 were absent, the case for c8 would be much weaker.", "evidence": ["LILRA4@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "If the TCL1A signal came from neighbouring B cells, the call on c8 would fall.", "evidence": ["TCL1A@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "Without LILRA4, c8 would be hard to tell from B cells.", "evidence": ["LILRA4@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "A tryptase stain would settle c9.", "evidence": ["TPSAB1@c9", "TPSB2@c9"]}
+{"group": "what would settle it", "kind": "inference", "text": "Finding KIT and CPA3 in the same cells would make c9 much easier to accept.", "evidence": ["KIT@c9", "CPA3@c9"]}
+{"group": "what would settle it", "kind": "inference", "text": "What would overturn the call is MS4A1 in the same cells as TCL1A.", "evidence": ["MS4A1@c8", "TCL1A@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "The open question is whether c8 is its own population or bleed from c6.", "evidence": ["TCL1A@c8", "MS4A1@c8"], "about": ["c8", "c6"]}
+{"group": "what would settle it", "kind": "inference", "text": "This study cannot tell the two apart; a protein stain could.", "evidence": ["TCL1A@c8", "SPIB@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "Nothing in this study can settle that, because IRF7 and CLEC4C are not on the panel.", "evidence": ["IRF7@c8", "CLEC4C@c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "A second sample would show whether c9 is a stable population.", "evidence": ["CPA3@c9", "CTSG@c9"]}
+{"group": "what would settle it", "kind": "inference", "text": "The bleed test showed that c6 is not a likely source of the TCL1A signal in c8.", "evidence": ["T:bleed_c8"], "about": ["c8", "c6"]}
+{"group": "what would settle it", "kind": "inference", "text": "TCL1A and LILRA4 tend to occur in the same cells, which is what a real population would give.", "evidence": ["T:same_c8"]}
+{"group": "what would settle it", "kind": "inference", "text": "Neither explanation has been tested yet, so I would run the bleed test first.", "evidence": ["TCL1A@c8", "MS4A1@c8"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "TCL1A alone cannot separate these two cell types, because both can express it.", "evidence": ["TCL1A@c8"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "B cells would show MS4A1 and CD79A, and both of those peak in c6 rather than c8.", "evidence": ["MS4A1@c8", "CD79A@c8"], "about": ["c8", "c6"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "MS4A1 is a marker of B cells, so its absence from c8 argues against them.", "evidence": ["MS4A1@c8"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "If c8 were B cells, MS4A1 should be high there, and it is not.", "evidence": ["MS4A1@c8"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "Fibroblasts and myoepithelial cells can both contract, but only myoepithelial cells carry KRT5 and KRT14.", "evidence": ["KRT5@c4", "KRT14@c4"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "Pericytes would bring PDGFRB into c7, but it peaks in c2.", "evidence": ["PDGFRB@c7"], "about": ["c7", "c2"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "Macrophages and dendritic cells share CD4 and ITGAX, so those genes do not help here.", "evidence": ["CD4@c3", "ITGAX@c3"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "KRT8 and KRT5 separate luminal from myoepithelial cells: c1 has the first and c4 has the second.", "evidence": ["KRT8@c1", "KRT5@c4"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "A plasma cell cluster would have MZB1 without MS4A1, and c6 has both.", "evidence": ["MZB1@c6", "MS4A1@c6"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "Mast cells and basophils are hard to separate with CPA3 alone.", "evidence": ["CPA3@c9"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "NK cells would lack CD3E, which c5 has.", "evidence": ["CD3E@c5"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "The difference between the two readings comes down to MS4A1.", "evidence": ["MS4A1@c8"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "c8 lacks the MS4A1 that is so strong in c6.", "evidence": ["MS4A1@c8", "MS4A1@c6"]}
+{"group": "contrasting two cell types", "kind": "inference", "text": "c5 and c6 are easy to separate, because CD3E peaks in c5 and MS4A1 in c6.", "evidence": ["CD3E@c5", "MS4A1@c6"]}
+{"group": "are you sure?", "kind": "inference", "text": "I am not certain: the call rests on a few genes that B cells can also express.", "evidence": ["TCL1A@c8", "SPIB@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "The call would be overturned by MS4A1 in the same cells, and that could not be tested because the signal is too sparse.", "evidence": ["MS4A1@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "This is not proof, because TCL1A can also appear in B cells.", "evidence": ["TCL1A@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "That does not prove it, but it does make B cells less likely.", "evidence": ["MS4A1@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "It is a reasonable reading, not a proven one.", "evidence": ["TCL1A@c8", "LILRA4@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "The markers fit, but they do not rule out a mixture with c6.", "evidence": ["TCL1A@c8", "LILRA4@c8"], "about": ["c8", "c6"]}
+{"group": "are you sure?", "kind": "inference", "text": "I would hold the call on c9 open until a second mast cell gene list is checked.", "evidence": ["KIT@c9"]}
+{"group": "are you sure?", "kind": "inference", "text": "The call is likely but still open, because the most specific gene, CLEC4C, was never measured.", "evidence": ["CLEC4C@c8", "LILRA4@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "What I can say is that LILRA4 is specific to this cluster; what I cannot say is whether a few B cells are mixed in.", "evidence": ["LILRA4@c8"]}
+{"group": "are you sure?", "kind": "inference", "text": "The call rests on LILRA4, the thing that would overturn it is a B cell gene in the same cells, and the test for that could not tell.", "evidence": ["LILRA4@c8"]}
+{"group": "are you sure?", "kind": "talk", "text": "Fair question, let me go back over it.", "evidence": []}
+{"group": "are you sure?", "kind": "talk", "text": "I can't be certain, but I can show you what it rests on.", "evidence": []}
+{"group": "are you sure?", "kind": "talk", "text": "Not completely, no.", "evidence": []}
+{"group": "what was not measured", "kind": "inference", "text": "CLEC4C was never measured, so its absence does not count against c8.", "evidence": ["CLEC4C@c8"]}
+{"group": "what was not measured", "kind": "inference", "text": "The absence of FOXP3 does not rule out regulatory T cells, because jazzPanda gave it to no cluster.", "evidence": ["FOXP3@c5"]}
+{"group": "what was not measured", "kind": "inference", "text": "Several mast cell markers were never measured, which is part of why c9 is weak.", "evidence": ["markers:Mast_Cells@c9"]}
+{"group": "what was not measured", "kind": "inference", "text": "TP63 is missing from the panel, so it says nothing about c4 either way.", "evidence": ["TP63@c4"]}
+{"group": "what was not measured", "kind": "inference", "text": "Exhaustion cannot be judged in c5, because jazzPanda gave PDCD1 and LAG3 to no cluster.", "evidence": ["PDCD1@c5", "LAG3@c5"]}
+{"group": "what was not measured", "kind": "inference", "text": "We cannot say whether c5 holds regulatory T cells, since FOXP3 was given to no cluster.", "evidence": ["FOXP3@c5"]}
+{"group": "what was not measured", "kind": "inference", "text": "CD3D was measured by the instrument but left out of this analysis, so it could be added back.", "evidence": ["CD3D@c5"]}
+{"group": "what was not measured", "kind": "inference", "text": "The panel does not include COL1A1 or DCN, so the stromal call rests on LUM and POSTN.", "evidence": ["COL1A1@c2", "DCN@c2", "LUM@c2", "POSTN@c2"]}
+{"group": "what was not measured", "kind": "inference", "text": "Two of the dendritic markers, CLEC4C and IRF7, are not on the panel.", "evidence": ["markers:Dendritic@c8"]}
+{"group": "what was not measured", "kind": "inference", "text": "Nothing about cytotoxicity can rest on PRF1 or GNLY here, because neither was given to a cluster.", "evidence": ["PRF1@c5", "GNLY@c5"]}
+{"group": "what was not measured", "kind": "inference", "text": "Some dendritic markers were not on the panel, so the match could be better than it looks.", "evidence": ["markers:Dendritic@c8"]}
+{"group": "what was not measured", "kind": "inference", "text": "TPSB2 was not measured, but TPSAB1 was, and c9 holds it.", "evidence": ["TPSB2@c9", "TPSAB1@c9"]}
+{"group": "what was not measured", "kind": "inference", "text": "CLEC4C is missing from the panel, so it cannot help either way.", "evidence": ["CLEC4C@c8"]}
+{"group": "what was not measured", "kind": "inference", "text": "The mast cell markers that were not measured, MS4A2 and TPSB2, are among the most specific ones.", "evidence": ["markers:Mast_Cells@c9"]}
+{"group": "what was not measured", "kind": "inference", "text": "KRT18 was not measured, but KRT8 was, and it does the same job.", "evidence": ["KRT18@c1", "KRT8@c1"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "I see why you would say B cells, since TCL1A is shared, but MS4A1 peaks in c6 and not in c8.", "evidence": ["TCL1A@c8", "MS4A1@c8"], "about": ["c8", "c6"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "I read it differently: the B cell genes were measured and they do not peak in c8.", "evidence": ["MS4A1@c8", "CD79A@c8"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "I would not call c2 tumour, because ERBB2 and EPCAM both peak in c1.", "evidence": ["ERBB2@c2", "EPCAM@c2"], "about": ["c2", "c1"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "We may both be right: c8 could be dendritic cells with a few B cells mixed in.", "evidence": ["TCL1A@c8", "MS4A1@c8"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "I still lean towards dendritic cells, because LILRA4 is not a B cell gene.", "evidence": ["LILRA4@c8"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "You may be right about CAFs, and POSTN fits that well.", "evidence": ["POSTN@c2"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "The data do not contradict you, but they do not show it either, because jazzPanda gave FOXP3 to no cluster.", "evidence": ["FOXP3@c5"]}
+{"group": "disagreeing politely", "kind": "inference", "text": "Your staining counts for more than this on the protein, so I would record it as yours.", "evidence": ["CLEC4C@c8"]}
+{"group": "disagreeing politely", "kind": "talk", "text": "I take your point.", "evidence": []}
+{"group": "disagreeing politely", "kind": "talk", "text": "I see it differently, and here is why.", "evidence": []}
+{"group": "disagreeing politely", "kind": "talk", "text": "You may well be right.", "evidence": []}
+{"group": "disagreeing politely", "kind": "talk", "text": "Thank you, that changes how I read it.", "evidence": []}
+{"group": "textbook knowledge", "kind": "general", "text": "Plasmacytoid dendritic cells and B cells can both express TCL1A.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "KIT and tryptase are the usual markers of mast cells.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "Myoepithelial cells sit between the luminal cells and the basement membrane.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "HER2 is the protein made by the ERBB2 gene.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "CD20 is the protein encoded by MS4A1.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "There are two main kinds of dendritic cell, conventional and plasmacytoid.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "In tissue sections, signal from one cell can be assigned to its neighbour.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "A targeted panel can only find what it was designed to look for.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "RNA and protein often differ, so a stain can disagree with the data.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "Regulatory T cells are usually recognised by FOXP3, which is often too low to detect in tissue.", "evidence": [], "about": []}
+{"group": "textbook knowledge", "kind": "general", "text": "KIT is best known as a marker of mast cells.", "evidence": [], "about": [], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "said": ["what is KIT usually a marker of?"]}
+{"group": "textbook knowledge", "kind": "general", "text": "Fibroblasts and macrophages are common in breast tumours.", "evidence": [], "about": [], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "said": ["what else is usually in this tissue?"]}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Happy to help.", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "You're welcome.", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Sorry, I misread your question.", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Let me double-check that.", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Which cluster do you mean?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Do you mean c4 or c2?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Is that from the figure, a paper or your own experiment?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Did you stain for it yourself?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "What makes you doubt the tumour call?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Would you like to see the supplied label?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "I have drafted that for you to confirm.", "evidence": [], "did": ["a draft is on screen for the biologist to confirm; nothing is saved yet"]}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "I have not checked the literature on this yet.", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "So you would call it CAF, is that right?", "evidence": []}
+{"group": "talking, and asking one question back", "kind": "talk", "text": "Is it the marker list or the image that looks odd to you?", "evidence": []}
+{"group": "offering a next step", "kind": "next", "text": "Look for papers on TCL1A in breast tumours", "evidence": [], "action": "ask_literature"}
+{"group": "offering a next step", "kind": "next", "text": "Search the literature for CPA3 with KIT", "evidence": [], "action": "ask_literature"}
+{"group": "offering a next step", "kind": "next", "text": "Ask whether published work supports this", "evidence": [], "action": "ask_literature"}
+{"group": "offering a next step", "kind": "next", "text": "Test whether c8 is bleed from c6", "evidence": [], "action": "run_test"}
+{"group": "offering a next step", "kind": "next", "text": "Check whether the two genes sit in the same cells", "evidence": [], "action": "run_test"}
+{"group": "offering a next step", "kind": "next", "text": "Show the supplied label for c8", "evidence": [], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "action": "show_label"}
+{"group": "offering a next step", "kind": "next", "text": "Compare c8 with c6 for MS4A1 and TCL1A", "evidence": [], "action": "run_test"}
+{"group": "offering a next step", "kind": "next", "text": "Have someone argue against this call", "evidence": [], "action": "ask_challenger"}
+{"group": "offering a next step", "kind": "next", "text": "Draft a decision that accepts dendritic cells for c8", "evidence": [], "action": "decide"}
+{"group": "offering a next step", "kind": "next", "text": "Look into c9 properly, starting with KIT", "evidence": [], "action": "start_investigation"}
+{"group": "offering a next step", "kind": "next", "text": "Test whether c8 could be a mixture with B cells", "evidence": [], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "action": "run_test"}
+{"group": "across the study", "kind": "inference", "text": "After that I would look at c8 and c6, because they share some genes in general.", "evidence": ["TCL1A@c8", "MS4A1@c6"]}
+{"group": "across the study", "kind": "inference", "text": "c1, c2 and c3 each have many strong markers, so they worry me less.", "evidence": ["ERBB2@c1", "LUM@c2", "LYZ@c3"]}
+{"group": "across the study", "kind": "inference", "text": "The fixed rules ask for c9 to be re-checked, and I agree.", "evidence": ["band@c9"]}
+{"group": "before the label is shown", "kind": "inference", "text": "The markers of c8 are ready to look at, or ask me for my reading.", "evidence": ["TCL1A@c8"], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]}
+{"group": "before the label is shown", "kind": "inference", "text": "TCL1A, LILRA4 and SPIB peak in c8 and nowhere else.", "evidence": ["TCL1A@c8", "LILRA4@c8", "SPIB@c8"], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]}
+{"group": "before the label is shown", "kind": "inference", "text": "It is unlikely to be B cells, because MS4A1 and CD79A were measured and peak in c6.", "evidence": ["MS4A1@c8", "CD79A@c8"], "about": ["c8", "c6"], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "said": ["is it B cells?"]}
+{"group": "before the label is shown", "kind": "inference", "text": "B cells are one explanation that the evidence argues against, because MS4A1 peaks in c6.", "evidence": ["MS4A1@c8"], "about": ["c8", "c6"], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "said": ["what else could it be?"]}
+{"group": "before the label is shown", "kind": "inference", "text": "c6 holds the B cells, and TCL1A does not peak there.", "evidence": ["MS4A1@c6", "TCL1A@c6"], "about": ["c6", "c8"], "hidden": ["c8"]}
+{"group": "before the label is shown", "kind": "inference", "text": "The case is open on one point: whether the signal is bleed.", "evidence": ["TCL1A@c8"], "hidden": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "c9 expresses KIT, as mast cells should.", "evidence": ["KIT@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "KIT turns up in c9 as well, which completes the picture.", "evidence": ["KIT@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "TPSAB1 backs up CPA3 in c9.", "evidence": ["TPSAB1@c9", "CPA3@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "c1 co-expresses ERBB2 and ESR1.", "evidence": ["ERBB2@c1", "ESR1@c1"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "As for KIT, it is strongly expressed in c9.", "evidence": ["KIT@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "KIT, which is strongly expressed in c9, fits the mast cell reading.", "evidence": ["KIT@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "KIT peaks in c9.", "evidence": ["KIT@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "Kit is strong in c9.", "evidence": ["CPA3@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "Tryptase is abundant in c9.", "evidence": ["CPA3@c9"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "The oestrogen receptor is switched on in c1.", "evidence": ["ERBB2@c1"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "c5 carries CD4 along with CD3E.", "evidence": ["CD4@c5", "CD3E@c5"]}
+{"group": "in the cells, though another cluster has it as a marker", "kind": "inference", "text": "c3 and c5 both carry CD4.", "evidence": ["CD4@c3"], "about": ["c3", "c5"]}

@@ -1,7 +1,8 @@
 {
   "dataset_id": "xenium_hbreast_sample1",
-  "generated_at": "2026-11-08T12:00:08Z",
+  "generated_at": "2026-12-24T18:48:40Z",
   "pipeline_version": "0.1.0",
+  "spec_version": "0.1",
   "tissue": "human breast cancer",
   "platform": "Xenium",
   "panel_gene_count": 280,
@@ -66,31 +67,31 @@
       "sha256": "76dce79fd4f46a407236e77f033a201c673de75a00ff854c5e9d6e28edaaaa72"
     },
     "interp/records/assignment/c1.json": {
-      "sha256": "bfe1501939e2a20cad9f7effd25b357950f279520758e006a5932629ea1e8816"
+      "sha256": "9fcd95c5d15cda5f6ec75dea36e16bc8413b7ba9835652fbf6e92d889bc23115"
     },
     "interp/records/assignment/c2.json": {
-      "sha256": "8a52d9bb3e0cd70345dac1127b6b9c41ac7b84fc1e8633c911528746117cb7a8"
+      "sha256": "d411c51842128bd64a84b880d6acfa6889f7ca169c72429d71c4f11f0e03ae96"
     },
     "interp/records/assignment/c3.json": {
-      "sha256": "20452b16923cd89339aa872186a88f6f33c376e1684c8549c17d6b1dc861980b"
+      "sha256": "10e7b2250ce18ef421c51cc4b620d5ab3ab17b7cd4526f12fe8186babb44174d"
     },
     "interp/records/assignment/c4.json": {
-      "sha256": "adf81914467179634305f950eb41c5e6f6ad5d72258459a892296e249e4cd9d2"
+      "sha256": "a51af5be8eb88cd4051663d5ccf59dc1e29e59daeeb1d3787fa2c7d115710155"
     },
     "interp/records/assignment/c5.json": {
-      "sha256": "c0f2e60d39550251db1955194ffd2d9b71ec654c9d93f95edc91fd9bcb2d635b"
+      "sha256": "40c237c99778b35df9f887049b3f93b1594cde21d73ae50637b59ba342b1865b"
     },
     "interp/records/assignment/c6.json": {
-      "sha256": "9777c2c7978a485feb99d2db1619b8d786d995d612e58493354b332ad32179d3"
+      "sha256": "da49ce337e8d1072dc74ecc7f632f83e0cad17bb6027e16a3744a08db8ee6d2f"
     },
     "interp/records/assignment/c7.json": {
-      "sha256": "86276c678aa33dc844149597b05f3fa024a14a8be6dd098d86be4972b1a22adc"
+      "sha256": "e70b25d9a7b994b8e332e3ebd618a0bf3db7c1fb0f7152b7505411db6ff36686"
     },
     "interp/records/assignment/c8.json": {
-      "sha256": "31e474abe0069a22ab1ec6b7ad9e732c1178219b90e6801c2349356b6acd5538"
+      "sha256": "60601a5a192d91016026fa263883852d1f36422d2eb093d08d6054c6118cb75a"
     },
     "interp/records/assignment/c9.json": {
-      "sha256": "1c130407a198f8fdc8f14dc8f3ab8f7e1758fd23232de83c0b6dea4bcf6e6d7a"
+      "sha256": "14e7ed5cc8497c1bb9eaa7b3c567e0e3d120924b2de52e98be460bde6f0fc816"
     },
     "interp/records/characterisation/c1.json": {
       "sha256": "c4faf81fca6babcb689b4064bb6826a66159df171783edec24d22085df4e9229"
@@ -127,16 +128,16 @@
       "sha256": "249994529dbbcd817ee4ffa961d946cfc572b8981d7d3badfd90bc192834a9d1"
     },
     "interp/holistic.json": {
-      "sha256": "acbcb409a682c5d859b1275c6601237044566b69f9cfdd3f9c7626673fe44e63"
+      "sha256": "03a5fede9105905975e50cc1581ae4f10770b21ad4292c72353724658ca54317"
     },
     "interp/calibration.md": {
       "sha256": "45d0375bd31ebce3d304a070de58c61374d723776159d64b3cf82bdfafde026e"
     },
     "interp/celltype_notes.json": {
-      "sha256": "adbb25d634acd885bcf17c0792815f909f05a3c2de739f33ee6000285bfc7c7f"
+      "sha256": "13d1a83afbca25faa54c399af41173c24bf87093210fca0a0702cb91d7d7bb9e"
     },
     "interp/gene_notes.json": {
-      "sha256": "34e43ea69d0c4087d7aad478c5b1835ef21a19e9bc4eb23c6e609ddb95b434f1"
+      "sha256": "e6ee431acc650b355aaf9187c030394a629ff51dbc9ab139e254cd3506ef40cf"
     },
     "interp/enrichment.csv": {
       "sha256": "9203abe9c642100a3af3b2ce540cdb106b811f247930f966833f567818648315"
@@ -145,34 +146,34 @@
       "sha256": "ff1df0994d96a429aac03cd9af19d59736b0a26f8f64ecc037589eea623b17b0"
     },
     "interp/pathway_notes.json": {
-      "sha256": "299feb4ec98829313865ab6226b2cf6f06483ac299a16f2ed0b96035a2de4db1"
+      "sha256": "dd59e2604976ba49e2188479a4d757d5b043d901f0d89119f9ce5ed7688939a6"
     },
     "interp/enrichment/c1.json": {
-      "sha256": "96ce1524420f2f0866de2d134a32060f4da1ad4a415bf3491dd573a5857f9531"
+      "sha256": "54e697d352b6702c042ea515248b8157f0d462254f6a11641567cfcbb44d8461"
     },
     "interp/enrichment/c2.json": {
-      "sha256": "0cba88f881aca63f8b4cb5ae0c7ac5a4f9b6a63f47cc630c83b0ca291636b389"
+      "sha256": "beb8f4068a9f05ff3263e6fc0179b8078b211dea53374fb22c82c08e74367e24"
     },
     "interp/enrichment/c3.json": {
-      "sha256": "5c20879a1f0aa9c7f5f692acc732e58a6abeb773d5ebc3393b6b24e6f90f6ee2"
+      "sha256": "d82334526bf614a3fdc77c845b77afb2c9159a9d8573e1b7d02ccfbcb5fff512"
     },
     "interp/enrichment/c4.json": {
-      "sha256": "8b6ef5b28a2c4719e92277a31535b170add32db4e033f834340ec878a4112c69"
+      "sha256": "19465434299f267717172ea79fd653307b198f225861cae2caa177b68596a819"
     },
     "interp/enrichment/c5.json": {
-      "sha256": "7bb3e99bf1d83f7e5f447dc2f02231a3008c93f2998456b5d47bf3d07d7857c2"
+      "sha256": "f11a6ed3675ca39c602672c67aab0dd23f85a78f26b970e9f92f9909b36c7e19"
     },
     "interp/enrichment/c6.json": {
-      "sha256": "6c76483e8ff6fa61c194ab26d797a6b8afd815e781b2fec9cd1fffb039646106"
+      "sha256": "b543927933c8d2b223aa6f91639a6a83e8c487e46b0b34b0b91497488cdec644"
     },
     "interp/enrichment/c7.json": {
-      "sha256": "c50574dd0462394c5d313ef49cf7e0f637e273d53c2a0abdb0214f4d3af9f7d4"
+      "sha256": "ce684cde1cab1c97f437175a49fa1ad33c892962aced9e2768468f8b8782a835"
     },
     "interp/enrichment/c8.json": {
-      "sha256": "f3d9cd9496f9051b29d0db75ffa4b9d3afa8a2738da9502e30a292c08b0fb811"
+      "sha256": "2e38375c82606f245370c7ac289d56a64356851dc4795a38399c7821ac957d9a"
     },
     "interp/enrichment/c9.json": {
-      "sha256": "8c80852afa58da2126a36dca7b5a49b3e444457ddf5ce298b1a0c309557d9d2b"
+      "sha256": "f280a87cd64341d8f46f7b7bb12271b58fc0636d31c13500a994f137191dd0c0"
     },
     "viz/cells.csv": {
       "sha256": "219a45887d37230eedd7f56c731293646fb6508c36afade78f8140131d2e5092"
@@ -185,6 +186,21 @@
     },
     "viz/hexbin/": {
       "n_frames": 840
+    },
+    "viz/aggregates/set_density_25um.parquet": {
+      "rows": 3831643
+    },
+    "viz/aggregates/set_density_50um.parquet": {
+      "rows": 1118309
+    },
+    "viz/aggregates/set_density_100um.parquet": {
+      "rows": 289202
+    },
+    "viz/aggregates/set_expr.parquet": {
+      "rows": 40946
+    },
+    "viz/aggregates/dotplot.parquet": {
+      "rows": 2520
     }
   },
   "workflows": [
@@ -200,5 +216,13 @@
   "stated": [
     "tissue_id",
     "tissue_label"
-  ]
+  ],
+  "release_paper": {
+    "pmid": "38114474",
+    "status": "confirmed",
+    "dataset_keys": [
+      "GSE243280"
+    ]
+  },
+  "notes_by": "Claude Opus 5.6, from titles and abstracts, 2026-12-25; no person has reviewed them"
 }
