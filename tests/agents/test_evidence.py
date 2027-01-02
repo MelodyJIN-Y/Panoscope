@@ -205,3 +205,24 @@ def test_every_number_that_a_page_shows_of_a_gene_set_is_part_of_the_evidence(bo
     name, p = next(iter(other._sets["c1"].items()))
     other._sets["c1"] = {**other._sets["c1"], name: dataclasses.replace(p, **{field: value})}
     assert other.fingerprint != book.fingerprint
+
+
+def test_the_case_lead_finds_another_kind_of_result_and_an_independent_check_does_not(desks):
+    """Asked on the Markers page what treatment changes, it once said that the study held no such comparison. It did."""
+    from dataclasses import replace
+
+    from panoscope.agents.tools.reading import query_evidence
+    from tests.analyses.planted import holding, planted
+
+    def look(role, kind):
+        d = desks(role, hidden=())
+        six = {"sample": [f"s{i}" for i in range(6)], "donor": [f"d{i}" for i in range(6)], "condition": ["control"] * 3 + ["treated"] * 3}
+        row = {"gene": "EPCAM", "cell_type": "c1", "contrast": "treated vs control", "logFC": 2.1, "FDR": 1e-6}
+        d = replace(d, book=holding(d.book, planted("de_edger", [row], genes=["EPCAM"], groups=six, contrast="treated vs control")))
+        assert "edgeR compared control (3 donors) with treated (3 donors)." in type(d.book).setting.func(d.book)
+        return query_evidence(d, about="c1", kind=kind)
+    assert "edgeR reports EPCAM in c1" in look("case_lead", "differential-expression")
+    with pytest.raises(Exception, match="it holds"):
+        look("case_lead", "cell-communication")
+    with pytest.raises(Exception, match="one kind of result"):
+        look("investigator", "differential-expression")

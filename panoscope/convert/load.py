@@ -119,6 +119,10 @@ def propose(folder: Path | str, *, models: Models | None = None, platform: str =
         if not p.problems:
             return p
         misfits += [f"{came_from} does not fit: {x}" for x in p.problems]
+    if (folder / "cell_feature_matrix.tar.gz").is_file() and not (folder / "cell_feature_matrix").is_dir():     # as 10x's website gives it
+        return Proposal(folder=str(folder), platform=platform, problems=(
+            *misfits, "the counts of this Xenium folder are still packed. Unpack cell_feature_matrix.tar.gz in the same folder (on a Mac, "
+                      "open it), then look at the files again"))
     return _ask_the_converter(folder, models, platform, misfits)
 
 

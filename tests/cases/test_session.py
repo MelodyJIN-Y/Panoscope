@@ -398,6 +398,21 @@ READ = [use(("search_corpus", {"genes": ["LILRA4"]})), use(("read_paper", {"pape
 NOTHING = LiteratureFindings(gap="", looked_for_both_sides=True)
 
 
+@pytest.mark.req("CORP-A12")
+def test_what_the_papers_say_comes_back_into_the_conversation(study, paper):
+    """The lead may not speak of papers before there is a quote. So its whole answer was once removed, and the quotes stayed in the case."""
+    asked = use(("ask_literature", {"question": "Which cells carry LILRA4?"}))
+    s = Session(study, models(case_lead=scripted(asked, *[say(think("The papers say so.", "LILRA4@c8"))] * 2), claim_checker=yes(),
+                              literature_reviewer=scripted(*READ, paper(), NOTHING)))
+    first = s.say("Is there a paper on LILRA4?", unit="c8")
+    s.wait()
+    assert first["shown"][-1]["text"].endswith("What they say will appear here.")
+    assert {x["kind"] for x in first["shown"]} <= {"measured", "talk"} and sum(x["kind"] == "talk" for x in first["shown"]) == 1
+    then = s.log.rows[-1]
+    assert then["who"] == "panoscope" and then["unit"] == "c8" and [x["kind"] for x in then["shown"]] == ["talk", "literature"]
+    assert "pmid:10000001" in then["shown"][1]["text"] and then["shown"][1]["evidence"][0].startswith("quote:")
+
+
 @pytest.mark.req("CORP-A12", "CORP-A16")
 def test_what_a_search_found_is_about_its_own_question(study, paper):
     """A second question that finds nothing must not read as answered by what the first one found. The same quote may bear on

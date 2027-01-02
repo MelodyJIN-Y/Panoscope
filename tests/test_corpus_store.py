@@ -184,3 +184,26 @@ def test_a_paper_is_found_by_what_was_read_in_it_under_any_name_of_the_gene():
         assert got.state is Support.FOUND and got.hits[0].record is paper, asked       # what was read in it comes first
         assert key_state(held, asked[0], "Myoepithelial").state is Support.FOUND and coverage(held, asked)[asked[0]] == "full"
     assert "never searched for" in search(held, ["KRT5"]).value.reads_as
+
+
+def test_a_checkpoint_leaves_the_file_as_a_whole_save_would(tmp_path):
+    """Rows change in place, leave, and come, in every mix; the file is read back in the same order each time."""
+    import random
+
+    from panoscope.corpus.channels import _Run
+
+    dice, n = random.Random(7), 0
+    p = tmp_path / "corpus.sqlite"
+    save(Corpus(), p)
+    run = _Run(load(p), p, 0, "", load(p))
+    for _ in range(120):
+        rows = list(run.corpus.ledger)
+        for i in dice.sample(range(len(rows)), min(len(rows), dice.choice((0, 1, 2, 9)))):
+            rows[i] = Disposition(rows[i].id, f"READ:{dice.randrange(99)}:0")
+        for i in sorted(dice.sample(range(len(rows)), min(len(rows), dice.choice((0, 0, 1, 5)))), reverse=True):
+            del rows[i]
+        for _ in range(dice.choice((0, 1, 7))):
+            n += 1
+            rows.append(Disposition(f"pmid:{n}", "RETRACTED"))
+        run.commit(ledger=tuple(rows))
+        assert load(p) == run.corpus

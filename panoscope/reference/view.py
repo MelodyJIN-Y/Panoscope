@@ -3,8 +3,9 @@ registers, read into one graph. THE canonical-list source for the marker rubric.
 
 Sources: the lab's own list (``inputs/reference/lab_markers.csv``, rows for this
 tissue), the Cell Ontology (synonyms only), and each organ-scoped source the tissue
-maps to (``sources.organ_key``). No cross-tissue fallback: a label no source marks in
-this tissue gets an empty canonical set and reads "not in reference data".
+maps to (``sources.organ_key``), with the cell types that PanglaoDB files under the
+whole body. No cross-tissue fallback: a label no source marks in this tissue gets an
+empty canonical set and reads "not in reference data".
 Names join across sources deterministically: through a CL id (CellMarker's ontology
 column), an unambiguous CL exact synonym, and one logged normaliser of the spelling
 (``Macrophages`` -> ``macrophage``, ``T_Cells`` -> ``t``); never fuzzily. Disease state and species narrow a
@@ -16,7 +17,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from panoscope.reference import graph, sources
@@ -72,7 +73,7 @@ def _listed(e: Edge) -> bool:
     return True
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class View:
     """One study's consulted reference subgraph, plus the release of each source read."""
 
@@ -90,9 +91,15 @@ class View:
 
     def marks(self, label: str) -> tuple[Edge, ...]:
         """Every ``marks`` edge onto ``label`` (or its synonym), with source and licence."""
-        k = self.key(label)
-        return tuple(e for e in self.graph.edges if e.predicate == "marks"
-                     and self.key(e.object.id, e.qualifier("cl_id")) == k)
+        return tuple(self._marks.get(self.key(label), ()))
+
+    @cached_property
+    def _marks(self) -> dict[str, list[Edge]]:
+        out: dict[str, list[Edge]] = {}
+        for e in self.graph.edges:
+            if e.predicate == "marks":
+                out.setdefault(self.key(e.object.id, e.qualifier("cl_id")), []).append(e)
+        return out
 
     def markers(self, label: str) -> tuple[str, ...]:
         """Every marker the sources list for ``label``, on- and off-panel, in edge order."""
@@ -142,8 +149,9 @@ def _sources(m: dict, sdir: Path) -> tuple[tuple, tuple[str, ...]]:
     if sp and species is None:
         scope.append(f"species {sp!r}: no organ-keyed source carries it, none read")
     organ_srcs: list = []
-    if species and (organ := sources.organ_key(tid, "panglaodb")):
-        organ_srcs.append(sources.PanglaoDB(organ, species[0]))
+    organ = sources.organ_key(tid, "panglaodb")
+    if species and (organ := sources.organ_key(tissue, "panglaodb") if organ is None else organ) is not None:
+        organ_srcs.append(sources.PanglaoDB(organ, species[0], everywhere=True))
     if species and (organ := sources.organ_key(tid, "cellmarker")):
         organ_srcs.append(sources.CellMarker(organ, normal, species[1]))
     for s in organ_srcs:
@@ -171,6 +179,11 @@ def for_study(study) -> View:
     return _view(study.dir, tuple(str(m.get(k) or "") for k in _SCOPE_KEYS),
                  sources.cache_root(), sources.LabCurated(study.dir / LAB_FILE, "").release,
                  sources.LabSynonyms(study.dir / LAB_SYNONYMS).release)
+
+
+def not_downloaded(study) -> tuple:
+    """The public sources this study would read and nobody has downloaded: without them most cell types have no marker list."""
+    return tuple(s for s in _sources(study.manifest, study.dir)[0] if hasattr(s, "fetch") and not s.path.is_file())
 
 
 def for_tissue(tissue: str, species: str = "", markers: Path | None = None) -> View:

@@ -108,3 +108,24 @@ def test_a_flag_names_its_real_cause() -> None:
     """Never a blanket "thin": a call flagged for poor specificity is not a call with few markers."""
     assert summary.flag_reason(da.verdict_for("c9")) == "it rests on 2 markers"
     assert not [v.cluster for v in da.all_verdicts() if "thin" in summary.flag_reason(v).lower()]
+
+
+def test_a_flag_says_how_little_of_the_marker_list_could_be_read(monkeypatch):
+    """A public list names a hundred genes and a small panel holds a few: the person must see that this is why."""
+    from types import SimpleNamespace
+
+    from panoscope.ui import data_access as da, summary
+
+    book = da.session().book
+    v = SimpleNamespace(cluster="c6", cell_type="B_Cells", evidence=[SimpleNamespace(glm_coef=x, caveats=[]) for x in (3, 2, 1)])
+    for ref, says in ((("MS4A1", *(f"OFF{i}" for i in range(9))), "only 1 of the 10 genes on the marker list for this name could be read on this panel"),
+                      (("MS4A1", "ERBB2", "LUM"), "only 1 of the 3 listed markers that could be read are markers of this cluster")):
+        monkeypatch.setitem(book.reference, "B_Cells", ref)
+        assert summary.flag_reason(v) == says
+
+
+def test_a_b_cell_is_not_a_follicular_helper_t_cell():
+    from panoscope.agents.words import KINDS
+
+    b_cells = next(row for row in KINDS if row.search("B cells"))
+    assert b_cells.search("follicular B cells") and b_cells.search("follicle") and not b_cells.search("T follicular helper cells")

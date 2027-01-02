@@ -56,7 +56,7 @@ TOKENS: dict[str, str] = {
 }
 
 #: The files lie in ``panoscope/static``, which Streamlit serves, so opening a page contacts no other computer.
-_FONTS = "\n".join(
+FONTS = "\n".join(
     f'@font-face {{ font-family:"{family}"; src:url("app/static/{file}.woff2") format("woff2"); font-weight:{weight}; font-display:swap; }}'
     for family, file, weight in (("Space Grotesk", "SpaceGrotesk", "300 700"), ("IBM Plex Mono", "IBMPlexMono-Regular", "400"),
                                  ("IBM Plex Mono", "IBMPlexMono-Medium", "500"), ("IBM Plex Mono", "IBMPlexMono-SemiBold", "600")))
@@ -66,7 +66,7 @@ def _css() -> str:
     """Return the full stylesheet as a string (pure; no Streamlit)."""
     t = TOKENS
     return f"""
-{_FONTS}
+{FONTS}
 
 :root {{
   --bg:{t['bg']}; --paper:{t['paper']}; --ink:{t['ink']}; --muted:{t['muted']};
@@ -99,6 +99,9 @@ html, body, .stApp {{
   letter-spacing: -.02em; display: flex; align-items: center; color: var(--ink);
 }}
 .pano-brand .d {{ color: var(--accent); }}
+.pano-guide-link {{ font-family: var(--sans); font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--accent) !important; text-decoration: none; }}
+.pano-guide-link:hover {{ text-decoration: underline; }}
+.pano-brand .pano-guide-link {{ margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--hair); }}
 .pano-mark {{
   display: inline-block; width: 18px; height: 18px; border-radius: 5px; flex: none;
   background: linear-gradient(135deg, var(--accent) 0%, #0B5B65 100%);

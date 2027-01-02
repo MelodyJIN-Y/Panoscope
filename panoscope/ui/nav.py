@@ -28,7 +28,7 @@ from panoscope.types.outputs import TaskKind
 SUMMARY_PAGE = "summary"
 
 #: The front door, before any study is open. Also not workflows.
-ONBOARDING_PAGES: tuple[str, ...] = ("welcome", "upload")
+ONBOARDING_PAGES: tuple[str, ...] = ("welcome", "upload", "guide")
 
 #: Session key for the active page, mirrored to the ``?page=`` query param.
 PAGE_KEY = "active_page"

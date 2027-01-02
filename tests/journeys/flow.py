@@ -40,7 +40,10 @@ def paste(at, folder: Path, platform: str = "xenium"):
 
 def declare(at, **fields):
     for f, v in fields.items():
-        at.text_input(key=f"ob_f_{f}").input(v)
+        if f == "clustering_mode":
+            at.selectbox(key=f"ob_f_{f}").set_value(v)
+        else:
+            at.text_input(key=f"ob_f_{f}").input(v)
     return run(at.button(key="ob_apply").click())
 
 

@@ -90,7 +90,7 @@ KINDS = tuple(re.compile(rf"(?<!\w)(?:{p})(?!\w)", re.I) for p in (
     r"macrophag\w+|tams?|histiocyt\w+|phagocyt\w+|myeloid(?: cells?)?|monocyt\w+",
     r"myoepitheli\w+|basal(?: \w+)?|contractile(?: \w+)?",
     r"t (?:(?:and|or) \w+ )?(?:cells?|lymphocytes?)|tils?|tregs?|regulatory t|cytotoxic (?:cells?|lymphocytes?)",
-    r"b (?:cells?|lymphocytes?|lineage)|follic\w+|lymphoid follicles?|antibody (?:lineage|producing|secreting)",
+    r"b (?:cells?|lymphocytes?|lineage)|follic\w+(?! helper)|lymphoid follicles?|antibody (?:lineage|producing|secreting)",
     r"plasma cells?|plasmablasts?|plasmacytes?",
     r"nk cells?|natural killers?",
     r"lymphocyt\w+|lymphoid",

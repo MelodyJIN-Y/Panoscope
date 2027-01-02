@@ -11,17 +11,20 @@ nothing else the study or the biologist wrote (docs/harness-design.md §6).
 from __future__ import annotations
 
 import re
+import time
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, replace
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import Any, Final, Iterable
+from threading import Condition
+from typing import Any, Callable, Final, Iterable
 
 from panoscope.corpus.store import (
     CLOSED, LIGHT, LIGHT_PAPERS, WIDE, Corpus, CorpusDamaged, CorpusUnavailable, Disposition, HollowRecord,
     QueryRun, QueryStatus, SourceRecord, corpus_path, load, save,
 )
-from panoscope.corpus.vocab import EUTILS, NotThere, Refused, _get
+from panoscope.corpus.vocab import EUTILS, NotThere, Refused, _get, until
 from panoscope.corpus.window import StudyContext, Term
 from panoscope.reference.sources import SourceUnavailable
 
@@ -35,6 +38,11 @@ M_CELL: Final = (
 _BODY: Final = frozenset({"C0", "C3", "C4:C0", "C4:C3"})   # pass the gate without an alias
 WIDER: Final = ("W2", "W3", "W4", "W5")                     # the rungs past the study's own setting (ARCHITECTURE.md §8)
 WIDER_PAPERS: Final = 5                                     # the newest ones that a wider search takes
+SEARCHERS: Final = 32                                       # genes searched for at once; ``vocab._get`` keeps each source's rate
+TERMS: Final = 200                                          # names of cell types in one search
+PICK_FROM: Final = 50                                       # papers a search brings when only the first few are read
+GRACE: Final = 20                                           # seconds a search may go on for once no new one is made
+TEXTS: Final = 10                                           # full texts in one request
 _ANIMALS: Final = "(animals[mh] NOT humans[mh])"
 
 
@@ -96,7 +104,7 @@ def _search(query: str, *, pubmed: bool, cap: int, probe: bool) -> tuple[int, li
     cursor = "*"
     while True:
         d = _get(EPMC + "searchPOST", {"query": query, "format": "json", "resultType": "core",
-                                   "pageSize": "100", "sort": "P_PDATE_D desc",
+                                   "pageSize": str(min(cap, 100)), "sort": "P_PDATE_D desc",
                                    "cursorMark": cursor})
         total = int(d.get("hitCount", 0))
         page = d.get("resultList", {}).get("result", [])
@@ -147,15 +155,46 @@ def _request(q: QueryRun) -> tuple[str, str, str, str]:
     return q.gene, q.cell_type, q.channel, q.query
 
 
+class Stopped(RuntimeError):
+    """Every later request of this build would end the same way, so it ends here. What was read is kept."""
+
+
+class TimeUp(Stopped):
+    """The build has run as long as it may."""
+
+
 @dataclass
 class _Run:
-    """The corpus being built and where it is checkpointed."""
+    """The corpus being built and where it is checkpointed.
+
+    Jobs of :func:`together` share one. Only the job that holds ``turn`` touches the corpus, and it lets go of it while it
+    waits for an answer (:meth:`away`), so what it read of the corpus before that may be old."""
 
     corpus: Corpus
     path: Path
     cap: int
     retrieved: str
     disk: Corpus | None = None      # what the file holds; None: unknown, saved whole
+    turn: Condition | None = None   # None: one job at a time
+    end: float = float("inf")       # on the clock of time.monotonic: nothing is asked after it
+    halted: BaseException | None = None
+    out: list[float] = field(default_factory=list)      # the most that each request now being answered can cost
+    asking: set[str] = field(default_factory=set)       # questions now being answered that another job may need too
+
+    def away(self, ask: Callable[..., Any], *args: Any, **kw: Any) -> Any:
+        """``ask(...)`` while the other jobs go on. Nothing new is asked once one of them stopped, or the time is up."""
+        if self.halted:
+            raise self.halted
+        if time.monotonic() > self.end:
+            raise TimeUp("the time is up")
+        if self.turn is None:
+            return ask(*args, **kw)
+        self.turn.release()
+        try:
+            with until(self.end + GRACE):
+                return ask(*args, **kw)
+        finally:
+            self.turn.acquire()
 
     def commit(self, **changes: Any) -> None:
         self.corpus = replace(self.corpus, **({"moved": True} | changes))
@@ -180,13 +219,29 @@ class _Run:
         keep = (q for q in self.corpus.queries if _request(q) not in rows)
         self.commit(queries=(*keep, *rows.values()), **changes)
 
-    def ladder(self, steps: list[str], channel: str, gene: str, cell: str = "", *,
+    def ladder(self, steps: list[str], channel: str, gene: str, cells: tuple[str, ...] = ("",), *,
                pubmed: bool, degraded: bool = False, by_name: tuple[list[str], ...] = ()) -> QueryRun:
         """Run the base query, narrowing while over the cap; TRUNCATED past the last step. ``by_name`` holds the
-        steps for each of the gene's names alone, for a source that refuses them all in one query."""
+        steps for each of the gene's names alone, for a source that refuses them all in one query. A query about
+        several ``cells`` is logged once for each: what it brought may be about any of them."""
+        def log(query: str, records: Iterable[SourceRecord] = (), **row: Any) -> QueryRun:
+            held = {r.uri for r in self.corpus.records}
+            new = {r.uri: r for r in records if r.uri not in held}
+            rows = [QueryRun(query, channel, gene, c, **row) for c in cells]
+            if row["status"] not in (QueryStatus.FAILED, QueryStatus.NARROWED):     # it settles what a narrower one left open
+                past = {*steps[steps.index(query) + 1:], *(s for p in by_name for s in p)}
+                self.corpus = replace(self.corpus, queries=tuple(
+                    r for r in self.corpus.queries if not (r.gene == gene and r.channel == channel and r.query in past
+                                                          and r.cell_type in cells)))
+            self.log_all(rows, **({"records": (*self.corpus.records, *new.values())} if new else {}))
+            return rows[-1]
+
         for i, q in enumerate(steps):
             last = i == len(steps) - 1
-            prior = self.done(q, channel, gene, cell)
+            known = {r.cell_type: r for r in self.corpus.queries if (r.gene, r.channel, r.query) == (gene, channel, q)
+                     and r.status is not QueryStatus.FAILED and not self.brings_more(r)}
+            had = [known.get(c) for c in cells]
+            prior = None if None in had else had[-1]
             split = prior is not None and prior.status is QueryStatus.NARROWED and not prior.total      # refused before
             if prior is not None and not split:
                 if prior.status is QueryStatus.NARROWED and not last:
@@ -195,26 +250,30 @@ class _Run:
             try:
                 if split:
                     raise Refused(q)
-                total, hits = _search(q, pubmed=pubmed, cap=self.cap, probe=not last)
+                total, hits = self.away(_search, q, pubmed=pubmed, cap=self.cap, probe=not last)
             except Refused:
                 if len(by_name) < 2:
-                    return self.log(QueryRun(q, channel, gene, cell, status=QueryStatus.FAILED))
-                self.log(QueryRun(q, channel, gene, cell, status=QueryStatus.NARROWED))
-                parts = [self.ladder(p, channel, gene, cell, pubmed=pubmed, degraded=degraded) for p in by_name]
+                    return log(q, status=QueryStatus.FAILED)
+                log(q, status=QueryStatus.NARROWED)
+                parts = [self.ladder(p, channel, gene, cells, pubmed=pubmed, degraded=degraded) for p in by_name]
                 return next((p for bad in (QueryStatus.FAILED, QueryStatus.TRUNCATED) for p in parts
                              if p.status is bad), parts[-1])
             except (SourceUnavailable, KeyError, ValueError):
-                return self.log(QueryRun(q, channel, gene, cell, status=QueryStatus.FAILED))
+                return log(q, status=QueryStatus.FAILED)
             if total > self.cap and not last:
-                self.log(QueryRun(q, channel, gene, cell, total=total,
-                                  status=QueryStatus.NARROWED))
+                log(q, total=total, status=QueryStatus.NARROWED)
                 continue
-            status = (QueryStatus.TRUNCATED if len(hits) < total else
+            # Narrowed for all of them together, it may have lost the few papers on one: then silence on that one is no finding.
+            status = (QueryStatus.TRUNCATED if len(hits) < total or (i and len(cells) > 1) else
                       QueryStatus.DEGRADED if degraded else QueryStatus.OK)
             recs = [r for h in hits if (r := _record(h, self.retrieved)) is not None]
-            return self.log(QueryRun(q, channel, gene, cell, total=total, retrieved=len(hits),
-                                     status=status, ids=tuple(_uri(h) for h in hits)), recs)
+            return log(q, recs, total=total, retrieved=len(hits), status=status, ids=tuple(_uri(h) for h in hits))
         raise AssertionError("unreachable: the last step always returns")
+
+    def brings_more(self, row: QueryRun) -> bool:
+        """Whether a search that was cut off or narrowed under a smaller cap would bring more under this one."""
+        return (row.status is QueryStatus.TRUNCATED and row.retrieved < min(row.total, self.cap)
+                or row.status is QueryStatus.NARROWED and 0 < row.total <= self.cap)
 
     def lookup(self, uris: Iterable[str], channel: str, gene: str) -> None:
         """Metadata for PMIDs that came back without a record (Europe PMC, 50 per call)."""
@@ -225,7 +284,7 @@ class _Run:
             batch = want[i:i + 50]
             q = "SRC:MED AND (" + " OR ".join(f"EXT_ID:{u[5:]}" for u in batch) + ")"
             try:
-                _, hits = _search(q, pubmed=False, cap=len(batch), probe=False)
+                _, hits = self.away(_search, q, pubmed=False, cap=len(batch), probe=False)
             except (SourceUnavailable, KeyError, ValueError):
                 self.log(QueryRun(q, channel, gene, total=len(batch),
                                   status=QueryStatus.FAILED))
@@ -235,6 +294,38 @@ class _Run:
             self.log(QueryRun(q, channel, gene, total=len(batch), retrieved=n,
                               status=QueryStatus.OK if n == len(batch) else QueryStatus.DEGRADED,
                               ids=tuple(batch) if channel == "C5" else ()), recs)
+
+
+def together(run: _Run, jobs: Iterable[Callable[[], Any]], workers: int,
+             tell: Callable[[int, int], None] = lambda i, n: None) -> None:
+    """Every job, ``workers`` at a time, on one corpus. The first error stops the rest: requests already out are waited for,
+    because they are paid for, and nothing new is asked."""
+    jobs, done = list(jobs), []
+    run.turn, run.halted = Condition(), None
+
+    def work(job: Callable[[], Any]) -> None:
+        with run.turn:
+            if run.halted:
+                return
+            try:
+                job()
+            except BaseException as exc:  # noqa: BLE001 - raised again below, by the thread that waits
+                run.halted = run.halted or exc
+            done.append(job)
+            run.turn.notify_all()
+            tell(len(done), len(jobs))
+    try:
+        with ThreadPoolExecutor(workers) as pool:
+            try:
+                for f in [pool.submit(work, job) for job in jobs]:
+                    f.result()
+            except BaseException as exc:            # Ctrl-C reaches only this thread
+                run.halted = run.halted or exc
+                raise
+        if run.halted:
+            raise run.halted
+    finally:
+        run.turn = run.halted = None
 
 
 # --------------------------------------------------------------------------- #
@@ -311,9 +402,9 @@ def cooccurrence(record: SourceRecord, aliases: Iterable[Term],
                  if a.search(record.text(sec)[s:e]) and c.search(record.text(sec)[s:e]))
 
 
-def _jats(xml: str) -> str:
+def _jats(article: ET.Element) -> str:
     """Body text of a JATS article: section headings as "## ", paragraphs, table rows."""
-    body = ET.fromstring(xml).find("body")
+    body = article.find("body")
     out: list[str] = []
 
     def txt(el: ET.Element) -> str:
@@ -397,37 +488,44 @@ def _gate(run: _Run, gene: str, gated: list[SourceRecord], channel: str = "gate"
                      retrieved=len(ids), ids=ids))
 
 
-def _fetch(rec: SourceRecord) -> str:
-    return _jats(_get(f"{EPMC}{rec.pmcid}/fullTextXML", {}, raw=True))
+def _fetch(pmcids: Iterable[str]) -> dict[str, str]:
+    """The body of each of these papers that the source holds, by its PMCID."""
+    # PubMed Central's own service: Europe PMC hands one reader its full texts one after another, 12 in 140 s where this
+    # gave the same 12 in 3 s (2027-01-02).
+    ids = ",".join(i.removeprefix("PMC") for i in pmcids)
+    got = ET.fromstring(_get(EUTILS + "efetch.fcgi", {"db": "pmc", "id": ids, "retmode": "xml"}, raw=True))
+    return {a.findtext("front/article-meta/article-id[@pub-id-type='pmcid']", ""): _jats(a) for a in got.iter("article")}
 
 
 def full_text(rec: SourceRecord) -> str:
-    """The record's Europe PMC full text as plain text; "" when the fetch fails."""
+    """The record's full text in PubMed Central as plain text; "" when the fetch fails."""
     try:
-        return _fetch(rec)
+        return _fetch([rec.pmcid]).get(rec.pmcid, "")
     except (SourceUnavailable, ET.ParseError):
         return ""
 
 
-def _full_text(run: _Run, rec: SourceRecord, gene: str) -> None:
-    """Fetch an open paper's full text once. What did not come is logged under the gene that needs the paper, so its keys
+def _full_texts(run: _Run, recs: Iterable[SourceRecord], gene: str) -> None:
+    """Fetch the full texts of open papers once. What did not come is logged under the gene that needs the paper, so its keys
     cannot read thin. The abstract stays, and a fetch that failed is tried again by the next run."""
-    url = f"{EPMC}{rec.pmcid}/fullTextXML"
-    failed = any(_request(q) == (gene, "", "fulltext", url) for q in run.corpus.queries)
-    if run.done(url, "fulltext", gene, "") is not None or rec.full_text and not failed:
-        return
-    text, status = rec.full_text, QueryStatus.OK
-    try:
-        text = text or _fetch(rec)
-        status = status if text else QueryStatus.DEGRADED       # it answered, and holds no text of this paper
-    except NotThere:
-        status = QueryStatus.DEGRADED
-    except (SourceUnavailable, ET.ParseError):
-        status = QueryStatus.FAILED
-    if text and not rec.full_text:
-        run.corpus = replace(run.corpus, records=tuple(
-            replace(r, full_text=text) if r.uri == rec.uri else r for r in run.corpus.records))
-    run.log(QueryRun(url, "fulltext", gene, total=1, retrieved=int(bool(text)), status=status, ids=(rec.uri,)))
+    def url(rec: SourceRecord) -> str:
+        return f"{EUTILS}efetch.fcgi?db=pmc&id={rec.pmcid.removeprefix('PMC')}"
+    before = {q.query: q.status for q in run.corpus.queries if (q.gene, q.channel) == (gene, "fulltext")}
+    want = [r for r in recs if r.open_access and r.pmcid and (
+        before.get(url(r)) is QueryStatus.FAILED or url(r) not in before and not r.full_text)]
+    for i in range(0, len(want), TEXTS):
+        some, texts, none = want[i:i + TEXTS], {}, QueryStatus.DEGRADED     # it answered, and holds no text of this paper
+        try:
+            texts = run.away(_fetch, [r.pmcid for r in some if not r.full_text]) if any(not r.full_text for r in some) else {}
+        except NotThere:
+            pass
+        except (SourceUnavailable, ET.ParseError):
+            none = QueryStatus.FAILED
+        texts = {r.uri: r.full_text or texts.get(r.pmcid, "") for r in some}
+        run.log_all((QueryRun(url(r), "fulltext", gene, total=1, retrieved=int(bool(texts[r.uri])), ids=(r.uri,),
+                              status=QueryStatus.OK if texts[r.uri] else none) for r in some),
+                    records=tuple(replace(r, full_text=texts[r.uri]) if texts.get(r.uri) and not r.full_text else r
+                                  for r in run.corpus.records))
 
 
 # --------------------------------------------------------------------------- #
@@ -441,43 +539,87 @@ def _tiab(aliases: tuple[Term, ...], cells: tuple[str, ...]) -> str:
 
 
 def retrieve_light(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...]) -> None:
-    """The light depth for one gene: one title-and-abstract search per cell type, the newest
+    """The light depth for one gene: one title-and-abstract search for all cell types, the newest
     ``LIGHT_PAPERS`` hits of each, no full text. The first ``LIGHT_PAPERS`` ids of its gate row
     are the papers to read; the rest are closed unread, which their keys report."""
-    # ponytail: one search per gene and cell type (280 genes x 9 types take about 10 minutes
-    # without an NCBI key); batch the cell types into one search for a 5,000-gene panel.
     tissue = _or(ctx.searched_tissue, ("tiab",), pubmed=True)
     disease = _or(ctx.searched_disease, ("tiab",), pubmed=True)
-    for entry in ctx.searched_cells:
+    for entry in () if _all_types(run, ctx, gene, aliases, tissue, disease) else ctx.searched_cells:
         cells = cell_terms(entry)
 
         def steps(names: tuple[Term, ...]) -> list[str]:
             return [compose(_tiab(names, cells), tissue=tissue,                                     # noqa: B023
                             cells=_or(cells, ("tiab",), pubmed=True), extra=(disease,))]            # noqa: B023
-        run.ladder(steps(aliases), LIGHT + "C1", gene, entry.label, pubmed=True,
+        run.ladder(steps(aliases), LIGHT + "C1", gene, (entry.label,), pubmed=True,
                    by_name=tuple(steps((a,)) for a in aliases))
     run.lookup((i for q in run.corpus.queries if q.gene == gene for i in q.ids),
                LIGHT + "meta", gene)
     _dedupe(run)
     gated = _screen(run, gene, aliases)
     closed = {d.id for d in run.corpus.ledger if d.disposition.startswith(CLOSED)}
-    gated = sorted((r for r in gated if r.uri not in closed), key=lambda r: r.epub, reverse=True)
-    frame = tuple(t for e in ctx.cell_types for t in cell_terms(e))
-    gated.sort(key=lambda r: not cooccurrence(r, aliases, frame))    # names a cell type: first
+    gated = _ranked(ctx, (r for r in gated if r.uri not in closed), aliases)
     _gate(run, gene, gated, LIGHT + "gate")
     held = {d.id for d in run.corpus.ledger}
     run.commit(ledger=(*run.corpus.ledger, *(
         Disposition(r.uri, "NOT_READ_BUDGET") for r in gated[LIGHT_PAPERS:] if r.uri not in held)))
 
 
+def _all_types(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], tissue: str, disease: str) -> bool:
+    """One search for every cell type at once, logged for each type with the papers that name it. Most genes of a panel have
+    none, and then it replaces a search per type. False, with nothing logged: too long, so ask for each type."""
+    terms = {e.label: cell_terms(e) for e in ctx.searched_cells}
+    every, channel = tuple(t for ts in terms.values() for t in ts), LIGHT + "C1"
+    q = compose(_tiab(aliases, every), tissue=tissue, cells=_or(every, ("tiab",), pubmed=True), extra=(disease,))
+    if all(run.done(q, channel, gene, c) for c in terms):
+        return True
+    if any(r.gene == gene and r.channel == channel and r.status is not QueryStatus.FAILED for r in run.corpus.queries):
+        return False                            # an earlier build asked for each type, and goes on with that
+    try:
+        total, hits = run.away(_search, q, pubmed=True, cap=CAP, probe=False)
+    except Refused:
+        return False
+    except (SourceUnavailable, KeyError, ValueError):
+        run.log_all(QueryRun(q, channel, gene, c, status=QueryStatus.FAILED) for c in terms)
+        return True
+    ids = [_uri(h) for h in hits]
+    run.lookup(ids, LIGHT + "meta", gene)
+    text = {r.uri: f"{r.title}\n{r.abstract}" for r in run.corpus.records}
+    def fold(words: str) -> str:        # PubMed passes over punctuation: "CD4+ T cells" finds "CD4(+) T cells"
+        return f" {re.sub(r'[^a-z0-9]+', ' ', words.casefold()).strip()} "
+    plain = {i: fold(t) for i, t in text.items() if i in set(ids)}
+    of = {c: {i for i in ids if matcher((), ts).search(text.get(i, "")) or any(fold(t) in plain.get(i, "") for t in ts)}
+          for c, ts in terms.items()}
+    unplaced = set(ids) - set().union(*of.values())     # its keywords name the type, or its abstract did not come: it may be any
+    rows = []
+    for c in terms:
+        mine = [i for i in ids if i in of[c] or i in unplaced]
+        rows.append(QueryRun(q, channel, gene, c, total=len(mine), retrieved=len(mine[:run.cap]), ids=tuple(mine[:run.cap]),
+                             status=QueryStatus.TRUNCATED if len(mine) > run.cap or total > len(ids) else QueryStatus.OK))
+    run.log_all(rows)
+    return True
+
+
+def _ranked(ctx: StudyContext, recs: Iterable[SourceRecord], aliases: tuple[Term, ...]) -> list[SourceRecord]:
+    """The order to read in: first those whose abstract names the gene beside a cell type, and the newest first."""
+    frame = tuple(t for e in ctx.cell_types for t in cell_terms(e))
+    newest = sorted(recs, key=lambda r: r.epub, reverse=True)
+    return sorted(newest, key=lambda r: not cooccurrence(replace(r, full_text=""), aliases, frame))
+
+
+def _in_groups(entries: Iterable[Any]) -> list[list[Any]]:
+    """Cell types that share a search, as many as one query can name."""
+    out: list[list[Any]] = []
+    for e in entries:
+        if not out or sum(len(cell_terms(x)) for x in (*out[-1], e)) > TERMS:
+            out.append([])
+        out[-1].append(e)
+    return out
+
+
 def retrieve(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: date,
              tissue_terms: tuple[str, ...] = (), path: Path | None = None,
              papers_of_interest: tuple[str, ...] = (), cap: int = CAP) -> Corpus:
-    """Run C0, C3, C1, C4, C2 and C5 for one gene, then dedupe, gate and fetch full text.
-
-    Resumable: a query already logged (not FAILED) and a full text already held are not
-    re-run, and the corpus is saved after every query and fetch.
-    """
+    """:func:`retrieve_full` for one gene on the corpus at ``path``."""
     p = path or corpus_path(ctx.study)
     try:
         corpus = disk = load(p)
@@ -485,7 +627,23 @@ def retrieve(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: 
         raise
     except CorpusUnavailable:
         corpus, disk = Corpus(), None
-    run = _Run(corpus, p, cap, today.isoformat(), disk)
+    return retrieve_full(_Run(corpus, p, cap, today.isoformat(), disk), ctx, gene, aliases, today=today,
+                         tissue_terms=tissue_terms, papers_of_interest=papers_of_interest)
+
+
+def retrieve_full(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: date,
+                  tissue_terms: tuple[str, ...] = (), papers_of_interest: tuple[str, ...] = (),
+                  first: int | None = None) -> Corpus:
+    """Run C0, C3, C1, C4, C2 and C5 for one gene, then dedupe, gate and fetch full text.
+
+    The cell types share their searches. ``first``: only that many papers will be read, so a search brings no more than there
+    are to pick from, and only those papers' full texts are fetched.
+
+    Resumable: a query already logged (not FAILED) and a full text already held are not
+    re-run, and the corpus is saved after every query and fetch.
+    """
+    def steps(*args: Any, **kw: Any) -> list[str]:
+        return _ladder(*args, **kw)[:2 if first else None]
     open_ = tuple(a.text for a in aliases if not a.restricted)
     degraded = not open_                  # only restricted aliases: noisy in EPMC fields
     g_epmc = _or(open_ or (a.text for a in aliases))
@@ -498,7 +656,7 @@ def retrieve(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: 
     # C0 dataset citers (+ C4 recency when truncated)
     if ctx.release_status == "confirmed":
         cites = f"CITES:{ctx.release_pmid}_MED"
-        c0 = run.ladder(_ladder(g_epmc, cites=cites, pubmed=False, today=today), "C0", gene,
+        c0 = run.ladder(steps(g_epmc, cites=cites, pubmed=False, today=today), "C0", gene,
                         pubmed=False, degraded=degraded)
         if c0.status is QueryStatus.TRUNCATED:
             run.ladder([compose(g_epmc, cites=cites, extra=(_since(today, 24, False),))],
@@ -508,26 +666,27 @@ def retrieve(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: 
         if run.done(note, "C0", gene, "") is None:
             run.log(QueryRun(note, "C0", gene, status=QueryStatus.DEGRADED))
 
-    for entry in ctx.searched_cells:
-        cell, cells = entry.label, cell_terms(entry)
-        # C3 body sections, then its recency variant (always: body hits are no tiab superset)
-        run.ladder(_ladder(g_body, tissue=t_plain, cells=cells, cell_fields=("RESULTS", "FIG"),
+    for group in _in_groups(ctx.searched_cells):
+        cell, cells = tuple(e.label for e in group), tuple(t for e in group for t in cell_terms(e))
+        # C3 body sections, then its recency variant (body hits are no tiab superset; the newest come first anyway)
+        run.ladder(steps(g_body, tissue=t_plain, cells=cells, cell_fields=("RESULTS", "FIG"),
                            pubmed=False, today=today), "C3", gene, cell, pubmed=False,
                    degraded=degraded)
-        run.ladder([compose(g_body, tissue=t_plain, cells=_or(cells, ("RESULTS", "FIG")),
-                            extra=(_since(today, 24, False),))], "C4:C3", gene, cell,
-                   pubmed=False, degraded=degraded)
+        if not first:
+            run.ladder([compose(g_body, tissue=t_plain, cells=_or(cells, ("RESULTS", "FIG")),
+                                extra=(_since(today, 24, False),))], "C4:C3", gene, cell,
+                       pubmed=False, degraded=degraded)
         # C1 tiab facet: unrestricted aliases, restricted ones only in proximity to the cell
         g_tiab = _tiab(aliases, cells)
-        each = (_ladder(_tiab((a,), cells), tissue=t_tiab, cells=cells, extra=d_tiab, pubmed=True, today=today)
+        each = (steps(_tiab((a,), cells), tissue=t_tiab, cells=cells, extra=d_tiab, pubmed=True, today=today)
                 for a in aliases)
-        c1 = run.ladder(_ladder(g_tiab, tissue=t_tiab, cells=cells, extra=d_tiab,
+        c1 = run.ladder(steps(g_tiab, tissue=t_tiab, cells=cells, extra=d_tiab,
                                 pubmed=True, today=today), "C1", gene, cell, pubmed=True, by_name=tuple(each))
         # C4 preprints with the C1 terms
         run.ladder([compose(g_epmc, tissue=t_plain, cells=_or(cells),
                             extra=(*d_plain, "SRC:PPR"))],
                    "C4:PPR", gene, cell, pubmed=False, degraded=degraded)
-        if c1.status is QueryStatus.TRUNCATED:
+        if c1.status is QueryStatus.TRUNCATED and not first:
             # C4 recency and C2 proximity: only for a truncated C1 (subsets otherwise)
             run.ladder([compose(g_tiab, tissue=t_tiab, cells=_or(cells, ("tiab",), pubmed=True),
                                 extra=(*d_tiab, _since(today, 24, True)))],
@@ -539,7 +698,7 @@ def retrieve(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, today: 
     # C5 papers of interest: looked up, then screened like any other (never auto-accepted)
     if papers_of_interest:
         run.lookup((f"pmid:{p}" for p in papers_of_interest), "C5", "")
-    return _settle(run, gene, aliases)
+    return settle(run, ctx, gene, aliases, first)
 
 
 def retrieve_wider(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], entry: Any, step: str,
@@ -556,19 +715,20 @@ def retrieve_wider(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term,
                  "W3": f"{compose(g, cells=c)} NOT {here} NOT {_ANIMALS}",
                  "W4": compose(g, cells=c, extra=(_ANIMALS,)),
                  "W5": f"{compose(g, cells=c, extra=(grown,))} NOT {here}"}[step]]
-    run.ladder(ask(aliases), WIDE + step, gene, entry.label, pubmed=True, by_name=tuple(ask((a,)) for a in aliases))
-    return _settle(run, gene, aliases)
+    run.ladder(ask(aliases), WIDE + step, gene, (entry.label,), pubmed=True, by_name=tuple(ask((a,)) for a in aliases))
+    return settle(run, ctx, gene, aliases)
 
 
-def _settle(run: _Run, gene: str, aliases: tuple[Term, ...]) -> Corpus:
-    """What the searches brought for one gene: its records looked up, doubles closed, the gate, and the full texts."""
+def settle(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], first: int | None = None) -> Corpus:
+    """What the searches brought for one gene: its records looked up, doubles closed, the gate, and the full texts of the
+    ``first`` papers to read."""
     mine = {i for q in run.corpus.queries if q.gene == gene for i in q.ids}
     preprints = [r.preprint_of for r in run.corpus.records if r.preprint_of and r.uri in mine]
     run.lookup([*mine, *preprints], "meta", gene)
     _dedupe(run)
-    gated = _screen(run, gene, aliases)
+    gated = _ranked(ctx, _screen(run, gene, aliases), aliases)
+    closed = {d.id for d in run.corpus.ledger if d.disposition.startswith(CLOSED)}
+    gated.sort(key=lambda r: r.uri in closed)
     _gate(run, gene, gated)
-    for rec in gated:
-        if rec.open_access and rec.pmcid:
-            _full_text(run, rec, gene)
+    _full_texts(run, gated[:first], gene)
     return run.corpus

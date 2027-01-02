@@ -141,7 +141,7 @@ def test_donors_that_the_files_name_are_shown_as_codes(tmp_path, root, monkeypat
 
     monkeypatch.setattr("panoscope.pipeline.run.run", refuse)
     at.text_input(key="ob_f_tissue").input("mouse brain")
-    at.text_input(key="ob_f_clustering_mode").input("joint")
+    at.selectbox(key="ob_f_clustering_mode").set_value("joint")
     at = press(press(at, "ob_apply"), "ob_build")
     assert [e.value for e in at.error] == ["there is no table for S2"]
 
@@ -152,7 +152,7 @@ def test_without_a_key_a_known_layout_loads_and_any_other_says_what_is_missing(t
     assert "These files do not fit yet. Nothing can be loaded from them as they are." in text
     assert "the Data Converter cannot run: no model key is set (your own ANTHROPIC_API_KEY)" in text and "raw_load" not in widget_keys(other)
     text = screen_text(press(other, "raw_again"))
-    assert "No model can be used here (no model key" in text and "only Xenium folders, SpatialData stores and layouts loaded before can be read" in text
+    assert "No model can be used here (no model key" in text and "only Xenium folders, a single .h5ad" in text
 
     folder = xenium(tmp_path / "run")
     at = look(folder, "Xenium")

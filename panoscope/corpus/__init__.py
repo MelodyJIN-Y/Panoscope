@@ -15,7 +15,7 @@ carry abstracts". This package is the other end of that pointer:
   the light depth's one search.
 * :mod:`~panoscope.corpus.read` -- the full depth's two questions a paper, the check every
   quote passes, and what each request may cost.
-* :mod:`~panoscope.corpus.light` -- the light depth: abstracts, many genes a request, in batches.
+* :mod:`~panoscope.corpus.light` -- the light depth: titles and abstracts, one paper a request.
 * :mod:`~panoscope.corpus.build` -- the whole build, its two depths, limit and versions.
 * :mod:`~panoscope.corpus.cards` -- what the corpus says, rendered for a page or a note.
 * :mod:`~panoscope.corpus.brief`, :mod:`~panoscope.corpus.exchange` -- the same corpus built

@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from tests.browser.conftest import app_env, body, see, seed, serve, settle
+from tests.browser.conftest import app_env, body, seed, serve, settle
 from tests.cases.test_session import fact, think
 from tests.conftest import DEMO_ID
 
@@ -60,7 +60,7 @@ def test_answers_arrive_by_themselves_link_their_papers_and_stay_in_view(chat_se
                                    "KRT7 is a marker of c1")):
         box.fill(asked)
         box.press("Enter")
-        see(page, re.escape(says))
+        page.locator(".st-key-conv_thread").get_by_text(says).first.wait_for(timeout=30_000)
         settle(page)
         assert re.search(rf"{re.escape(asked)}.*{re.escape(says)}", body(page)), asked
 

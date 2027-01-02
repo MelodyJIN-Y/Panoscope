@@ -102,6 +102,10 @@ def _cmd_build(args: argparse.Namespace) -> int:
         path = study.dir / "manifest.json"
         man = json.loads(path.read_text(encoding="utf-8")) | {"official_sources_only": args.official_sources_only}
         path.write_text(json.dumps(man, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    from panoscope.reference import view as ref_view
+    if need := ref_view.not_downloaded(study):
+        print(f"[panoscope] not downloaded yet: {', '.join(type(s).__name__ for s in need)}. Without them most cell types have no marker "
+              "list, so a call gets no confidence. Run panoscope reference fetch, then build again.")
     try:
         out = run_pipeline(study_id, notes=args.notes)
     except (ValueError, LookupError, OSError, RuntimeError) as exc:     # a refusal is a sentence to act on, not a traceback
@@ -663,6 +667,22 @@ def _cmd_results(args: argparse.Namespace) -> int:
 
     if args.results_command == "check":
         return package.cmd_check(args.folder)
+    if args.results_command == "draft":
+        from panoscope.results import draft
+
+        study = Study.open(_resolve_study_id(args.study)).require()
+        bad = [s for s in args.setting if "=" not in s]
+        if bad:
+            raise SystemExit(f"[panoscope] write a setting as name=value, not {bad[0]!r}")
+        try:
+            folder = draft(study, args.table, version=args.version, seed=args.seed, script=args.script,
+                           settings={k.strip(): v for k, v in (s.split("=", 1) for s in args.setting)}, replicate=args.replicate,
+                           conditions={k.strip(): [x.strip() for x in v.split(",") if x.strip()]
+                                       for k, _, v in (c.partition("=") for c in args.condition)})
+        except package.PackageRefused as exc:
+            raise SystemExit(f"[panoscope] no package was written: {exc}") from exc
+        print(f"[panoscope] wrote {folder}")
+        return package.cmd_check(str(folder))
     if args.results_command == "sign":
         return package.cmd_sign(args.folder, by=args.by, role=args.role or "", at=date.today().isoformat())
     study = Study.open(_resolve_study_id(args.study)).require()
@@ -793,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_load = sub.add_parser("load", help="turn an instrument's folder into a study, with your confirmation "
                             "(an AI is asked only when no known layout fits; it never sees a cell)")
-    p_load.add_argument("folder", help="the folder as the instrument wrote it, or a SpatialData store")
+    p_load.add_argument("folder", help="the folder as the instrument wrote it, a folder with one .h5ad, or a SpatialData store")
     p_load.add_argument("--platform", help="what made it, e.g. CosMx; needed unless the files say so")
     p_load.add_argument("--tissue", help="e.g. 'human lung' (asked when left out)")
     p_load.add_argument("--study", help="an id for the new study (default: from the folder's name)")
@@ -818,6 +838,18 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "check":
             p.format_help = lambda usage=p.format_help: _package_help(usage())      # read only when somebody asks
         p.set_defaults(func=_cmd_results)
+
+    p = p_res_sub.add_parser("draft", help="write a package from a method's table alone; what you do not say is marked as not recorded")
+    p.add_argument("table", help="the method's own table, e.g. jazzPanda_top_marker.csv")
+    p.add_argument("--study", help="study id")
+    p.add_argument("--version", default="", help="the version of the method's package")
+    p.add_argument("--seed", default="", help="the random seed, or why there is none")
+    p.add_argument("--script", help="the script that made the table")
+    p.add_argument("--setting", action="append", default=[], metavar="NAME=VALUE", help="a setting of the run; may be repeated")
+    p.add_argument("--condition", action="append", default=[], metavar="NAME=SAMPLE,SAMPLE",
+                   help="for a comparison, given twice: first the condition that was tested, then the one it was compared with")
+    p.add_argument("--replicate", default="", choices=("donor", "sample", "cell"), help="for a comparison: what counted as one observation")
+    p.set_defaults(func=_cmd_results)
 
     p_audit = sub.add_parser("audit", help="what a panel can and cannot tell apart, before or after it is run")
     p_audit.add_argument("--study", help="study id; with --panel, a study of the same tissue")

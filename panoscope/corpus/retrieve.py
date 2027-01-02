@@ -30,7 +30,7 @@ from enum import StrEnum
 from typing import Final, Iterable
 
 from panoscope.corpus.store import (
-    CLOSED, LIGHT, LIGHT_PAPERS, WIDE, Corpus, QueryRun, QueryStatus, SourceRecord, Statement,
+    ASKED, CLOSED, LIGHT, LIGHT_PAPERS, OWED, WIDE, Corpus, QueryRun, QueryStatus, SourceRecord, Statement,
 )
 from panoscope.reference.gene_names import symbol_for
 from panoscope.reference.view import _norm
@@ -40,6 +40,10 @@ CLIENT_NEEDS: Final = ("vocab:hgnc", "client:C1", "client:C3", "client:C4")
 """What an imported (gene, cell type) key needs logged to read complete; C0 is required
 only for a confirmed release paper, which the import checks (``exchange.import_file``)."""
 
+BUDGET: Final = "P2 passage budget for "
+"""The log row of the papers left out because a gene's reading reached its length starts with this."""
+YET: Final = {ASKED: "not every paper that was asked for has been read yet", OWED: "not searched wider yet"}
+"""How the log rows of work that is still to come are said to a person."""
 NEEDS: Final = {"client": CLIENT_NEEDS,         # an imported key logs a line per brief channel
                 "full": ("vocab:hgnc", "census", "gate"),
                 "light": ("vocab:hgnc", LIGHT + "gate")}
@@ -288,7 +292,7 @@ def _unread(rows: list[QueryRun], ledger: dict[str, str], prefix: str = "",
     wide: set[str] = set()
     for n, q in enumerate(rows):
         if q.channel == prefix + "read":
-            read |= dict.fromkeys(q.ids if q.status is not QueryStatus.FAILED else (), n)
+            read |= dict.fromkeys(q.ids if q.status not in (QueryStatus.FAILED, QueryStatus.TRUNCATED) else (), n)
             continue
         since = (first_asked.setdefault(type_key(q.cell_type), n) if q.cell_type else
                  n if q.channel == "fulltext" and q.status is QueryStatus.OK and not prefix else -1)
@@ -303,6 +307,12 @@ def _unread(rows: list[QueryRun], ledger: dict[str, str], prefix: str = "",
             if (i not in read or read[i] < later.get(i, -1)) and not settled(i)]
 
 
+def left_out(rows: Iterable[QueryRun], ledger: dict[str, str]) -> set[str]:
+    """The papers that a gene's reading left out on purpose, for its number or its length. They are a gap, but no work that is
+    left: any other unread paper is one that the reading did not get to."""
+    return {held_as(i, ledger) for q in rows if q.channel == "read" and q.status is QueryStatus.TRUNCATED for i in q.ids}
+
+
 def _gaps(rows: list[QueryRun], ledger: dict[str, str], cell: str = "") -> tuple[str, tuple]:
     """(depth, gaps) of one gene's log rows, for one cell type or for all of them."""
     if any(q.channel == "gate" for q in rows):              # Panoscope searched too, and to the end: its own log counts
@@ -315,7 +325,7 @@ def _gaps(rows: list[QueryRun], ledger: dict[str, str], cell: str = "") -> tuple
              "client" if any(q.channel.startswith(CLIENT) for q in own) else "full")
     rows = [q for q in rows if q.channel.startswith(LIGHT) is light
             or q.channel.startswith("vocab:")]
-    gaps = [f"{q.channel} {q.status.value}" for q in rows
+    gaps = [YET.get(q.channel) or f"{q.channel} {q.status.value}" for q in rows
             if q.status not in (QueryStatus.OK, QueryStatus.NARROWED)
             and not (q.channel.startswith(WIDE) and q.status is QueryStatus.TRUNCATED)]
     gaps += [f"{ch} not run" for ch in NEEDS[depth]        # an unrun census is not thin (§3)
@@ -380,9 +390,10 @@ def coverage(corpus: Corpus, genes: Iterable[str], cells: Iterable[str] = ()) ->
         if client:              # its log is all there is to go by, so it counts only when every line of it is there and ended
             done = bool(asked) and all(set(_gaps(rows, ledger, c)[1]) <= {CLIENT_ONLY} for c in asked)
         else:
-            spent = any(q.channel == "read" and q.status is QueryStatus.TRUNCATED for q in mine)
+            by_name = any(q.channel == ASKED for q in mine)       # then only its length is a reason to leave a paper out
+            out_of_it = left_out((q for q in mine if not by_name or q.query.startswith(BUDGET)), ledger)
             left = (_unread(mine, ledger, LIGHT, LIGHT_PAPERS) if light else
-                    [] if spent else _unread(mine, ledger))
+                    [i for i in _unread(mine, ledger) if i not in out_of_it])
             done = (any(q.channel.endswith("gate") for q in mine) and not left
                     and not any(q.status is QueryStatus.FAILED for q in mine))
         out[gene] = "" if not done or wanted - asked else "light" if light else "full"

@@ -33,11 +33,9 @@ def test_two_samples_block_until_the_mode_is_declared_and_divergence_is_flagged(
     block = _blocking(at)
     assert "clustering_mode" in block and "tissue" in block
     assert all(s in at.code[0].value for s in samples)
-    assert [w.value for w in at.warning] == ["Blocked until declared: tissue, clustering_mode"]
+    assert [w.value for w in at.warning] == ["It cannot be built before you say this: Tissue; How were the samples clustered?"]
 
-    at = declare(at, tissue="synthetic fixture", clustering_mode="maybe")
-    assert "'maybe' is not one of joint, independent, integrated" in " ".join(
-        e.value for e in at.error) + at.code[0].value
+    at = declare(at, tissue="synthetic fixture")                          # the one answer does not stand for the other
     assert "ob_build" not in {x.key for x in at.button}
 
     at = build_and_start(declare(at, clustering_mode="joint"))

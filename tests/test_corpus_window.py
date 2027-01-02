@@ -62,7 +62,7 @@ def test_the_demo_context_reads_its_frame_and_refuses_without_a_tissue_id():
     assert demo.manifest["tissue_id"] == "UBERON:0000310"   # stated: breast, OLS4-checked
     fake = NS(id=demo.id, dir=demo.dir, unit_labels=demo.unit_labels,
               platform=demo.platform,
-              manifest={k: v for k, v in demo.manifest.items() if k != "tissue_id"})
+              manifest={**demo.manifest, "tissue_id": "", "tissue": "a tissue that the list does not hold"})
     with pytest.raises(CorpusUnavailable, match="tissue_id"):
         W.context_for(fake)
     ctx = W.context_for(demo)
@@ -212,7 +212,7 @@ def _fake_get(fail_hgnc: bool = False):
     return get, calls
 
 
-def test_vocabulary_logs_a_census_row_per_alias_and_caches_hgnc(monkeypatch):
+def test_vocabulary_counts_the_papers_on_any_alias_once_and_caches_hgnc(monkeypatch):
     get, calls = _fake_get()
     monkeypatch.setattr(F, "_get", get)
     terms, runs = F.vocabulary("GENEX", ("breast",))
@@ -220,8 +220,9 @@ def test_vocabulary_logs_a_census_row_per_alias_and_caches_hgnc(monkeypatch):
         ("GENEX", "hgnc_symbol"), ("GX1", "hgnc_alias"), ("Gene X", "mesh"),
         ("GENEX Chemokine", "mesh")]
     census = [r for r in runs if r.channel == "census"]
-    assert census[0].query == '"GENEX"[tiab] AND ("breast"[tiab])'
-    assert len(census) == 4 and all(r.total > 0 for r in census)
+    assert [r.query for r in census] == [
+        '("GENEX"[tiab] OR "GX1"[tiab] OR "Gene X"[tiab] OR "GENEX Chemokine"[tiab]) AND ("breast"[tiab])']
+    assert census[0].total > 0
     n = sum(u.startswith(F.HGNC) for u in calls)
     F.vocabulary("GENEX", ("breast",))
     assert sum(u.startswith(F.HGNC) for u in calls) == n      # served from the cache

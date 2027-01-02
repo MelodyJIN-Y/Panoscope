@@ -20,7 +20,7 @@ def search_corpus(
     """Search the papers collected for this study. Returns papers with their IDs, or says the corpus has a gap.
 
     A match means a paper mentions these words. It does not mean the paper agrees."""
-    from panoscope.corpus.retrieve import Support, key_states, search
+    from panoscope.corpus.retrieve import Support, gene_key, key_states, search
     from panoscope.corpus.store import none_held
 
     terms = [*genes, *cell_types, *words]
@@ -34,7 +34,7 @@ def search_corpus(
     how_far = [f"{k.reads_as}." for c in cell_types for k in key_states(desk.corpus, genes, c)][:MAX_PAPERS]
     if got.state is not Support.FOUND:
         return "\n".join([f"{got.reads_as}. Report this as a gap if nothing else is found.", *how_far])
-    out = [f"{got.reads_as}:"]
+    out, asked = [f"{got.reads_as}:"], set(map(gene_key, genes))
     for h in got.hits:
         r = h.record
         what = "full text" if r.full_text else "abstract only" if r.abstract else "title only"
@@ -42,7 +42,7 @@ def search_corpus(
         out.append(f"[{r.uri}] {r.title} ({r.journal or 'journal not stated'}, {r.year or 'year not stated'}; {what}"
                    f"{kinds}{'; RETRACTED' if r.retracted else ''}). Mentions {', '.join(h.matched)}.")
         out += [f"    statement already read from {'its title and abstract' if s.depth == 'light' else 'it'}: “{s.span}”"
-                for s in desk.corpus.statements if s.uri == r.uri][:3]
+                for s in sorted((s for s in desk.corpus.statements if s.uri == r.uri), key=lambda s: gene_key(s.gene) not in asked)][:3]
     return "\n".join([*out, *how_far])
 
 

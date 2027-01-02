@@ -839,39 +839,50 @@ _XENIUM_CONTROLS = ("Negative Control Probe", "Negative Control Codeword", "Blan
                     "Deprecated Codeword", "Genomic Control")
 
 
-def _spatialdata_mapping(src: _Source, table: str) -> FormatMapping | None:
-    """A table of a SpatialData store with the place of each cell in ``obsm/spatial``, where the readers of that project
-    put it, and Panoscope too. Samples and clusters are read under the names that Panoscope gives them."""
+#: What a column of cells is usually called, the surest name first. A person sees what was read, and confirms it.
+_CALLED = {"sample": ("sample", "sample_id", "library_id"), "donor": ("donor", "donor_id", "patient", "patient_id"),
+           "cluster": ("cluster", "clusters", "leiden", "louvain", "seurat_clusters")}
+
+
+def _anndata_mapping(src: _Source, table: str, said: str) -> FormatMapping | None:
+    """One table of AnnData, alone in an .h5ad or in a SpatialData store, with the place of each cell in ``obsm/spatial``,
+    where scanpy, squidpy and SpatialData put it. Counts kept beside normalised values are the ones read."""
     a, has = src.h5(table), set(src.header(table))
     if "spatial" not in a.obsm or np.ndim(a.obsm["spatial"]) != 2:
         return None
     key = (a.uns.get("spatialdata_attrs") or {}).get("instance_key")       # the column that names each cell, as the store says
     each = f"obs/{key}" if f"obs/{key}" in has and a.obs[key].is_unique else "obs/_index"
-    said, omitted = "SpatialData layout", {
-        "outlines": "the outlines in a SpatialData store are not read", "controls": "the table marks no controls"}
-    if "obs/sample" not in has:
-        omitted["samples"] = "the table has no column called sample"
+    sample, donor, cluster = (next((f"obs/{n}" for n in names if f"obs/{n}" in has), "") for names in _CALLED.values())
+    counts = next((f"layers/{n}" for n in ("counts", "raw_counts") if n in a.layers), "X")
+    controls = tuple(g for g in map(str, a.var_names) if is_control_probe(g))
+    omitted = {"outlines": f"the outlines in a {said.split()[0]} store are not read" if "store" in said else "an .h5ad holds no outlines"}
+    if not controls:
+        omitted["controls"] = "the table marks no controls"
+    if not sample:
+        omitted["samples"] = f"the table has no column called {' or '.join(_CALLED['sample'])}"
     extra = {k: f"var/{k}" for k in ("ensembl_id", "annotation") if f"var/{k}" in has}
     return FormatMapping(
         layout="h5ad", units="micrometre", omitted=omitted,
         cells=Part(file=table, column=each, why=said), genes=Genes(file=table, column="var/_index", why=said),
-        counts=Part(file=table, column="X", why=said),
+        counts=Part(file=table, column=counts, why=said),
         positions=XY(file=table, cell_id=each, x="obsm/spatial/0", y="obsm/spatial/1", why=said),
-        samples=Samples(file=table, cell_id=each, column="obs/sample", why=said,
-                        donor_column="obs/donor" if "obs/donor" in has else "") if "obs/sample" in has else None,
-        clusters=Joined(file=table, cell_id=each, column="obs/cluster", why=said) if "obs/cluster" in has else None,
+        samples=Samples(file=table, cell_id=each, column=sample, why=said, donor_column=donor) if sample else None,
+        clusters=Joined(file=table, cell_id=each, column=cluster, why=said) if cluster else None,
+        controls=Controls(file=table, names=controls, why=said) if controls else None,
         gene_info=(GeneInfo(file=table, gene="var/_index", **extra),) if extra else (),
-        doubts=("A SpatialData store does not say whether its positions are in micrometres.",))
+        doubts=(f"{'A SpatialData store' if 'store' in said else 'An .h5ad'} does not say whether its positions are in micrometres.",))
 
 
 def standard_mapping(folder: Path | str) -> FormatMapping | None:
-    """A layout we know without AI: a SpatialData store that holds one table, or a 10x Xenium output folder. ``None``
-    when it is neither."""
+    """A layout we know without AI: a SpatialData store that holds one table, one .h5ad, or a 10x Xenium output folder.
+    ``None`` when it is none of them."""
     src = _Source(folder)
     stored = [n for n, p in look._files(folder).items() if not p.is_symlink() and p.is_dir()]
     if len(stored) == 1:
-        return _spatialdata_mapping(src, *stored)
+        return _anndata_mapping(src, *stored, "SpatialData store")
     names = {n for n, p in look._walk(folder) if p.is_file() and not p.is_symlink()}
+    if len(h5ads := [n for n in names if n.lower().endswith(".h5ad")]) == 1 and not any(n.startswith("cell_feature_matrix/") for n in names):
+        return _anndata_mapping(src, *h5ads, ".h5ad layout")
 
     def pick(*options, needs=()):
         return next((o for o in options if o in names and set(needs) <= set(src.header(o))), None)

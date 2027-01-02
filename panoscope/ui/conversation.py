@@ -143,7 +143,7 @@ def _pane(st: Any, s: Any, analysis: str, about: str | None, seen: str) -> None:
     if (s.study.inputs / "conversion.json").is_file():          # so nothing here can know a donor's name and hold it back
         st.caption("This study keeps codes for its donors, such as D1. Do not type a patient’s name: a model would get it.")
     _cost(st, s)
-    _to_the_end(len(rows) + bool(s.asking))
+    _to_the_end(2 * len(rows) + bool(s.asking))         # an answer adds a row and ends the asking: that has to be a new number
     if st.session_state.get(_AGAIN):
         st.rerun()
 

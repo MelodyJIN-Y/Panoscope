@@ -17,12 +17,13 @@ from panoscope.corpus import channels as C
 from panoscope.corpus import light as L
 from panoscope.corpus import read as R
 from panoscope.corpus.retrieve import Support, coverage, key_state
-from panoscope.corpus.store import CorpusUnavailable, corpus_path, load
+from panoscope.corpus.store import CorpusUnavailable, QueryStatus, corpus_path, load
 from panoscope.corpus.window import CellTypeEntry
 from panoscope.data import study as S
 from panoscope.data.study import Study
 from tests.conftest import DEMO_ID
 from tests.test_corpus_light import (  # noqa: F401 - ``net`` is a fixture
+    httpx,
     ALL_SAID, API, GENES, PRICE, TODAY, Net, _build, _said, _spent, net, reading,
 )
 from tests.test_corpus_read import _ctx
@@ -88,13 +89,13 @@ def test_a_tissue_only_described_in_prose_stops_the_build_before_it_searches(typ
 @pytest.mark.req("CLAUDE-AG-01")
 @pytest.mark.parametrize("depth", ["light", "full"])
 def test_the_guard_reads_the_studys_own_words_before_any_are_sent_and_not_the_papers(net, monkeypatch, depth):  # noqa: F811
-    """In batches and one at a time. The reader of papers was the one that sent its requests without the guard."""
+    """At both depths. The reader of papers was the one that sent its requests without the guard."""
     _in_full(monkeypatch, *(GENES if depth == "full" else ()))
     monkeypatch.setattr(B, "_context", lambda study: _ctx(study=study.id))
     title, abstract = net.papers["9000001"]
     net.papers["9000001"] = (title, f"{abstract} Code is in /home/lab/run/x.csv, and the spot at x=847.26 is shown.")
     corpus, _, _ = _build(api := API(), depth=depth)
-    assert corpus.statements and "/home/lab/run/x.csv" in json.dumps([api.direct, api.requests])
+    assert corpus.statements and "/home/lab/run/x.csv" in json.dumps(api.direct)
 
     before, cell = len(net.asked), "AAACCTGAGAAACCAT-1"         # a count table read the wrong way round has cells for genes
     typed = CellTypeEntry("Fibroblasts", None, (("cells of jane@lab.org", "lab"),))
@@ -106,7 +107,7 @@ def test_the_guard_reads_the_studys_own_words_before_any_are_sent_and_not_the_pa
         monkeypatch.setattr(B, "panel", lambda study, genes=genes: genes)
         with pytest.raises(CorpusUnavailable, match=re.escape(said)):
             _build(api := API(), depth=depth)
-        assert (len(net.asked), api.direct, api.requests) == (before, [], []), said
+        assert (len(net.asked), api.direct) == (before, []), said
     assert load(corpus_path(DEMO_ID)) == corpus                 # and the papers held are kept
 
 
@@ -159,7 +160,7 @@ def test_every_request_holds_only_what_current_claude_models_accept(net, monkeyp
     _in_full(monkeypatch, "POSTN")
     api = API()
     _build(api)
-    sent = [*api.direct, *(r["params"] for r in api.requests)]
+    sent = api.direct
     assert {r["system"] for r in sent} == {R.P1, R.P2, L.SYSTEM}
     for req in sent:
         assert set(req) == {"model", "max_tokens", "system", "messages", "output_config"}
@@ -172,7 +173,6 @@ def test_every_request_holds_only_what_current_claude_models_accept(net, monkeyp
             if s.get("type") == "object":
                 assert s["additionalProperties"] is False
                 assert set(s["required"]) == set(s["properties"])
-    assert all(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", r["custom_id"]) for r in api.requests)
 
 
 NOTHING = '{"statements": [], "accounted": []}'
@@ -189,7 +189,7 @@ def test_an_unfinished_answer_is_a_failed_read_even_if_it_parses_as_nothing_foun
     corpus, receipt, _ = _build(api, depth="full")
     key = key_state(corpus, "KRT14", "Myoepithelial")
     assert key.state is Support.NOT_BUILT and "read failed" in key.gaps
-    assert receipt.usd == pytest.approx(len(api.direct) * 2 * PRICE)        # billed all the same
+    assert receipt.usd == pytest.approx(len(api.direct) * PRICE)        # billed all the same
     assert _spent() == pytest.approx(receipt.usd)
     api.answer = reading
     corpus, _, _ = _build(api, resume=True, depth="full")
@@ -199,14 +199,14 @@ def test_an_unfinished_answer_is_a_failed_read_even_if_it_parses_as_nothing_foun
 # --------------------------------------------------------------------------- #
 # The spending limit
 # --------------------------------------------------------------------------- #
-COSTLY = (1000, 8000)       # an answer at US$0.082, or 0.041 in a batch; at most about 0.17
+COSTLY = (1000, 8000)       # an answer at US$0.082; at most about 0.17
 
 
 def test_the_limit_stops_a_build_cleanly_and_raising_it_carries_on(net, monkeypatch):  # noqa: F811
     _in_full(monkeypatch, "POSTN", "SFRP4")
     api = API(usage=COSTLY)
     corpus, receipt, lines = _build(api, limit_usd=0.30)
-    assert len(api.direct) == 2 and api.batches == []       # one paper's two questions
+    assert len(api.direct) == 2       # one paper's two questions
     assert _spent() == pytest.approx(0.164)
     assert "stopped at the spending limit" in lines[-1]
     assert "US$0.16 of this study's US$0.30 limit for papers spent" in receipt.text
@@ -215,13 +215,13 @@ def test_the_limit_stops_a_build_cleanly_and_raising_it_carries_on(net, monkeypa
         B.header(DEMO_ID, TODAY)
 
     # one paper of POSTN's two was read, so one cell type has its statement; the other says why
-    # it has none, and the gene nobody got to was never searched
+    # it has none, and the gene nobody got to says that its paper was found and not read
     half = {k.state: k for k in (key_state(corpus, "POSTN", c)
                                  for c in ("Fibroblasts", "Myoepithelial"))}
     assert set(half) == {Support.FOUND, Support.NOT_BUILT}
     assert "1 paper(s) found but not read" in half[Support.NOT_BUILT].gaps
     never = key_state(corpus, "SFRP4", "Fibroblasts")
-    assert never.state is Support.NOT_BUILT and "no papers were collected for SFRP4" in never.reads_as
+    assert never.state is Support.NOT_BUILT and "1 paper(s) found but not read" in never.gaps
 
     _build(api, resume=True)                                # the limit is the corpus's, not
     assert len(api.direct) == 2                             # one build's
@@ -234,12 +234,11 @@ def test_the_limit_stops_a_build_cleanly_and_raising_it_carries_on(net, monkeypa
     assert len({json.dumps(r) for r in api.direct}) == len(api.direct)  # nothing asked twice
 
 
-def test_a_batch_is_cut_to_what_the_limit_still_allows(net, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(L, "PAPERS", 1)                     # two papers, two requests
-    api = API(usage=COSTLY)
-    corpus, _, lines = _build(api, limit_usd=0.115)         # each at most 0.082, really 0.041
-    assert [len(reqs) for _, reqs in api.batches] == [1]
-    assert _spent() == pytest.approx(0.041) and "stopped at the spending limit" in lines[-1]
+def test_requests_sent_at_once_cannot_pass_the_limit_together(net):  # noqa: F811
+    api = API(usage=COSTLY)                                 # two papers, two requests
+    corpus, _, lines = _build(api, limit_usd=0.2)           # each at most about 0.17, really 0.082
+    assert len(api.requests) == 1
+    assert _spent() == pytest.approx(0.082) and "stopped at the spending limit" in lines[-1]
     assert "" in coverage(corpus, GENES).values() and corpus.statements
     corpus, _, _ = _build(api, resume=True, limit_usd=1)
     assert len(api.requests) == 2 and _said(corpus) == ALL_SAID
@@ -252,17 +251,17 @@ def test_a_build_that_cannot_keep_a_limit_asks_nothing(net, model, limit):  # no
     with pytest.raises(CorpusUnavailable, match="limit"):
         B.build(Study.open(DEMO_ID), today=TODAY, receipt=R.Receipt(model=model),
                 client=api.client, limit_usd=limit)
-    assert net.asked == [] and api.direct == api.batches == []
+    assert net.asked == [] and api.direct == []
     assert not corpus_path(DEMO_ID).exists()
 
 
 # --------------------------------------------------------------------------- #
 # What each depth costs: an estimate
 # --------------------------------------------------------------------------- #
-# ASSUMED, until the first paid build measures them: 3.5 characters a token, and these output
-# tokens an answer, thinking included. The requests themselves are the ones the code builds.
+# 3.5 characters a token is assumed. The output tokens an answer, thinking included, are about what 8 whole papers and 24
+# abstracts took (2027-01-02). The requests themselves are the ones the code builds.
 CHARACTERS = 3.5
-ANSWER = {R.P1: 1500, R.P2: 2500, L.SYSTEM: 6000}
+ANSWER = {R.P1: 800, R.P2: 1700, L.SYSTEM: 1100}
 
 
 def typical(params):
@@ -308,8 +307,122 @@ def cost_of_a_gene(monkeypatch, depth, papers, genes):
     return receipt.usd / len(genes)
 
 
-def test_the_light_depth_costs_at_most_a_tenth_of_the_full_one(net, monkeypatch):  # noqa: F811
+def test_the_light_depth_costs_at_most_half_of_the_full_one(net, monkeypatch):  # noqa: F811
     full = cost_of_a_gene(monkeypatch, "full", 25, ("POSTN",))
     light = cost_of_a_gene(monkeypatch, "light", 10, tuple(f"GENE{i}" for i in range(12)))
-    assert light <= full / 10
-    assert full < 1.60 and light < 0.05     # harness-design §13 allows 1.50 and 0.20
+    assert light <= full / 2
+    assert full < 0.25 and light < 0.08     # harness-design §13 allows 1.50 and 0.20
+
+
+# --------------------------------------------------------------------------- #
+# Ten minutes
+# --------------------------------------------------------------------------- #
+def _many(net, monkeypatch, n):
+    """``n`` papers on two genes, whole texts and all, and both genes read in full."""
+    library = Library(("POSTN",), n)
+    library.papers = {i: (t, a.replace("POSTN was", "POSTN and SFRP4 was")) for i, (t, a) in library.papers.items()}
+    library._names = lambda text, q: "fibroblast" in q
+    monkeypatch.setattr(C, "_get", library)
+    monkeypatch.setattr(B.vocab, "_get", library)
+    monkeypatch.setattr(B, "panel", lambda study: ("POSTN", "SFRP4"))
+    _in_full(monkeypatch, "POSTN", "SFRP4")
+    return library
+
+
+def test_a_gene_is_read_from_its_first_papers_and_asking_for_it_by_name_reads_the_rest(net, monkeypatch):  # noqa: F811
+    library = _many(net, monkeypatch, B.FULL_PAPERS + 3)
+    corpus, _, lines = _build(API(), limit_usd=100)
+    read = [q for q in corpus.queries if q.channel == "read" and q.gene == "POSTN" and q.status is QueryStatus.OK]
+    assert len(read) == B.FULL_PAPERS == sum(bool(r.full_text) for r in corpus.records)
+    assert set(coverage(corpus, ("POSTN", "SFRP4")).values()) == {"full"} and "stopped" not in lines[-1]
+    key = key_state(corpus, "POSTN", "Myoepithelial")       # papers were left out, so silence is no finding
+    assert key.state is Support.NOT_BUILT and "read truncated" in key.gaps
+    assert not any('"SFRP4"' in a and "[mh]" in a for a in library.asked)   # nor does the search go wider for it
+
+    corpus, _, _ = _build(API(), genes=("POSTN",), limit_usd=100)
+    assert sum(q.channel == "read" and q.gene == "POSTN" and q.query.startswith("P2 pmid") for q in corpus.queries) == B.FULL_PAPERS + 3
+    assert "read truncated" not in key_state(corpus, "POSTN", "Myoepithelial").gaps
+    assert "read truncated" in key_state(corpus, "SFRP4", "Myoepithelial").gaps
+
+
+def test_a_paper_on_two_genes_is_asked_about_its_setting_once_though_both_are_read_at_once(net, monkeypatch):  # noqa: F811
+    _many(net, monkeypatch, 4)
+    api = API()
+    _build(api, limit_usd=100)
+    assert [r["system"] for r in api.direct].count(R.P1) == 4
+    assert [r["system"] for r in api.direct].count(R.P2) == 8
+
+
+@pytest.mark.parametrize("searched", [True, False])
+def test_when_the_time_is_up_the_build_ends_with_what_it_has_and_the_next_one_goes_on(net, monkeypatch, searched):  # noqa: F811
+    _in_full(monkeypatch, "POSTN")
+    monkeypatch.setattr(B, "MINUTES", 2 if searched else 0)
+    monkeypatch.setattr(B, "LAST", 1000 if searched else 0)         # no time is left for reading
+    api = API()
+    corpus, _, lines = _build(api)
+    assert api.direct == [] and "; stopped after" in lines[-1] and "Resume" in lines[-1]
+    assert corpus.version and not corpus.statements and bool(corpus.records) is searched
+    assert key_state(corpus, "POSTN", "Fibroblasts").state is Support.NOT_BUILT
+    monkeypatch.setattr(B, "MINUTES", 10)
+    monkeypatch.setattr(B, "LAST", 75)
+    corpus, _, lines = _build(api, resume=True)
+    assert _said(corpus) == ALL_SAID and "stopped" not in lines[-1]
+
+
+@pytest.mark.parametrize("topped_up", [False, True])
+def test_a_reading_that_was_stopped_half_way_goes_on_with_the_papers_it_did_not_get_to(net, monkeypatch, topped_up):  # noqa: F811
+    """The row that says which papers are left out is there before any is read; it must not pass for the reading itself."""
+    _many(net, monkeypatch, B.FULL_PAPERS + 3)
+    genes = ("POSTN",) if topped_up else ()
+    if topped_up:
+        passages, sizes = R.passages, []
+        monkeypatch.setattr(R, "passages", lambda *a: (out := passages(*a), sizes.append(len(out[0])))[0])
+        _build(API(), limit_usd=100)
+        monkeypatch.setattr(R, "BUDGET_PASSAGES", 2 * max(sizes))     # two of the three that are left
+    read_one, n = R._read_one, []
+
+    def stops(*a, **k):
+        n.append(1)
+        if len(n) > 1:
+            raise C.TimeUp("the time is up")
+        return read_one(*a, **k)
+
+    def papers(corpus):
+        return {i for q in corpus.queries if q.channel == "read" and q.gene == "POSTN" and q.status is QueryStatus.OK for i in q.ids}
+
+    monkeypatch.setattr(R, "_read_one", stops)
+    corpus, _, lines = _build(API(), genes=genes, limit_usd=100)
+    assert "stopped after" in lines[-1]
+    before = papers(corpus)
+    if not topped_up:
+        assert coverage(corpus, ("POSTN",)) == {"POSTN": ""}
+    monkeypatch.setattr(R, "_read_one", read_one)
+    corpus, _, lines = _build(API(), genes=genes, resume=True, limit_usd=100)
+    assert coverage(corpus, ("POSTN",)) == {"POSTN": "full"} and "stopped" not in lines[-1]
+    assert len(papers(corpus)) == (B.FULL_PAPERS + 2 if topped_up else B.FULL_PAPERS) > len(before)
+    assert "read truncated" in key_state(corpus, "POSTN", "Myoepithelial").gaps
+
+
+@pytest.mark.parametrize("trouble", ["busy", "slow"])
+def test_a_busy_provider_is_asked_again_and_a_silent_one_is_not_but_is_counted(net, monkeypatch, trouble):  # noqa: F811
+    """A repeat that our own code does not see runs past the end of the time, and what it costs is not recorded."""
+    first = []
+
+    class Trouble(API):
+        def __call__(self, req):
+            if not first:
+                first.append(1)
+                if trouble == "slow":
+                    raise httpx.ReadTimeout("no answer", request=req)
+                return httpx.Response(429, json={"type": "error", "error": {"type": "rate_limit_error", "message": "x"}})
+            return super().__call__(req)
+
+    api = Trouble()
+    api.client = api.client.with_options(max_retries=0)
+    monkeypatch.setattr(R, "WAITS", (0.01, 0))
+    corpus, receipt, lines = _build(api)
+    assert len(api.requests) == (2 if trouble == "busy" else 1)     # two papers
+    assert ("reading(s) failed" in lines[-1]) is (trouble == "slow")
+    assert receipt.calls == 2 and (receipt.output_tokens > R.MAX_TOKENS) is (trouble == "slow")
+    corpus, _, _ = _build(api, resume=True)
+    assert _said(corpus) == ALL_SAID

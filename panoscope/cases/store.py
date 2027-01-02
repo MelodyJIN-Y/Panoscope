@@ -339,9 +339,12 @@ class Case:
         """How each prediction of a test came out, and whether they differed."""
         made, named = [e.data for e in self.of("prediction") if e.data["key"] == key], set(self.explanation_ids)
         separates = len({p["expects"] for p in made if p["explanation"] in named}) > 1
+        # Whether a gene could be read at all says nothing for or against a cell type: an absence that was never measured is no evidence.
+        made_of_type = {e.data["id"] for e in self.of("explanation") if not e.data["technical"]}
+        silent = made_of_type if key.startswith("panel_capability(") else set()
         # An objection is the doubt itself, so its test answers it without a rival to compare with.
-        return {p["explanation"]: _mark(p["expects"], outcome, separates or p["explanation"] not in named)
-                for p in made}, separates
+        return {p["explanation"]: "did not separate" if p["explanation"] in silent else
+                _mark(p["expects"], outcome, separates or p["explanation"] not in named) for p in made}, separates and not named <= silent
 
     def marks(self, t: Entry) -> dict[str, str]:
         """How the predictions of a test that ran came out: settled before it ran, unless this case is ``any_order``."""

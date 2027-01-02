@@ -239,3 +239,28 @@ def test_a_cellmarker_cl_id_joins_its_name_to_the_ontology_term(cache):
     g = S.build(srcs=(CellOntology(), CellMarker("Breast"))).value
     v = view.View(g, index=view._index(g))
     assert v.canonical("fibrocyte") == ("POSTN",)          # CL synonym -> CL id <- cl_id
+
+
+@pytest.mark.parametrize("words, organ", [("human breast cancer", "Mammary gland"), ("Colorectal cancer", "GI tract"), ("lymph node", ""),
+                                          ("breast cancer that spread to the liver", None), ("headband", None), ("", None)])
+def test_a_tissue_in_a_persons_words_finds_its_organ_and_two_organs_find_none(words, organ):
+    assert S.organ_key(words, "panglaodb") == organ
+
+
+def test_a_tissue_has_the_cell_types_of_the_whole_body_and_of_no_other_organ(cache):
+    import gzip
+
+    src = S.PanglaoDB("Mammary gland", everywhere=True)
+    rows = [("ERBB2", "Luminal epithelial cells", "Mammary gland"), ("CD3E", "T cells", "Immune system"),
+            ("NPHS2", "Podocytes", "Kidney"), ("CNN1", "Airway smooth muscle cells", "Smooth muscle")]
+    src.path.parent.mkdir(parents=True)
+    with gzip.open(src.path, "wt") as f:
+        f.write("species\tofficial gene symbol\tcell type\tnicknames\tcanonical marker\tgerm layer\torgan\n")
+        f.writelines(f"Hs\t{g}\t{t}\t\t1\tNA\t{o}\n" for g, t, o in rows)
+    assert [(e.subject.id, e.qualifier("organ")) for e in src.edges()] == [("ERBB2", "Mammary gland"), ("CD3E", "Immune system")]
+    assert [e.subject.id for e in S.PanglaoDB("Mammary gland").edges()] == ["ERBB2"]
+
+
+def test_a_tissue_in_plain_words_is_enough_to_collect_papers_for():
+    assert S.tissue_id("human breast cancer") == "UBERON:0000310"
+    assert S.tissue_id("breast cancer in the liver") == "" == S.tissue_id("unknown")

@@ -230,3 +230,12 @@ def test_a_version_is_found_while_a_page_is_being_drawn():
     finally:
         over.set()
         page.join()
+
+
+def test_what_the_panel_could_read_is_no_evidence_about_a_cell_type(case):
+    """A surprise about the panel would else argue against the right cell type: an absence that was never measured is none."""
+    x, y, z = explain(case, "T cells"), explain(case, "NK cells"), explain(case, "the signal is missing because the probe failed", True)
+    for e, expects in ((x, "argues_against"), (y, "supports"), (z, "supports")):
+        case.predict(e, "panel_capability", {"gene": "CD4"}, expects, "investigator", AT)
+    case.record_test("panel_capability", {"gene": "CD4"}, result("supports"), "test:1", "investigator", AT)
+    assert [s["status"] for s in case.standing()] == ["still open", "still open", "survived testing"]

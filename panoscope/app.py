@@ -27,6 +27,7 @@ from panoscope.ui import (
     data_access as da,
     enrichment_table,
     evidence_table,
+    guide,
     nav,
     onboarding,
     results_page,
@@ -46,6 +47,7 @@ _K_PAGE = nav.PAGE_KEY
 # The onboarding pages are not workflows, so they are named here.
 _PAGE_WELCOME = nav.ONBOARDING_PAGES[0]   # landing
 _PAGE_UPLOAD = nav.ONBOARDING_PAGES[1]    # load-your-data
+_PAGE_GUIDE = nav.ONBOARDING_PAGES[2]     # step by step
 
 
 def _resolve_page(strip: tuple[nav.Tab, ...]) -> str:
@@ -151,7 +153,7 @@ def _top_bar(page: str, strip: tuple[nav.Tab, ...]) -> None:
                 else '<span class="pano-mark"></span>'
             )
             st.markdown(
-                f'<div class="pano-brand">{mark}Panoscope</div>',
+                f'<div class="pano-brand">{mark}Panoscope{guide.LINK.format("Guide")}</div>',
                 unsafe_allow_html=True,
             )
         with tabs_col:
@@ -305,7 +307,7 @@ def _markers_available() -> bool:
 _SURFACES: nav.Wiring = {
     "markers": (lambda: _examine_body() if _markers_available() else results_page.render(("marker-analysis",)),
                 lambda: bool(_marker_methods())),
-    "pathways": (enrichment_table.render_pathways_page, da.enrichment_available),
+    "pathways": (enrichment_table.render_pathways_page, lambda: da.enrichment_available() or bool(results_page.held(("gene-set-analysis",)))),
     "contrasts": (lambda: results_page.render(results_page.CONTRASTS), lambda: bool(results_page.held(results_page.CONTRASTS))),
 }
 
@@ -328,6 +330,10 @@ page = _resolve_page(TABS)
 if page == _PAGE_WELCOME:
     with st.container(key="pg_welcome"):
         onboarding.render_landing()
+    st.stop()
+if page == _PAGE_GUIDE:
+    with st.container(key="pg_guide"):
+        guide.render()
     st.stop()
 if page == _PAGE_UPLOAD:
     with st.container(key="pg_upload"):

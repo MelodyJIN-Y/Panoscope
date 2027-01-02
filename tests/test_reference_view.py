@@ -114,7 +114,8 @@ def test_a_tissue_id_chosen_at_intake_keys_the_organ_sources_beside_prose(tmp_pa
     ref = tmp_path / "ref"
     monkeypatch.setenv("PANOSCOPE_REFERENCE_DIR", str(ref))
     _kidney_cache(ref)
-    assert view.for_study(_study(tmp_path, "a", "kidney")).canonical("podocyte") == ()
+    assert view.for_study(_study(tmp_path, "a", "an organoid")).canonical("podocyte") == ()
+    assert view.for_study(_study(tmp_path, "c", "human kidney")).canonical("podocyte") == ("NPHS2",)      # in a person's words
     v = view.for_study(_study(tmp_path, "b", "kidney", tissue_id=KIDNEY))
     assert v.canonical("podocyte") == ("NPHS2",)
     assert v.scope == ("panglaodb:kidney: species Hs (undeclared; read as human)",)

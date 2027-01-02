@@ -18,7 +18,7 @@ A package is a FLAT folder (no subfolders, no links)::
         held_out            true keeps it out until the design is frozen (optional)
     results.csv    the method's own table, unedited
     genes.csv      gene, is_control, tested      every measured row, controls included;
-                   the last two say true or false
+                   the last two say true or false; tested may be blank when nobody knows
     groups.csv     [cell_id,] sample, donor, condition[, cluster][, domain]    per cell or per sample;
                    cell_id is the ID that the cell has in the study, and
                    domain is the region each cell was given, for spatial domains
@@ -37,6 +37,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable, Container, Mapping
+from functools import lru_cache
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations
@@ -264,7 +265,7 @@ def _genes(info, spec, genes, results, add) -> None:
         add("blocks", f"genes.csv lists a gene more than once: {_some(twice)}")
     flags = {c: genes[c].str.lower() for c in ("is_control", "tested")}
     for c, v in flags.items():
-        if bad := set(v) - _TRUE - _FALSE:
+        if bad := set(v) - _TRUE - _FALSE - ({""} if c == "tested" else set()):       # blank: nobody knows whether it was
             add("blocks", f"genes.csv: {c} must be true or false, not {_some(map(repr, bad))}")
     control = flags["is_control"].isin(_TRUE)
     measured, controls = set(genes["gene"][~control]), set(genes["gene"][control])
@@ -279,7 +280,10 @@ def _genes(info, spec, genes, results, add) -> None:
     explained = {str(d["gene"]) for d in dropped if str(d.get("reason") or "").strip()}
     if bare := {str(d["gene"]) for d in dropped} - explained:
         add("blocks", f"dropped with no reason: {_some(bare)}")
-    if quiet := measured - tested - explained:
+    unsaid = set(genes["gene"][~control & (flags["tested"] == "")]) - explained
+    if unsaid:
+        add("warns", f"nothing says whether {len(unsaid)} measured gene(s) without a result were tested: {_some(unsaid)}")
+    if quiet := measured - tested - explained - unsaid:
         add("warns", f"{len(quiet)} measured gene(s) were not tested and no reason is given: {_some(quiet)}")
 
     if spec is None or results is None:
@@ -454,6 +458,14 @@ def cautions(p: Package) -> tuple[str, ...]:
     said, notes = p.signoff["answers"], p.signoff.get("notes") or {}
     return (*p.signoff.get("warnings_shown", ()),
             *(f"answered no to “{q}” {notes.get(k, '')}".strip() for k, q in CHECKLIST.items() if not said[k]))
+
+
+@lru_cache(maxsize=32)                       # asked for every row, and it reads every cell
+def compared(p: Package) -> str:
+    """The donors behind a comparison, or "" for any other result."""
+    if not analyses.ANALYSES[p.spec.analysis].needs_conditions or not {"condition", "donor"} <= set(p.groups):
+        return ""
+    return f"{p.spec.package} compared " + " with ".join(f"{c} ({n} donor{'' if n == 1 else 's'})" for c, n in _donors(p.info, p.groups).items())
 
 
 def too_few(p: Package) -> str:

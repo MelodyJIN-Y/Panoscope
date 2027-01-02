@@ -39,7 +39,7 @@ def _hit(pmid="", doi="", title="A paper", abstract="", oa="N", pmcid="",
     return h
 
 
-JATS = ("<article><front/><body><sec><title>Results</title><p>POSTN was high in "
+JATS = ("<article><front><article-meta><article-id pub-id-type='pmcid'>PMC{}</article-id></article-meta></front><body><sec><title>Results</title><p>POSTN was high in "
         "fibroblasts. Basal cells lacked periostin.</p><p>Tumour size varied.</p>"
         "<fig><caption><title>POSTN map</title><p>Shown in breast.</p></caption></fig>"
         "<table><tr><td>POSTN</td><td>2.1</td></tr></table>"
@@ -59,14 +59,14 @@ class World:
         self.calls: list[str] = []
 
     def __call__(self, url, params, raw=False):
-        q = params.get("query") or params.get("term") or url
+        q = params.get("query") or params.get("term") or f"{url} PMC{params.get('id')}"
         self.calls.append(q)
         if any(f in q for f in self.fail):
             raise SourceUnavailable(q)
         if any(f in q for f in self.refuse):
             raise Refused(q)
         if raw:
-            return JATS
+            return "<r>" + "".join(JATS.format(i) for i in params["id"].split(",")) + "</r>"
         if url.endswith("esearch.fcgi"):
             for pred, n, ids in self.pubmed:
                 if pred(q):
@@ -86,6 +86,7 @@ class World:
 
 def _run(monkeypatch, tmp_path, world, ctx=None, aliases=POSTN, **kw):
     monkeypatch.setattr(C, "_get", world)
+    monkeypatch.setattr(C, "TERMS", 1)              # a search for each cell type, so that each can go its own way
     return C.retrieve(ctx or _ctx(), "POSTN", aliases, today=TODAY,
                       path=tmp_path / "corpus.sqlite", **kw)
 
@@ -224,7 +225,7 @@ def test_full_text_for_gated_oa_and_the_cooccurrence_index(monkeypatch, tmp_path
     assert ft.startswith("## Results\nPOSTN was high in fibroblasts.")
     assert "\nPOSTN map\n" in ft                         # a caption title is not a heading
     assert ft.endswith("\nPOSTN | 2.1")                  # table rows kept
-    assert not rec["pmid:21"].full_text and sum("fullTextXML" in x for x in w.calls) == 1
+    assert not rec["pmid:21"].full_text and sum("efetch" in x for x in w.calls) == 1
     frame = [t for e in _ctx().cell_types for t in C.cell_terms(e)]
     got = C.cooccurrence(rec["pmid:20"], POSTN, frame)
     assert [s.text for s in got] == ["POSTN was high in fibroblasts.",
@@ -257,7 +258,7 @@ def test_a_full_text_the_source_does_not_have_is_a_gap_but_is_not_asked_for_agai
     _run(monkeypatch, tmp_path, Gone(epmc=hits))
     again = Gone(epmc=hits)
     c = _run(monkeypatch, tmp_path, again)
-    assert not [u for u in again.calls if "fullTextXML" in u]
+    assert not [u for u in again.calls if "efetch" in u]
     assert "fulltext degraded" in key_state(c, "POSTN", "Fibroblasts").gaps
 
 
@@ -274,6 +275,15 @@ def test_resume_reruns_nothing_done_and_retries_what_failed(monkeypatch, tmp_pat
     assert again.calls and all("Myoepithelial" in q for q in again.calls)
     assert not [q for q in c.queries if q.status is QueryStatus.FAILED]
     assert len({(q.request_hash, q.cell_type) for q in c.queries}) == len(c.queries)
+
+
+def test_cell_types_share_a_search_and_each_is_logged_as_asked(monkeypatch, tmp_path):
+    w = World()
+    monkeypatch.setattr(C, "_get", w)
+    c = C.retrieve(_ctx(), "POSTN", POSTN, today=TODAY, path=tmp_path / "corpus.sqlite")
+    c1 = [q for q in c.queries if q.channel == "C1"]
+    assert [q.cell_type for q in c1] == ["Fibroblasts", "Myoepithelial"] and len({q.query for q in c1}) == 1
+    assert w.calls.count(c1[0].query) == 1
 
 
 @pytest.mark.req("SKC-C0-01")

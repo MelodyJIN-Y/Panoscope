@@ -18,9 +18,12 @@ import pytest
 
 pytest.importorskip("scipy")
 ad = pytest.importorskip("anndata")
+zarr = pytest.importorskip("zarr")
 from panoscope import cli, platforms, results  # noqa: E402
 from panoscope.agent import config as cfg, data, intake  # noqa: E402
+from panoscope.agents.answer import Context, written  # noqa: E402
 from panoscope.agents.evidence import Book  # noqa: E402
+from panoscope.cases.view import hidden_now  # noqa: E402
 from panoscope.agents.guard import Guard  # noqa: E402
 from panoscope.agents.outputs import MappingReport, Statement  # noqa: E402
 from panoscope.cases.bench import Bench  # noqa: E402
@@ -303,11 +306,7 @@ def stored(request, tmp_path) -> Path:
                    obsm={"spatial": np.column_stack(grid(60))},
                    uns={"spatialdata_attrs": {"region": "cells", "region_key": "region", "instance_key": "cell_id"}})
     store = tmp_path / "theirs.zarr"
-    ad.settings.zarr_write_format, was = request.param, ad.settings.zarr_write_format
-    try:
-        a.write_zarr(store / "tables" / "table")
-    finally:
-        ad.settings.zarr_write_format = was
+    ad.io.write_elem(zarr.open_group(store / "tables" / "table", mode="w", zarr_format=request.param), "/", a)      # any anndata can
     top = {2: (".zgroup", {"zarr_format": 2}), 3: ("zarr.json", {"zarr_format": 3, "node_type": "group", "attributes": {}})}[request.param]
     for d in (store, store / "tables", store / "images", store / "images" / "slide"):
         d.mkdir(exist_ok=True)
@@ -467,6 +466,11 @@ def test_a_xenium_folder_needs_no_ai(tmp_path):
         (d / name).write_bytes(whole[:len(whole) // 2])
         assert any("a standard reader does not fit" in x and f"{name} cannot be read" in x for x in propose(d).problems)
         (d / name).write_bytes(whole)
+
+    (d / "cell_feature_matrix").rename(tmp_path / "unpacked")            # 10x's website gives the counts packed
+    (d / "cell_feature_matrix.tar.gz").write_bytes(b"packed")
+    [said] = propose(d).problems                                         # a person can unpack them: no model is asked, and no key
+    assert "still packed. Unpack cell_feature_matrix.tar.gz" in said
 
 
 # ---- a refusal says where, and leaves nothing ---------------------------------------- #
@@ -955,6 +959,11 @@ def test_a_cluster_with_no_marker_of_its_own_is_named(tmp_path):
     assert any(n.startswith("No marker is assigned to c3, so the pages do not list") for n in add(study, packages=[pack]))
     build("s")
     assert sorted(f.name for f in (study.interp / "clusters").iterdir()) == ["c1.json", "c2.json"]
+    book = Book(study)                                                       # it is in the data, and nobody may read that it is not
+    assert list(book.unmarked) == ["c3"] and "c3 has 100 cells" in book.unmarked["c3"]
+    said = [x.text for x in written(Context(book, unit="c1"), "what is c3?", "c1")]
+    assert said == [book.unmarked["c3"]]                                     # and nothing about the cluster on screen
+    assert not hidden_now(study)                                             # no label came with it, so none is being kept back
 
 
 def test_a_cluster_name_of_one_sample_does_not_stand_for_another_samples(tmp_path):
@@ -1223,3 +1232,22 @@ def test_the_real_demo_folder_agrees_with_the_existing_study(tmp_path):
     assert len(cells) == len(old) == 158_379
     log, was = (pd.read_parquet(d / "viz/expr.parquet").astype({"cell_id": int}).set_index("cell_id") for d in (study.dir, known))
     assert np.allclose(log.loc[was.index, was.columns], was, atol=1e-4)
+
+
+def test_one_h5ad_as_scanpy_keeps_it_needs_no_ai(tmp_path):
+    import anndata
+
+    n, rng = 60, np.random.default_rng(1)
+    obs = pd.DataFrame({"library_id": ["a", "b"] * 30, "patient_id": ["P1", "P2"] * 30, "leiden": pd.Categorical([str(i % 3) for i in range(n)])},
+                       index=[f"cell{i}" for i in range(n)])
+    a = anndata.AnnData(np.log1p(rng.poisson(2, (n, 4))).astype("float32"), obs=obs, var=pd.DataFrame(index=["KRT7", "LUM", "CD3E", "NegControlProbe_1"]),
+                        obsm={"spatial": rng.uniform(0, 500, (n, 2))})
+    a.layers["counts"] = rng.poisson(2, (n, 4)).astype("float32")
+    (tmp_path / "raw").mkdir()
+    a.write_h5ad(tmp_path / "raw" / "my.h5ad")
+    m = standard_mapping(tmp_path / "raw")
+    assert (m.samples.column, m.samples.donor_column, m.clusters.column) == ("obs/library_id", "obs/patient_id", "obs/leiden")
+    assert m.counts.column == "layers/counts" and m.controls.names == ("NegControlProbe_1",)      # never the normalised values
+    del a.obsm["spatial"]
+    a.write_h5ad(tmp_path / "raw" / "my.h5ad")
+    assert standard_mapping(tmp_path / "raw") is None                                       # no place, so a person or the AI has to say

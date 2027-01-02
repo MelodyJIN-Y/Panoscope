@@ -29,13 +29,15 @@ from dataclasses import asdict, dataclass
 from functools import cached_property
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+import pandas as pd
+
 from panoscope import analyses, platforms, results
 from panoscope.agent import config as cfg
 from panoscope.agent import data, enrichment
 from panoscope.agents.words import kinds_in
 from panoscope.analyses.spec import p_of, strongest_first
 from panoscope.core.measure import Reading, measure
-from panoscope.data.study import NOT_YET_CALLED, Study, seen
+from panoscope.data.study import NOT_YET_CALLED, Study, natural_key, seen
 from panoscope.pipeline import records
 from panoscope.reference.gene_names import symbol_for
 from panoscope.tests_library.base import TestResult
@@ -124,6 +126,20 @@ class Book:
             self._sets = {ce.cluster: {p.gene_set: p for p in ce.all_tested} for ce in found}
         signed = results.for_study(study)
         self.packages = signed + results.unsigned(study, besides={p.spec.name for p in signed})
+
+    @cached_property
+    def unmarked(self) -> dict[str, str]:
+        """Clusters that have cells and to which jazzPanda assigned no marker -> a sentence for the reader. Nothing can be called
+        there, and it must not look as if the cluster were not in the data."""
+        try:
+            of = pd.read_parquet(self.study.viz / "cells.parquet", columns=["cluster"])["cluster"]
+        except (OSError, ValueError):                            # no table of cells, or one that names no cluster
+            return {}
+        if not self.builds:
+            return {}
+        n = of.replace("", None).dropna().astype(str).value_counts()
+        return {u: f"{u} has {n[u]:,} cells, and jazzPanda assigned no marker to it, so no cell type can be called there. It may mix "
+                   "two cell types, or be part of another cluster." for u in sorted(set(n.index) - set(self.units), key=natural_key)}
 
     def for_reader(self, hidden: Iterable[str] = (), *, bands: bool = True) -> "Book":
         """The same facts, with other calls hidden. Added results are shared, never copied."""
@@ -572,6 +588,7 @@ class Book:
             out.append("Genes are recognised by their human names. No code checks what is said of a gene off the panel that has none.")
         out.append("Results held: " + ("; ".join(
             f"{a} ({', '.join(analyses.SPECS[x].package for x in self.methods(a))})" for a in self.analyses) or "none") + ".")
+        out += [f"{said}." for said in map(results.compared, self.packages) if said]
         if none := [a for a in analyses.ANALYSES if a not in self.analyses]:
             out.append(f"No result held for: {', '.join(none)}.")
         return (*out, *self.cautions())

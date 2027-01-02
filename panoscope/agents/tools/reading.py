@@ -40,6 +40,8 @@ def query_evidence(
         desk: Desk,
         about: Annotated[str, say("a cluster such as c8, two as c8+c6, or 'study' for the study's conditions")],
         names: Annotated[list[str], say("genes, gene sets, cell types or evidence IDs to look up; empty for an overview")] = [],  # noqa: B006
+        kind: Annotated[str, say("another kind of result that this study holds, such as differential-expression for what changes with "
+                                 "treatment or differential-abundance for how common a cell type is; empty for the kind being discussed")] = "",
 ) -> str:
     """Look up what was measured. Every fact comes back with an evidence ID to cite and a sentence written by code.
 
@@ -47,6 +49,14 @@ def query_evidence(
     measured but given to no cluster; or never measured. The last two say nothing for or against. Asking for a cell type
     gives its reference markers and what each one did here."""
     b = desk.book
+    if kind and kind != desk.analysis:
+        if desk.role not in ("case_lead", "study_auditor"):
+            raise Refused("you work on one kind of result")
+        if kind not in b.analyses:
+            raise Refused(f"this study holds no result of that kind; it holds {', '.join(b.analyses) or 'none'}")
+        rows = [f for u in ([""] if about.strip().lower() == "study" else [b.known(x.strip()) for x in about.split("+") if x.strip()])
+                for f in b.rows_about(kind, u, names)]
+        return lines(list(dict.fromkeys(rows))) or "These methods reported nothing on that. That is not a finding that nothing changes."
     if about.strip().lower() == "study":
         known = [b.condition(n) for n in ("tissue", "platform", "panel size")]
         found, bad = known, []

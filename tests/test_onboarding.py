@@ -222,6 +222,17 @@ def test_a_folder_path_builds_a_study_this_session_opens_not_yet_called(tmp_path
     assert "Xenium · human breast cancer" in said and "c1 not yet called" in "".join(b.label for b in at.button)  # ours: the demo has calls
 
 
+def test_a_table_that_the_build_will_not_read_says_so_where_it_is_listed(app_tree, tmp_path) -> None:
+    """Seurat's markers were listed as recognised, and the finished study then said that it has no markers."""
+    folder = tmp_path / "results"
+    folder.mkdir()
+    shutil.copyfile(Study.open(DEMO).inputs / "markers_top.csv", folder / "markers_top.csv")
+    (folder / "all_markers.csv").write_text("gene,cluster,avg_log2FC,p_val_adj\nKRT8,c1,2.0,1e-4\n")
+    said = screen_text(run(open_app("upload").text_input(key="ob_folder").input(str(folder))))
+    assert "all_markers.csv: Seurat (marker-interpretation). Not used by the build, which reads jazzPanda’s table for this." in said
+    assert said.count("Not used by the build") == 1                      # and never of the table that it does read
+
+
 def test_a_file_that_cannot_be_read_is_listed_and_never_an_exception(app_tree, tmp_path) -> None:
     demo, folder = Study.open(DEMO).inputs, tmp_path / "results"
     folder.mkdir()

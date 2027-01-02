@@ -48,7 +48,7 @@ def test_what_it_may_cost_is_said_before_anything_is_spent(asked):
     said = screen_text(run(AppTest.from_function(page)))
     low, high = B.estimate(1, 0)                          # the stand-in study has one gene to read in full
     assert f"We expect about US\\${low:.2f} to {high:.2f} for the gene left to read (1)" in said
-    assert "not yet checked on a real build" in said and "US\\$0.00 has been spent so far" in said and asked == []
+    assert "one collection of breast papers" in said and "US\\$0.00 has been spent so far" in said and asked == []
 
 
 @pytest.mark.req("CORP-A16", "ARCH-8.1-02")
@@ -123,6 +123,7 @@ def test_a_build_that_stopped_or_missed_something_is_a_warning_with_the_reason(a
     assert at.warning[0].value.startswith("Stopped before the end. version ") and "the model key was refused" in at.warning[0].value
     assert not at.success
     monkeypatch.setattr(B, "model_reader", lambda receipt, client: Refusing(529, "overloaded"))
+    monkeypatch.setattr("panoscope.corpus.read.WAITS", (0.01, 0))
     at = press(at, "papers_build")
     assert at.warning[0].value.startswith("Build finished, with gaps. ") and "1 reading(s) failed" in at.warning[0].value
 

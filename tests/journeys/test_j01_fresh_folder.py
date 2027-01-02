@@ -44,7 +44,7 @@ def test_a_fresh_labelless_folder_is_listed_built_called_and_never_reads_thin(
     assert re.findall(r"\[ \] (\w+)", blocking) == ["tissue"]
     for f in ("fixation", "segmentation", "disease_state"):
         assert f'propagates as "{f} unknown"' in checklist
-    assert [w.value for w in at.warning] == ["Blocked until declared: tissue"]
+    assert [w.value for w in at.warning] == ["It cannot be built before you say this: Tissue"]
     assert "ob_build" not in {b.key for b in at.button}
 
     at = declare(at, tissue="human breast cancer")

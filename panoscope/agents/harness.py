@@ -41,7 +41,7 @@ from panoscope.tests_library.base import CannotRun
 SAYS_NO = (Refused, UnknownEvidence, CaseError, CannotRun, NotThisMethod, CannotInspect, ConversionRefused)
 REPAIRS = 1              # drafts that may be sent back
 REPEATS = 3              # the same request, with nothing changed since, this many times ends the run
-OVERRUNS = 3             # requests after the limit before the run is ended for it
+OVERRUNS = 3             # messages that ask for more after the limit before the run is ended for it
 CUT = {"max_tokens": "the answer was cut off", "model_context_window_exceeded": "the conversation grew too long",
        "refusal": "the model declined to answer"}
 
@@ -67,6 +67,7 @@ class Run:
     began: float = field(default_factory=time.monotonic)
     _calls: int = 0
     _over: int = 0
+    _told: bool = False      # has this message of the model been counted as one that asks for more than the limit
     _seen: dict[str, tuple[int, str]] = field(default_factory=dict)
     _lock: threading.RLock = field(default_factory=threading.RLock)
 
@@ -118,7 +119,7 @@ class Watch(AgentMiddleware):
         return {"messages": said} if said else None
 
     def wrap_model_call(self, request: Any, handler: Any) -> Any:
-        self.run.draft = None
+        self.run.draft, self.run._told = None, False
         try:
             out = handler(request)
         except StructuredOutputError as e:            # it did not fit the form: a failed draft, not a crash
@@ -155,7 +156,8 @@ class Watch(AgentMiddleware):
         with r._lock:                                 # one at a time, in the order asked: a prediction before its test
             r._calls += 1
             if r._calls > r.agent.limits["tool_calls"]:
-                r._over += 1
+                r._over += not r._told           # it may ask for five things at once, before it can have read the first refusal
+                r._told = True
                 if r._over >= OVERRUNS:
                     r.ended = "it used all its steps"
                 return self._say(call, "Refused: your steps for this run are used up. Give your output now, from what "

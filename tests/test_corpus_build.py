@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from panoscope.corpus import build as B
-from panoscope.corpus.channels import _Run
 from panoscope.corpus.read import Receipt
 from panoscope.corpus.retrieve import key_state
 from panoscope.corpus.store import (
@@ -42,12 +41,8 @@ def stubbed(monkeypatch):
         return POSTN, (QueryRun(f"hgnc {gene}", "vocab:hgnc", gene, total=1, retrieved=1),
                        QueryRun(f"census {gene}", "census", gene, total=1))
 
-    def retrieve(ctx, gene, terms, *, today, tissue_terms, path, papers_of_interest):
+    def retrieve(run, ctx, gene, terms, *, today, tissue_terms, papers_of_interest, first):
         calls.append(f"retrieve {gene}")
-        try:
-            run = _Run(load(path), path, 0, today.isoformat())
-        except CorpusUnavailable:
-            run = _Run(Corpus(), path, 0, today.isoformat())
         run.log(QueryRun(f"q {gene}, basal cells", "C1", gene, "Myoepithelial"))
         if gene != "POSTN":
             run.log(QueryRun(f"q {gene}", "C1", gene, "Fibroblasts"))
@@ -61,7 +56,7 @@ def stubbed(monkeypatch):
         return run.corpus
 
     monkeypatch.setattr(B.vocab, "vocabulary", vocabulary)
-    monkeypatch.setattr(B, "retrieve", retrieve)
+    monkeypatch.setattr(B, "retrieve_full", retrieve)
     monkeypatch.setattr(B, "refresh_notes", lambda study: calls.append("notes"))  # never data/
     return calls
 
@@ -93,10 +88,10 @@ def test_a_search_carries_the_uberon_label_and_only_the_reader_matches_the_state
     monkeypatch.setattr(S, "_manifest", lambda s: {**real(s), "tissue_label": "breast"})
     monkeypatch.setattr(B, "context_for", lambda s: _ctx(
         study=s.id, tissue="human breast cancer", tissue_label="breast"))
-    monkeypatch.setattr(B, "retrieve", lambda *a, tissue_terms, **k: seen.append(tissue_terms))
-    monkeypatch.setattr(B, "read", lambda *a, tissue_terms, **k: seen.append(tissue_terms))
+    monkeypatch.setattr(B, "retrieve_full", lambda *a, tissue_terms, **k: seen.append(tissue_terms))
+    monkeypatch.setattr(B, "read_all", lambda *a, tissue_terms, **k: seen.append(tissue_terms))
     _build()
-    assert seen == [("breast",), ("breast", "human breast cancer")]
+    assert seen[0] == ("breast",) and set(seen[1:]) == {("breast", "human breast cancer")}
 
 
 @pytest.mark.req("PLAN-P3.1-01")
@@ -149,7 +144,7 @@ def test_the_command_says_what_a_build_may_cost_before_it_starts(stubbed, monkey
     said = []
     monkeypatch.setattr(B, "build", lambda *a, **kw: said.append(capsys.readouterr().out))
     assert cli.main(["corpus", "build", "--study", DEMO_ID, *flags]) == 0
-    assert said == [f"[panoscope] {B.expected(genes, 0)}\n"]
+    assert said == [f"[panoscope] {B.expected(*((0, 0, genes) if '--top-up' in flags else (genes, 0)))}\n"]
 
 
 @pytest.mark.parametrize("depth, document", [("both", "harness-design"), ("light", "harness-design"), ("full", "project-plan")])
@@ -160,7 +155,7 @@ def test_the_documents_give_the_estimate_that_the_command_prints(depth, document
 
 
 def test_the_limit_in_the_readme_is_enough_for_what_its_example_starts():
-    """Whole papers come first, so US$10 for everything reads about 7 to 14 of the demo's 293 genes."""
+    """Whole papers come first, so a limit that is enough for abstracts alone can end before any is read."""
     from panoscope import cli
 
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
@@ -318,7 +313,7 @@ def test_papers_collected_for_another_tissue_are_not_this_studys(stubbed, monkey
     assert none_held(DEMO_ID) == why and why[1:] in B.header(DEMO_ID)
     with pytest.raises(CorpusUnavailable, match="top-up refused: the papers held were collected for breast"):
         _build(genes=("ACTA2",))
-    assert B.left(Study.open(DEMO_ID), "both") == (1, 0)    # what was read does not count
+    assert B.left(Study.open(DEMO_ID), "both") == (1, 0, 0)    # what was read does not count
     monkeypatch.setattr(B, "context_for", lambda s: _ctx(study=s.id, tissue="kidney", tissue_id="UBERON:0002113"))
     second, _ = _build(resume=True)
     assert stubbed.count("retrieve POSTN") == 2 and none_held(DEMO_ID) == ""
@@ -327,10 +322,10 @@ def test_papers_collected_for_another_tissue_are_not_this_studys(stubbed, monkey
 
 def test_a_cell_type_that_is_named_later_is_still_to_be_looked_up(stubbed, monkeypatch):
     _build()
-    assert B.left(Study.open(DEMO_ID), "both") == (0, 0)
+    assert B.left(Study.open(DEMO_ID), "both") == (0, 0, 0)
     more = lambda s: _ctx(study=s.id, cell_types=(*_ctx().cell_types, CellTypeEntry("Pericytes", None, (("pericyte", "lab"),))))  # noqa: E731
     monkeypatch.setattr(B, "_context", more)
-    assert B.left(Study.open(DEMO_ID), "both") == (1, 0)
+    assert B.left(Study.open(DEMO_ID), "both") == (1, 0, 0)
 
 
 @pytest.mark.req("IMPL-6.1-10")

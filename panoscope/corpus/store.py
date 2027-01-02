@@ -271,7 +271,7 @@ class Statement:
     species: str = "UNSTATED"
     flags: tuple[str, ...] = ()
     written_by: str = ""
-    depth: str = "full"         # light: read from the title and abstract in a batch
+    depth: str = "full"         # light: read from the title and abstract
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,8 +337,12 @@ CLOSED: Final = ("DEDUP_OF:", "RETRACTED", "REVIEW_CHASE_ONLY", "P1_EXCLUDED:", 
 LIGHT: Final = "light:"
 """Every log row that only the light depth writes has a channel starting with this, so a
 full search never inherits a light row's gaps and a light one never passes for full."""
-LIGHT_PAPERS: Final = 10
+LIGHT_PAPERS: Final = 5
 """Light depth: the newest hits taken per gene and cell type, and the papers read per gene."""
+ASKED: Final = "every paper"
+"""Somebody asked for every paper on this gene: FAILED until its searches ended. Later builds then read all of them too."""
+OWED: Final = "wider searches"
+"""A build ended before this gene, on which little was found, was searched wider. FAILED, so the next build does it."""
 WIDE: Final = "wide:"
 """A search outside the study's own setting has this and its rung as channel. It takes the newest few papers, so that it
 stopped early says nothing about the search of the study's own setting."""
@@ -681,24 +685,39 @@ def evidence_hash(of: Corpus | Path) -> str:
     return h.hexdigest()[:16]
 
 
+def _diff(old: tuple, new: tuple) -> tuple[list[tuple[int, Any]], list[int], tuple]:
+    """(rows that changed in their place, places of rows that are gone, rows added at the end): what turns ``old`` into
+    ``new``, in that order. Either some rows changed where they are, or some left and others came after the rest."""
+    if len(new) >= len(old):
+        changed = [(i, b) for i, (a, b) in enumerate(zip(old, new)) if a is not b and a != b]
+        if len(changed) <= len(old) // 10:
+            return changed, [], new[len(old):]
+    gone, j = [], 0
+    for i, a in enumerate(old):
+        if j < len(new) and (a is new[j] or a == new[j]):
+            j += 1
+        else:
+            gone.append(i)
+    return [], gone, new[j:]
+
+
 def save(corpus: Corpus, path: Path | str, since: Corpus | None = None) -> Path:
     """Write the corpus as one SQLite file, replaced atomically. Misses are rows too.
 
-    With ``since`` (what the file holds now) only rows past each table's unchanged prefix
-    are rewritten, in one transaction: a checkpoint costs its change, not the corpus.
+    With ``since`` (what the file holds now) only the rows that changed are written, in one
+    transaction: a checkpoint costs its change, not the corpus.
     """
     p = Path(path)
     if since is not None and p.is_file():
         with closing(sqlite3.connect(p)) as db, db:
             db.executemany("INSERT OR REPLACE INTO meta VALUES (?, ?)", _meta(corpus))
             for t in _TABLES:
-                old, new = getattr(since, t), getattr(corpus, t)
-                k = next((i for i, (a, b) in enumerate(zip(old, new)) if a is not b),
-                         min(len(old), len(new)))
-                if k < len(old):
-                    db.execute(f"DELETE FROM {t} WHERE n NOT IN "
-                               f"(SELECT n FROM {t} ORDER BY n LIMIT ?)", (k,))
-                db.executemany(f"INSERT INTO {t} (data) VALUES (?)", map(_row, new[k:]))
+                changed, gone, added = _diff(getattr(since, t), getattr(corpus, t))
+                if changed or gone:
+                    n = [i for (i,) in db.execute(f"SELECT n FROM {t} ORDER BY n")]
+                    db.executemany(f"UPDATE {t} SET data = ? WHERE n = ?", ((*_row(r), n[i]) for i, r in changed))
+                    db.executemany(f"DELETE FROM {t} WHERE n = ?", ((n[i],) for i in gone))
+                db.executemany(f"INSERT INTO {t} (data) VALUES (?)", map(_row, added))
         return p
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
@@ -797,8 +816,10 @@ def held(study: Any) -> Corpus:
 def other_tissue(v: CorpusVersion | None, study: Any) -> str:
     """Why these papers are not this study's any more, or "": its tissue was corrected after they were collected."""
     # ponytail: a first build that was cut off before it finished one version does not say which tissue it was for
+    from panoscope.reference import sources
+
     was, now = dict(v.conditions if v else ()), study.manifest
-    if not was.get("tissue_id") or was["tissue_id"] == str(now.get("tissue_id") or ""):
+    if not was.get("tissue_id") or was["tissue_id"] == str(now.get("tissue_id") or sources.tissue_id(str(now.get("tissue") or ""))):
         return ""
     return (f"the papers held were collected for {was.get('tissue') or was['tissue_id']}, and this study now says "
             f"{now.get('tissue_label') or now.get('tissue') or 'another tissue'}")
@@ -831,7 +852,7 @@ def only_writer(path: Path) -> Iterator[None]:
         except sqlite3.OperationalError as exc:
             raise CorpusUnavailable(
                 f"another build or import of this study's papers is running ({exc}). Wait for it, or stop "
-                "it and resume: what it has read, and any batch it sent, are kept") from exc
+                "it and resume: what it has read is kept") from exc
         yield
 
 

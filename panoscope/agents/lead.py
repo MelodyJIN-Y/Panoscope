@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 
 RECENT = 8         # turns given in full; older ones reduce to the biologist's own words
 OLDER = 30
-TWICE = "its answer failed the checks twice"
 
 
 def turn(s: "Session", said: str, *, unit: str = "", analysis: str = "marker-analysis", screen: str = "") -> dict[str, Any]:
@@ -33,6 +32,7 @@ def turn(s: "Session", said: str, *, unit: str = "", analysis: str = "marker-ana
     rows = list(s.log.rows)
     s.log.add(who="biologist", by=s.by, text=said, unit=unit)
     shows: list[dict[str, Any]] = []
+    reading: list[str] = []                   # papers are being read for this answer
     did: list[str] = []                       # so that no reply says "done" when nothing was
 
     def emit(event: dict[str, Any]) -> None:
@@ -44,6 +44,8 @@ def turn(s: "Session", said: str, *, unit: str = "", analysis: str = "marker-ana
 
     def start(what: str, brief: dict[str, Any]) -> str:
         did.append(s.start(what, brief))
+        if what == "literature" and did[-1].startswith("Started"):
+            reading.append(what)
         return did[-1]
 
     subject = unit or ("" if analysis == "marker-analysis" else STUDY)       # a cell type is always one cluster's
@@ -58,7 +60,7 @@ def turn(s: "Session", said: str, *, unit: str = "", analysis: str = "marker-ana
     ctx = answer.Context(
         desk.book, None if "claim_check" in s.without else claim_checker(s.models, s.guard, s.ledger),
         their_words=(*(r["text"] for r in rows if r["who"] == "biologist"), said), discussed=frozenset(used),
-        last_answer=_text(answers[-1]) if answers else "", unit=unit, analysis=analysis, did=did,
+        last_answer=_text(answers[-1]) if answers else "", unit=unit, analysis=analysis, did=did, reading=reading,
         named_types=frozenset(t for x in (case.standing() if case else ()) for t in kinds_in(x["name"], desk.book)))
 
     checked: list[answer.Checked] = []
@@ -70,15 +72,19 @@ def turn(s: "Session", said: str, *, unit: str = "", analysis: str = "marker-ana
     run, why = None, s.models.why_not()
     if not why:
         run = run_agent("case_lead", desk, briefs.turn(desk, said, screen=screen, before=_before(rows, s.by), used=used,
-                                                       running=s.running()),
+                                                       running=s.running(), unit=unit),
                         s.models, review=review, guard=s.guard, ledger=s.ledger)
-        why = "" if run.finished or run.ended == TWICE else run.ended
+        why = "" if run.finished or checked else run.ended          # what has passed the checks is shown, whatever ended the rest
 
     still = open_points(desk.case, desk.book) if desk.case else []
     if why or not checked:
         shown, note = answer.written(ctx, said, unit or None, still), f"{answer.WRITTEN}: {why or run.ended}."
     else:
         shown, note = answer.finish(checked[-1], ctx, said, unit or None, still)
+    if reading:                                # no model may speak of papers before there is a quote, so code does
+        if note.startswith(answer.WRITTEN):
+            shown = [x for x in shown if x.kind == "measured"]
+        shown = [*shown, answer.Shown("talk", "The papers collected for this study are being read for this. What they say will appear here.")]
     if run and (kind := s.guard.finds(said)):
         note = f"{note} Part of your message was not sent to the AI, because it held {kind}.".strip()
 

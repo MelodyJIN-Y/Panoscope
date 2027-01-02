@@ -108,7 +108,7 @@ def _plain(at) -> str:
     Stripping is load-bearing: every false positive in the first run came from a
     rule reading raw HTML that no biologist ever sees.
     """
-    raw = " ".join(m.value for m in at.markdown)
+    raw = " ".join([*(m.value for m in at.markdown), *(h.proto.body for h in at.get("html"))])      # the guide is one HTML element
     for kind in ("header", "subheader", "title", "caption", "info", "warning",
                  "success", "error"):
         raw += " " + " ".join(str(getattr(w, "value", "") or "")

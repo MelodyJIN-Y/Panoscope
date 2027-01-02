@@ -15,12 +15,14 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Final
 
-from panoscope.corpus.channels import _Run, cell_terms, cooccurrence, matcher, sentences, whole
-from panoscope.corpus.retrieve import _unread, held_as
+from panoscope.corpus.channels import Stopped, _Run, cell_terms, cooccurrence, matcher, sentences, together, whole
+from panoscope.corpus.retrieve import BUDGET, _unread, held_as, left_out
 from panoscope.corpus.store import (
     WIDE, Corpus, CorpusUnavailable, Disposition, QueryRun, QueryStatus, Setting,
     SourceRecord, Statement, corpus_path, load,
@@ -39,6 +41,9 @@ MAX_TOKENS: Final = 16000    # thinking counts toward it, so a small cap cuts an
 # Spec §5: per gene, counted in P2 passages. ponytail: passages only (no query, fetch or
 # time budget), and an interrupted gene restarts its count on resume.
 BUDGET_PASSAGES: Final = 400
+READERS: Final = 80          # papers read at once
+PATIENCE: Final = 75         # seconds to wait for one answer; the slowest of 48 took 16
+WAITS: Final = (2, 4, 8, 16, 0)      # seconds before asking a busy provider again; 0: no more
 SETTING_FIELDS: Final = ("species", "specimen", "tissue", "disease", "subtype", "treatment",
                          "stage", "assay", "system", "data_source")
 RELATIONS: Final = {
@@ -91,10 +96,6 @@ class Unusable(RuntimeError):
         self.used = (input_tokens, output_tokens)
 
 
-class Stopped(RuntimeError):
-    """Every later request of this build would end the same way, so it ends here. What was read is kept."""
-
-
 class LimitReached(Stopped):
     """The next request could pass the corpus's spending limit, so it is not sent."""
 
@@ -124,7 +125,7 @@ SCHEMAS: Final = {
 
 
 def request(model: str, system: str, user: str, schema: dict, effort: str) -> dict:
-    """The one request shape, sent alone or in a batch. Current Claude models refuse a
+    """The one request shape. Current Claude models refuse a
     temperature, a prefilled answer and a forced tool, so it has none of them: the schema
     holds the answer to JSON, and effort is stated because its default differs by model."""
     return {"model": model, "max_tokens": MAX_TOKENS, "system": system,
@@ -160,17 +161,16 @@ class Receipt:
         """Who wrote the statements, as each one and the version record it."""
         return f"{self.model} via the Anthropic API (user key)"
 
-    def price(self, input_tokens: int, output_tokens: int, share: float = 1.0) -> float:
-        """US$ at the list price in agents/models.yaml; ``share`` is a batch's part of it."""
+    def price(self, input_tokens: int, output_tokens: int) -> float:
+        """US$ at the list price in agents/models.yaml."""
         from panoscope.agents.models import cost       # a slow import only a build needs
 
-        usd = cost(self.model, {"input_tokens": input_tokens, "output_tokens": output_tokens})
-        return (usd or 0.0) * share
+        return cost(self.model, {"input_tokens": input_tokens, "output_tokens": output_tokens}) or 0.0
 
-    def most(self, req: dict, share: float = 1.0) -> float:
+    def most(self, req: dict) -> float:
         """The most ``req`` can cost: two characters to a token, and an answer that runs to the
         end of its allowance."""
-        return self.price(len(json.dumps(req)) // 2, req["max_tokens"], share)
+        return self.price(len(json.dumps(req)) // 2, req["max_tokens"])
 
     def afford(self, usd: float) -> None:
         """Stop before a request that could take the corpus past its limit."""
@@ -183,12 +183,12 @@ class Receipt:
         if self.ledger is not None:
             self.ledger.add(usd, model=self.model)
 
-    def count(self, input_tokens: int, output_tokens: int, share: float = 1.0) -> float:
+    def count(self, input_tokens: int, output_tokens: int) -> float:
         """Add up one answer, usable or not, and say what it cost."""
         self.calls += 1
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
-        usd = self.price(input_tokens, output_tokens, share)
+        usd = self.price(input_tokens, output_tokens)
         self.usd += usd
         return usd
 
@@ -215,11 +215,12 @@ def model_client() -> Any:
     if client is None:
         raise CorpusUnavailable("corpus build refused: no model key (set ANTHROPIC_API_KEY "
                                 "to your own API key)")
-    return client
+    return client.with_options(timeout=PATIENCE, max_retries=0)     # paid() asks again, within the time and the limit
 
 
 def _full(model: str, system: str, user: str) -> dict:
-    return request(model, system, user, SCHEMAS[system], "high")
+    # Eight papers, 2027-01-02: P1 found the same quotes at medium effort, in less time and for less.
+    return request(model, system, user, SCHEMAS[system], "medium" if system == P1 else "high")
 
 
 def model_reader(receipt: Receipt, client: Any = None) -> Reader:
@@ -229,21 +230,56 @@ def model_reader(receipt: Receipt, client: Any = None) -> Reader:
         client.messages.create(**_full(receipt.model, system, user)))
 
 
-def _ask(reader: Reader, receipt: Receipt, system: str, user: str) -> dict:
-    """One priced question; raises on anything but an answer that holds what was asked."""
-    from panoscope.agents.models import for_good, refused
+def paid(run: _Run, receipt: Receipt, req: dict, ask: Callable[[], tuple[str, int, int]]) -> str:
+    """The text that answers one request. What every request now out may cost counts against the limit, so that many at once
+    cannot pass it together: near the limit, one waits for the others."""
+    from anthropic import APIConnectionError, APITimeoutError
 
-    receipt.afford(receipt.most(_full(receipt.model, system, user)))
+    from panoscope.agents.models import for_good, refused, status
+
+    most = receipt.most(req)
+    while True:
+        try:
+            receipt.afford(sum(run.out) + most)
+            break
+        except LimitReached:
+            if not run.out:
+                raise
+            run.turn.wait()
+    run.out.append(most)
     try:
-        text, i, o = reader(system, user)
+        for wait in WAITS:
+            try:
+                text, i, o = run.away(ask)
+                break
+            except Exception as exc:    # a small account is told to wait when many ask at once; none of these is charged
+                busy = status(exc) == 429 or status(exc) >= 500 or isinstance(exc, APIConnectionError)
+                if not busy or isinstance(exc, APITimeoutError) or not wait:
+                    raise
+                run.away(time.sleep, wait)
+    except APITimeoutError:             # the answer may have been written, and charged, after nobody waited for it
+        receipt.pay(receipt.count(len(json.dumps(req)) // 2, req["max_tokens"]))
+        raise
     except Unusable as exc:
         receipt.pay(receipt.count(*exc.used))
+        raise
+    except Stopped:
         raise
     except Exception as exc:
         if for_good(exc):
             raise Stopped(f"{refused(exc)}. The provider says: {str(exc)[:300]}") from exc
         raise
+    finally:
+        run.out.remove(most)
+        if run.turn is not None:
+            run.turn.notify_all()
     receipt.pay(receipt.count(i, o))
+    return text
+
+
+def _ask(run: _Run, reader: Reader, receipt: Receipt, system: str, user: str) -> dict:
+    """One priced question; raises on anything but an answer that holds what was asked."""
+    text = paid(run, receipt, _full(receipt.model, system, user), lambda: reader(system, user))
     got = json.loads(text[text.index("{"):text.rindex("}") + 1])
     held = (set(got) & {*SETTING_FIELDS, "exclude"} if system == P1 else
             all(isinstance(got.get(k), list) for k in ("statements", "accounted")))
@@ -354,11 +390,14 @@ def _p1(ctx: StudyContext, run: _Run, rec: SourceRecord, wider: bool, reader: Re
     """Record the paper's setting once: "ok", "closed" (excluded or biofluid) or "failed". ``wider``: a search outside the
     study's own setting asked for this paper, so that it is on another species or tissue is no reason to leave it out."""
     q = f"P1 setting of {rec.uri}"
+    while q in run.asking:                      # for another gene, now
+        run.turn.wait()
     if run.done(q, "read:P1", "", "") is not None:
         return "closed" if any(d.id == rec.uri and d.disposition.startswith(
             ("NON_TISSUE",) if wider else ("P1_EXCLUDED:", "NON_TISSUE")) for d in run.corpus.ledger) else "ok"
+    run.asking.add(q)
     try:
-        got = _ask(reader, receipt, P1, f"THE STUDY'S TISSUE: {', '.join(ctx.searched_tissue)}\n\n"
+        got = _ask(run, reader, receipt, P1, f"THE STUDY'S TISSUE: {', '.join(ctx.searched_tissue)}\n\n"
                    f"ABSTRACT\n{rec.title}\n{rec.abstract}\n\nMETHODS\n{methods(rec)}")
     except Stopped:
         raise
@@ -366,6 +405,10 @@ def _p1(ctx: StudyContext, run: _Run, rec: SourceRecord, wider: bool, reader: Re
         log.warning("P1 failed for %s: %s", rec.uri, exc)
         run.log(QueryRun(q, "read:P1", "", total=1, status=QueryStatus.FAILED))
         return "failed"
+    finally:
+        run.asking.remove(q)
+        if run.turn is not None:
+            run.turn.notify_all()
     settings = [s for s in run.corpus.settings if s.uri != rec.uri]     # a light read's quotes
     for f in SETTING_FIELDS:
         quote = got.get(f)
@@ -376,17 +419,15 @@ def _p1(ctx: StudyContext, run: _Run, rec: SourceRecord, wider: bool, reader: Re
             log.warning("P1 %s quote for %s not verbatim, dropped: %r", f, rec.uri, quote)
             continue
         settings.append(got_f)
-    run.commit(settings=tuple(settings))
+    run.corpus = replace(run.corpus, settings=tuple(settings))          # saved with the row below
     ex = got.get("exclude")
     closed = ""
     if not wider and isinstance(ex, dict) and _locate(rec, str(ex.get("quote") or "")) is not None:
         closed = f"P1_EXCLUDED:{ex.get('reason') or 'excluded'}: {ex['quote']}"
     elif _biofluid_only(run.corpus, rec.uri):
         closed = "NON_TISSUE"
-    if closed:
-        run.commit(ledger=(*(d for d in run.corpus.ledger if d.id != rec.uri),
-                           Disposition(rec.uri, closed)))
-    run.log(QueryRun(q, "read:P1", "", total=1, retrieved=1))
+    run.log_all([QueryRun(q, "read:P1", "", total=1, retrieved=1)], **({"ledger": (
+        *(d for d in run.corpus.ledger if d.id != rec.uri), Disposition(rec.uri, closed))} if closed else {}))
     return "closed" if closed else "ok"
 
 
@@ -505,7 +546,7 @@ def frame(ctx: StudyContext) -> str:
                                  for e in ctx.searched_cells)
 
 
-def _p2(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str,
+def _p2(ctx: StudyContext, run: _Run, rec: SourceRecord, gene: str,
         aliases: tuple[Term, ...], passages: list[Passage], sentence_ids: list[str],
         reader: Reader, receipt: Receipt, tissue_terms: tuple[str, ...]
         ) -> tuple[list[Statement], set[str]]:
@@ -514,13 +555,13 @@ def _p2(ctx: StudyContext, corpus: Corpus, rec: SourceRecord, gene: str,
     user = (f"GENE {gene}; aliases: {', '.join(a.text for a in aliases)}\n"
             f"{frame(ctx)}\n\nPASSAGES\n{body}\n\n"
             f"SENTENCES TO ACCOUNT FOR: {', '.join(sentence_ids)}")
-    got = _ask(reader, receipt, P2, user)
+    got = _ask(run, reader, receipt, P2, user)
     where = {pid: (sec, a, b) for pid, sec, a, b in passages}
     gene_rx = matcher(aliases)
     kept: dict[int, Statement] = {}
     for i, st in enumerate(got["statements"]):
         sec, a, b = where.get(str(st.get("passage")), ("", 0, 0))
-        got_ = verified(ctx, corpus, rec, gene, gene_rx, str(st.get("span") or ""),
+        got_ = verified(ctx, run.corpus, rec, gene, gene_rx, str(st.get("span") or ""),
                         str(st.get("cell_type") or ""), str(st.get("relation") or ""),
                         str(st.get("comparator") or ""), sec, a, b, tissue_terms,
                         receipt.generator)
@@ -557,91 +598,125 @@ def passages(rec: SourceRecord, aliases: tuple[Term, ...], cells: tuple[str, ...
 def read(ctx: StudyContext, gene: str, aliases: tuple[Term, ...], *, reader: Reader,
          receipt: Receipt, tissue_terms: tuple[str, ...] = (), path: Path | None = None,
          retrieved: str = "") -> Corpus:
-    """P1 then P2 for every gated paper of ``gene`` within the passage budget; resumable,
-    saved after each paper. Past the budget the rest close NOT_READ_BUDGET (a gap).
-
-    Every co-occurrence sentence is accounted for or re-asked once; still unaccounted
-    is counted as unextracted (the read row is DEGRADED, so the key cannot read thin).
-    A paper of which only the title is held has nothing to read, and says so the same way.
-    ``Stopped`` leaves every paper read so far saved and the rest open.
-    """
+    """:func:`read_all` for one gene on the corpus at ``path``, one paper after another."""
     p = path or corpus_path(ctx.study)
     held = load(p)
     run = _Run(held, p, 0, retrieved, held)
-    tissue = tissue_terms or (ctx.tissue,)
+    read_all(run, ctx, {gene: aliases}, reader=reader, receipt=receipt, tissue_terms=tissue_terms, workers=1)
+    return run.corpus
+
+
+def read_all(run: _Run, ctx: StudyContext, genes: dict[str, tuple[Term, ...]], *, reader: Reader, receipt: Receipt,
+             tissue_terms: tuple[str, ...] = (), first: int | None = None, workers: int = READERS,
+             tell: Callable[[int, int], None] = lambda i, n: None) -> None:
+    """P1 then P2 for the gated papers of every gene within its budget; resumable, saved after each paper. ``first``: only
+    that many papers a gene. Past the budget the rest close NOT_READ_BUDGET (a gap).
+
+    The best paper of every gene comes first, then the second of each, so a build that ends early has something on most genes.
+    ``Stopped`` leaves every paper read so far saved and the rest open.
+    """
+    todo = [job for gene, aliases in genes.items() for job in _to_read(run, ctx, gene, aliases, first)]
+    todo.sort(key=lambda job: job[0])
+    together(run, [partial(_read_one, run, ctx, *job[1:], reader=reader, receipt=receipt, tissue=tissue_terms or (ctx.tissue,))
+                   for job in todo], workers, tell)
+
+
+def _to_read(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], first: int | None) -> list[tuple]:
+    """(place in the gene's own order, gene, its names, paper, whether a wider search asked for it) for each paper of one gene
+    that the model has to read. A paper of which only the title is held has nothing to read, and says so."""
     cells = tuple(t for e in ctx.cell_types for t in cell_terms(e))
-    budget, spent = f"P2 passage budget for {gene}", 0
-    if run.done(budget, "read", gene, "") is not None:
-        return run.corpus                   # BUDGET_EXHAUSTED on an earlier run
+    budget, short = f"{BUDGET}{gene}", f"only the first papers read for {gene}"
     mine = [q for q in run.corpus.queries if q.gene == gene]
     ledger = {d.id: d.disposition for d in run.corpus.ledger}
     wider = {held_as(i, ledger) for q in mine if q.channel.startswith(WIDE) for i in q.ids}
-    todo = list(dict.fromkeys(_unread(mine, ledger)))
+    recs = {r.uri: r for r in run.corpus.records}
+    every = list(dict.fromkeys(_unread(mine, ledger)))
+    best = set(_unread(mine, ledger, first=first))
+    was_over = left_out((q for q in mine if q.query == budget), ledger)     # BUDGET_EXHAUSTED on an earlier run
+    todo = [u for u in every if u in best and u not in was_over]
+    out, rows, spent, over = [], [], 0, None
     for n, uri in enumerate(todo):
-        ledger = {d.id: d.disposition for d in run.corpus.ledger}
-        rec = next(iter(run.corpus.find(uri)), None)
-        q = f"P2 {uri} for {gene}"
-        if rec is None:
+        if (rec := recs.get(uri)) is None:
             continue
-        ps, ids = passages(rec, aliases, cells)
+        ps, _ = passages(rec, aliases, cells)
         if not ps:      # nothing to ask: only the title is held, or no paragraph names the gene and a cell type
             was = ledger.get(uri, "")
-            run.commit(ledger=(*(d for d in run.corpus.ledger if d.id != uri), Disposition(
-                uri, was if "READ:" in was else "READ:0:0" if rec.full_text else "TITLE_ONLY")))
-            run.log(QueryRun(q, "read", gene, total=1, retrieved=int(bool(rec.full_text)), ids=(uri,),
-                             status=QueryStatus.OK if rec.full_text else QueryStatus.DEGRADED))
+            ledger[uri] = was if "READ:" in was else "READ:0:0" if rec.full_text else "TITLE_ONLY"
+            rows.append(QueryRun(f"P2 {uri} for {gene}", "read", gene, total=1, retrieved=int(bool(rec.full_text)), ids=(uri,),
+                                 status=QueryStatus.OK if rec.full_text else QueryStatus.DEGRADED))
             continue
         if spent + len(ps) > BUDGET_PASSAGES:   # BUDGET_EXHAUSTED: the key cannot read thin
-            rest = [u for u in todo[n:] if u not in ledger]
-            run.commit(ledger=(*run.corpus.ledger,
-                               *(Disposition(u, "NOT_READ_BUDGET") for u in rest)))
-            run.log(QueryRun(budget, "read", gene, total=len(rest),
-                             status=QueryStatus.TRUNCATED))
+            over = todo[n:]
             break
         spent += len(ps)
-        if (setting := _p1(ctx, run, rec, uri in wider, reader, receipt)) != "ok":
-            if setting == "failed":     # this gene's key must not read thin past it
-                run.log(QueryRun(q, "read", gene, total=1, status=QueryStatus.FAILED,
-                                 ids=(uri,)))
-            continue
-        ended: Stopped | None = None
-        if any(r.query == q and r.status is QueryStatus.FAILED and r.retrieved for r in mine):
-            # Stopped between its two questions. The first is answered and paid for, so what it brought is not asked again.
-            found = [s for s in run.corpus.statements if (s.uri, s.gene) == (uri, gene)]
-            left = [i for i, (sec, a, b) in ids.items()
-                    if not any(s.section == sec and a <= s.start < b for s in found)]
-        else:
-            try:
-                found, done = _p2(ctx, run.corpus, rec, gene, aliases, ps, list(ids), reader,
-                                  receipt, tissue)
-            except Stopped:
-                raise
-            except Exception as exc:  # noqa: BLE001 - a failed read is a gap, never an empty read
-                log.warning("P2 failed for %s/%s: %s", uri, gene, exc)
-                run.log(QueryRun(q, "read", gene, total=len(ids), status=QueryStatus.FAILED,
-                                 ids=(uri,)))
-                continue
-            left = [i for i in ids if i not in done]
-        if left:                                            # one re-ask with only the unaccounted sentences
-            try:
-                again, done = _p2(ctx, run.corpus, rec, gene, aliases,
-                                  [(i, *ids[i]) for i in left], left, reader, receipt,
-                                  tissue)
-                found += again
-                left = [i for i in left if i not in done]
-            except Stopped as exc:                          # what the first answer brought is kept
-                ended = exc
-            except Exception as exc:  # noqa: BLE001 - the same; the sentences left over stay a gap
-                log.warning("P2 asked again failed for %s/%s: %s", uri, gene, exc)
-        statements = (*(s for s in run.corpus.statements       # this read supersedes an earlier one
-                        if (s.uri, s.gene) != (uri, gene)), *found)
-        told = sum(1 for s in statements if s.uri == uri)
-        same = same_dataset(ctx, run.corpus, rec)
-        run.commit(statements=statements, ledger=(
-            *(d for d in run.corpus.ledger if d.id != uri),
-            Disposition(uri, "SAME_DATASET_READ" if same else f"READ:{told}:{len(left)}")))
-        run.log(QueryRun(q, "read", gene, total=len(ids), retrieved=len(ids) - len(left), ids=(uri,), status=(
-            QueryStatus.FAILED if ended else QueryStatus.DEGRADED if left else QueryStatus.OK)))
-        if ended:
-            raise ended
-    return run.corpus
+        out.append((n, gene, aliases, uri, uri in wider))
+    left = [u for u in every if u not in best]
+    for name, rest in ((budget, [*was_over, *over] if over else []), (short, left)):
+        if rest:            # written before the reading, so it names what it leaves out: the others are still to be read
+            rows.append(QueryRun(name, "read", gene, total=len(rest), status=QueryStatus.TRUNCATED, ids=tuple(rest)))
+            for u in rest:
+                ledger.setdefault(u, "NOT_READ_BUDGET")
+    if not left and run.done(short, "read", gene, "") is not None:      # somebody asked for the rest of them
+        rows.append(QueryRun(short, "read", gene))
+    if rows:
+        run.log_all(rows, ledger=tuple(Disposition(i, d) for i, d in ledger.items()))
+    return out
+
+
+def _read_one(run: _Run, ctx: StudyContext, gene: str, aliases: tuple[Term, ...], uri: str, wider: bool, *, reader: Reader,
+              receipt: Receipt, tissue: tuple[str, ...]) -> None:
+    """P1, unless it is known, then P2 for one gene in one paper.
+
+    Every co-occurrence sentence is accounted for or re-asked once; still unaccounted
+    is counted as unextracted (the read row is DEGRADED, so the key cannot read thin).
+    """
+    rec, q = run.corpus.find(uri)[0], f"P2 {uri} for {gene}"
+    mine = [r for r in run.corpus.queries if r.gene == gene]
+    ps, ids = passages(rec, aliases, tuple(t for e in ctx.cell_types for t in cell_terms(e)))
+    if (setting := _p1(ctx, run, rec, wider, reader, receipt)) != "ok":
+        if setting == "failed":     # this gene's key must not read thin past it
+            run.log(QueryRun(q, "read", gene, total=1, status=QueryStatus.FAILED,
+                             ids=(uri,)))
+        elif any(r.query == q and r.status is QueryStatus.FAILED for r in mine):       # left out now, so it is not owed any more
+            run.commit(queries=tuple(r for r in run.corpus.queries if (r.gene, r.query) != (gene, q)))
+        return
+    ended: Stopped | None = None
+    if any(r.query == q and r.status is QueryStatus.FAILED and r.retrieved for r in mine):
+        # Stopped between its two questions. The first is answered and paid for, so what it brought is not asked again.
+        found = [s for s in run.corpus.statements if (s.uri, s.gene) == (uri, gene)]
+        left = [i for i, (sec, a, b) in ids.items()
+                if not any(s.section == sec and a <= s.start < b for s in found)]
+    else:
+        try:
+            found, done = _p2(ctx, run, rec, gene, aliases, ps, list(ids), reader,
+                              receipt, tissue)
+        except Stopped:
+            raise
+        except Exception as exc:  # noqa: BLE001 - a failed read is a gap, never an empty read
+            log.warning("P2 failed for %s/%s: %s", uri, gene, exc)
+            run.log(QueryRun(q, "read", gene, total=len(ids), status=QueryStatus.FAILED,
+                             ids=(uri,)))
+            return
+        left = [i for i in ids if i not in done]
+    if left:                                            # one re-ask with only the unaccounted sentences
+        try:
+            again, done = _p2(ctx, run, rec, gene, aliases,
+                              [(i, *ids[i]) for i in left], left, reader, receipt,
+                              tissue)
+            found += again
+            left = [i for i in left if i not in done]
+        except Stopped as exc:                          # what the first answer brought is kept
+            ended = exc
+        except Exception as exc:  # noqa: BLE001 - the same; the sentences left over stay a gap
+            log.warning("P2 asked again failed for %s/%s: %s", uri, gene, exc)
+    statements = (*(s for s in run.corpus.statements       # this read supersedes an earlier one
+                    if (s.uri, s.gene) != (uri, gene)), *found)
+    told = sum(1 for s in statements if s.uri == uri)
+    same = same_dataset(ctx, run.corpus, rec)
+    row = QueryRun(q, "read", gene, total=len(ids), retrieved=len(ids) - len(left), ids=(uri,), status=(
+        QueryStatus.FAILED if ended else QueryStatus.DEGRADED if left else QueryStatus.OK))
+    run.log_all([row], statements=statements, ledger=(
+        *(d for d in run.corpus.ledger if d.id != uri),
+        Disposition(uri, "SAME_DATASET_READ" if same else f"READ:{told}:{len(left)}")))
+    if ended:
+        raise ended

@@ -274,6 +274,8 @@ def test_run_launches_streamlit_in_this_interpreter(monkeypatch, demo_id):
     assert cmd[:4] == [sys.executable, "-m", "streamlit", "run"]
     assert Path(cmd[4]) == Path(cli.__file__).resolve().parent / "app.py"
     assert seen["env"][layout.ENV_STUDY] == demo_id
+    beside = tomllib.loads((Path(cmd[4]).parent / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert beside["server"]["showEmailPrompt"] is False      # or the first start waits in the terminal for an e-mail address
 
 
 def test_build_forwards_the_study_and_the_notes_flag(monkeypatch, tmp_path, demo_id):

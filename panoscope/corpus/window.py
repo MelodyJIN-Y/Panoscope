@@ -14,6 +14,7 @@ from typing import Any, Final
 
 from panoscope.corpus.store import CorpusUnavailable
 from panoscope.platforms import id_of
+from panoscope.reference import sources
 
 _PLACEHOLDER = re.compile(r"\{[A-Za-z_. ]*\}")
 RELEASE_STATUS: Final = ("confirmed", "unpublished", "unresolved")
@@ -187,7 +188,7 @@ def context_for(study: Any) -> StudyContext:
     return StudyContext(
         study=study.id,
         cell_types=cell_type_frame(ref_view.for_study(study), labels),
-        tissue=val("tissue"), tissue_id=str(m.get("tissue_id") or ""),
+        tissue=val("tissue"), tissue_id=str(m.get("tissue_id") or sources.tissue_id(val("tissue"))),
         platform=val("assay"), modality_class=val("modality"),
         disease_state=val("disease_state"),
         disease_qualifiers=tuple((k.removeprefix("disease_"), val(k))

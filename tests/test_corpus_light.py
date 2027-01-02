@@ -1,5 +1,5 @@
-"""The light depth: one abstract search per cell type, many genes a request, and the batch that
-carries them -- sent once, collected after a restart, never paid for twice.
+"""The light depth: one abstract search for all cell types, one paper a request, and many
+requests at a time on one corpus.
 
 The Anthropic API is an in-memory server behind the real SDK, so every call has the SDK's own
 request and response shapes. HGNC, MeSH, PubMed and Europe PMC are in memory too. Papers and
@@ -61,10 +61,16 @@ class Net:
         """The paper's open full text as JATS; "" for a paper that has none."""
         return ""
 
+    def texts(self, ids):
+        """PubMed Central's answer: each paper under its own number."""
+        return "<pmc-articleset>" + "".join(
+            self.body(i).replace("<article>", f'<article><front><article-meta><article-id pub-id-type="pmcid">PMC{i}</article-id>'
+                                 "</article-meta></front>") for i in ids.split(",")) + "</pmc-articleset>"
+
     def __call__(self, url, params, *, retries=3, raw=False):
         self.asked.append(f"{url} {json.dumps(params)}")
         if raw:
-            return self.body(re.search(r"PMC(\d+)", url).group(1))
+            return self.texts(params["id"])
         if "genenames" in url:
             return {"response": {"docs": [{"symbol": url.rsplit("/", 1)[1]}]}}
         if params.get("db") == "mesh":
@@ -118,25 +124,23 @@ def reading(params, claims=CLAIMS):
 
 
 class API:
-    """Anthropic's Messages and Batches endpoints in memory, reached through the real SDK.
+    """Anthropic's Messages endpoint in memory, reached through the real SDK.
 
-    ``answer(params)`` gives the answer's text, or (text, stop reason), or for a batch the
-    result type of a request that got none ("errored", "expired"). ``usage`` is the (input,
+    ``answer(params)`` gives the answer's text, or (text, stop reason), or "errored". ``usage`` is the (input,
     output) tokens of every answer, or a function of its request.
     """
 
-    def __init__(self, answer=reading, ended=True, usage=(1000, 200)):
-        self.answer, self.ended, self.usage = answer, ended, usage
-        self.batches: list[tuple[str, list[dict]]] = []       # oldest first
+    def __init__(self, answer=reading, usage=(1000, 200)):
+        self.answer, self.usage = answer, usage
         self.direct: list[dict] = []
-        self.create = "answered"        # or "lost" (made, no answer comes back) or "never made"
         self.client = anthropic.Anthropic(
             api_key="sk-test-not-a-key", http_client=anthropic.DefaultHttpxClient(
                 transport=httpx.MockTransport(self)))
 
     @property
     def requests(self):
-        return [r for _, reqs in self.batches for r in reqs]
+        """Those that ask about titles and abstracts."""
+        return [r for r in self.direct if r["system"] == L.SYSTEM]
 
     def _message(self, params):
         got = self.answer(params)
@@ -148,51 +152,11 @@ class API:
                 "stop_reason": stop, "stop_sequence": None,
                 "usage": {"input_tokens": used[0], "output_tokens": used[1]}}
 
-    def _batch(self, i):
-        name, reqs = self.batches[i]
-        n = dict.fromkeys(("processing", "succeeded", "errored", "canceled", "expired"), 0)
-        n["succeeded" if self.ended else "processing"] = len(reqs)
-        return {"id": name, "type": "message_batch", "request_counts": n,
-                "processing_status": "ended" if self.ended else "in_progress",
-                "created_at": "2026-12-24T00:00:00Z", "expires_at": "2026-12-25T00:00:00Z",
-                "ended_at": None, "archived_at": None, "cancel_initiated_at": None,
-                "results_url": f"https://api.anthropic.com/v1/messages/batches/{name}/results"
-                if self.ended else None}
-
-    def _result(self, req):
-        got = self.answer(req["params"])
-        if got in ("errored", "expired"):
-            return {"type": got, **({"error": {"type": "error", "error": {
-                "type": "api_error", "message": "x"}}} if got == "errored" else {})}
-        return {"type": "succeeded", "message": self._message(req["params"])}
-
     def __call__(self, req):
-        tail = req.url.path.removeprefix("/v1/messages").strip("/").split("/")
-        if req.method == "POST" and tail == [""]:
-            self.direct.append(json.loads(req.content))
-            return httpx.Response(200, json=self._message(self.direct[-1]))
-        if req.method == "POST":
-            if self.create != "never made":
-                self.batches.append((f"msgbatch_{len(self.batches)}",
-                                     json.loads(req.content)["requests"]))
-            if self.create != "answered":
-                raise httpx.ConnectError("the connection dropped")
-            return httpx.Response(200, json=self._batch(-1))
-        if len(tail) == 1:                                  # the list, newest first, in pages
-            names = [n for n, _ in self.batches][::-1]
-            if after := req.url.params.get("after_id"):
-                names = names[names.index(after) + 1:]
-            page = names[:int(req.url.params["limit"])]
-            at = [n for n, _ in self.batches].index
-            return httpx.Response(200, json={
-                "data": [self._batch(at(n)) for n in page], "has_more": len(page) < len(names),
-                "first_id": page[0] if page else None, "last_id": page[-1] if page else None})
-        i = [n for n, _ in self.batches].index(tail[1])
-        if len(tail) == 2:
-            return httpx.Response(200, json=self._batch(i))
-        return httpx.Response(200, text="".join(            # in any order: here, last first
-            json.dumps({"custom_id": r["custom_id"], "result": self._result(r)}) + "\n"
-            for r in reversed(self.batches[i][1])))
+        self.direct.append(json.loads(req.content))
+        if self.answer(self.direct[-1]) == "errored":
+            return httpx.Response(400, json={"type": "error", "error": {"type": "invalid_request_error", "message": "x"}})
+        return httpx.Response(200, json=self._message(self.direct[-1]))
 
 
 @pytest.fixture
@@ -205,7 +169,6 @@ def net(monkeypatch):
     monkeypatch.setattr(B, "_context", B.context_for)
     monkeypatch.setattr(B, "scope", lambda study, types: ())
     monkeypatch.setattr(B, "panel", lambda study: GENES)
-    monkeypatch.setattr(L.time, "sleep", lambda s: None)
     return net
 
 
@@ -221,13 +184,13 @@ def _said(corpus):
 
 
 ALL_SAID = sorted((g, c, rel) for (g, _), (c, rel) in CLAIMS.items())
-PRICE = (1000 * 2 + 200 * 10) / 1e6 / 2         # one batched request at the fake's token count
+PRICE = (1000 * 2 + 200 * 10) / 1e6             # one request at the fake's token count
 
 
 # --------------------------------------------------------------------------- #
 # What is searched and asked
 # --------------------------------------------------------------------------- #
-def test_a_light_gene_costs_one_abstract_search_per_cell_type_and_no_full_text(net):
+def test_a_light_gene_costs_one_abstract_search_for_all_cell_types_and_no_full_text(net):
     net.papers.update({str(9000100 + i): (f"Paper {i}", "SFRP4 in fibroblasts." if i % 2 else
                                           "SFRP4 was measured. Many fibroblasts were seen.")
                        for i in range(14)})
@@ -239,33 +202,69 @@ def test_a_light_gene_costs_one_abstract_search_per_cell_type_and_no_full_text(n
                 for c in ("Fibroblasts", "Myoepithelial"))
     assert (fib.total, fib.retrieved, fib.status) == (15, LIGHT_PAPERS, QueryStatus.TRUNCATED)
     assert myo.total == 0
-    assert not any("fullTextXML" in a or "census" in a for a in net.asked)
+    assert not any("efetch" in a or "census" in a for a in net.asked)
+    asked = [a for a in net.asked if "esearch" in a and '"db": "pubmed"' in a]
+    assert len(asked) == len(GENES) and "fibroblast" in asked[0] and "basal cell" in asked[0]
 
 
-def test_a_paper_past_one_genes_ten_is_a_gap_for_it_and_still_read_for_another(net):
+def test_when_papers_are_left_out_of_the_one_search_no_cell_type_reads_as_nothing_found(net, monkeypatch):
+    monkeypatch.setattr(C, "CAP", 1)                        # POSTN has two papers
+    corpus, _, _ = _build(API())
+    assert {q.status for q in corpus.queries if (q.gene, q.channel) == ("POSTN", "light:C1")} == {QueryStatus.TRUNCATED}
+    assert Support.NONE_FOUND not in {key_state(corpus, "POSTN", c).state for c in ("Fibroblasts", "Myoepithelial")}
+
+
+def test_when_one_search_is_too_long_for_all_cell_types_each_has_its_own(net, monkeypatch):
+    def ask(url, params, **kw):
+        q = params.get("term", "")
+        if "fibroblast" in q and "basal cell" in q:
+            raise C.Refused(q)
+        return net(url, params, **kw)
+    monkeypatch.setattr(C, "_get", ask)
+    corpus, _, _ = _build(API())
+    assert _said(corpus) == ALL_SAID and coverage(corpus, GENES) == dict.fromkeys(GENES, "light")
+
+
+def test_a_paper_whose_abstract_names_no_cell_type_counts_for_every_one(net, monkeypatch):
+    """PubMed also looks in a paper's keywords, which are not held: it found the paper, so it may be about any of them."""
+    net.papers = {"9000400": ("Stroma", "SFRP4 in human breast tissue.")}
+    monkeypatch.setattr(Net, "_names", staticmethod(lambda text, q: "SFRP4" in q))
+    corpus, _, _ = _build(API())
+    assert {q.cell_type: q.ids for q in corpus.queries if (q.gene, q.channel) == ("SFRP4", "light:C1")} == {
+        "Fibroblasts": ("pmid:9000400",), "Myoepithelial": ("pmid:9000400",)}
+
+
+def test_a_gene_whose_panel_name_is_an_old_one_is_read_too(net, monkeypatch):
+    """C15orf48 is called COXFA4L3 today. The log is kept under today's name, so it has to be looked up under it."""
+    monkeypatch.setattr(B, "panel", lambda study: (*GENES, "C15orf48"))
+    corpus, _, _ = _build(API())
+    assert "C15orf48" in {q.gene for q in corpus.queries} and _said(corpus) == ALL_SAID
+
+
+def test_a_paper_past_one_genes_five_is_a_gap_for_it_and_still_read_for_another(net):
     net.papers = {**{str(9000200 + i): ("Stroma", "POSTN in fibroblasts.") for i in range(8)},
                   **{str(9000300 + i): ("Basal", "POSTN and SFRP4 in basal cells.")
-                     for i in range(8)}}
+                     for i in range(4)}}
     corpus, _, _ = _build(API())
     read = [q.gene for q in corpus.queries if q.channel == "light:read"]
-    assert (read.count("POSTN"), read.count("SFRP4")) == (LIGHT_PAPERS, 8)
+    assert (read.count("POSTN"), read.count("SFRP4")) == (LIGHT_PAPERS, 4)
     gaps = {g for c in ("Fibroblasts", "Myoepithelial")
             for g in key_state(corpus, "POSTN", c).gaps if "not read" in g}
     assert gaps and key_state(corpus, "SFRP4", "Myoepithelial").gaps == (LIGHT_ONLY,)
 
 
-def test_genes_share_a_request_and_every_statement_records_the_light_depth(net):
+def test_a_papers_genes_share_a_request_and_every_statement_records_the_light_depth(net):
     api = API()
     corpus, receipt, _ = _build(api)
-    assert len(api.requests) == 1 and api.direct == []
-    text = api.requests[0]["params"]["messages"][0]["content"]
+    assert len(api.requests) == len(api.direct) == 2                     # one a paper
+    text = next(t for r in api.requests if "Stromal genes" in (t := r["messages"][0]["content"]))
     assert "genes: POSTN, SFRP4" in text and "9000001" not in text       # no identifier is shown
     assert _said(corpus) == ALL_SAID and {s.depth for s in corpus.statements} == {"light"}
     assert {s.rung for s in corpus.statements} == {"W0*"}               # graded as a full read's
     assert coverage(corpus, GENES) == dict.fromkeys(GENES, "light")
     assert corpus.version.genes == (("full", 0), ("light", 3), ("not searched", 0))
     assert "[LIGHT_SEARCH]" in cards.cite(corpus.statements[0])
-    assert corpus.unclosed == () and receipt.calls == 1
+    assert corpus.unclosed == () and receipt.calls == 2
     assert load(corpus_path(DEMO_ID)) == corpus
 
 
@@ -298,8 +297,10 @@ def test_a_light_quote_is_checked_against_the_one_paper_and_gene_it_was_given_fo
 def test_a_paper_or_gene_the_answer_leaves_out_is_a_failed_read(net):
     def answer(params):
         got = json.loads(reading(params))
-        got["papers"] = got["papers"][:1]
-        got["papers"][0]["genes"] = got["papers"][0]["genes"][:1]
+        if "Basal genes" in params["messages"][0]["content"]:
+            got["papers"] = []
+        else:
+            got["papers"][0]["genes"] = got["papers"][0]["genes"][:1]
         return json.dumps(got)
 
     corpus, _, _ = _build(API(answer))
@@ -309,11 +310,11 @@ def test_a_paper_or_gene_the_answer_leaves_out_is_a_failed_read(net):
     assert _said(again) == ALL_SAID
 
 
-def test_an_answer_of_the_wrong_shape_never_blocks_the_batch_that_was_paid_for(net):
+def test_an_answer_of_the_wrong_shape_is_a_failed_read(net):
     corpus, _, _ = _build(API(lambda p: json.dumps({"papers": [
         {"paper": 1, "setting": None, "genes": [{"gene": "POSTN", "statements": "none"}]},
         {"paper": 2, "genes": ["KRT14"]}]})))
-    assert corpus.statements == () and not L.state_path(corpus_path(DEMO_ID)).exists()
+    assert corpus.statements == ()
     assert set(coverage(corpus, GENES).values()) == {""}
 
 
@@ -355,7 +356,7 @@ def test_a_cell_types_card_is_only_as_complete_and_as_deep_as_its_genes(net):
     card = cards.cell_type_card(corpus, "Fibroblasts")
     assert card.state.state is Support.NONE_FOUND and card.state.depth == "light"
     assert not re.search(r"\bthin\b", card.headline)
-    corpus, _, _ = _build(API(lambda p: "expired"))
+    corpus, _, _ = _build(API(lambda p: "errored"))
     card = cards.cell_type_card(corpus, "Fibroblasts")
     assert card.state.state is Support.NOT_BUILT and "incomplete search" in card.headline
 
@@ -364,7 +365,7 @@ def test_a_top_up_reads_a_light_gene_in_full_and_replaces_what_the_light_read_sa
     light, _, _ = _build(API())
     api = API()
     corpus, _, _ = _build(api, genes=("POSTN",))
-    assert api.direct and api.batches == []
+    assert api.direct and api.requests == []
     assert {(s.gene, s.depth) for s in corpus.statements} == {
         ("POSTN", "full"), ("SFRP4", "light"), ("KRT14", "light")}
     assert _said(corpus) == _said(light)
@@ -374,42 +375,15 @@ def test_a_top_up_reads_a_light_gene_in_full_and_replaces_what_the_light_read_sa
 
 
 # --------------------------------------------------------------------------- #
-# The batch
+# What was paid for
 # --------------------------------------------------------------------------- #
 def _spent():
     rows = (corpus_path(DEMO_ID).parent / "spend.jsonl").read_text().splitlines()
     return sum(json.loads(r).get("usd") or 0 for r in rows)
 
 
-def test_a_restart_while_the_batch_is_out_collects_it_and_sends_nothing(net, monkeypatch):
-    api = API(ended=False)
-
-    def closed(seconds):
-        raise SystemExit
-
-    monkeypatch.setattr(L.time, "sleep", closed)            # the app is closed while it waits
-    with pytest.raises(SystemExit):
-        _build(api)
-    state = json.loads(L.state_path(corpus_path(DEMO_ID)).read_text())
-    assert state["id"] == "msgbatch_0" and _spent() == pytest.approx(state["usd"])
-    assert key_state(load(corpus_path(DEMO_ID)), "SFRP4", "Fibroblasts").state is Support.NOT_BUILT
-    with pytest.raises(CorpusUnavailable, match="resume the build"):
-        _build(api)                                         # starting over would pay again
-    with pytest.raises(CorpusUnavailable, match="resume the build"):    # and an import would
-        import_file(Study.open(DEMO_ID), "corpus.jsonl", today=TODAY)   # drop its papers
-
-    api.ended, before = True, len(net.asked)
-    corpus, receipt, _ = _build(api, resume=True)
-    assert len(api.batches) == 1 and _said(corpus) == ALL_SAID
-    assert _spent() == pytest.approx(PRICE) and receipt.usd == pytest.approx(PRICE)
-    assert not L.state_path(corpus_path(DEMO_ID)).exists()
-    assert len(net.asked) == before                         # nor is anything searched again
-    _build(api, resume=True)
-    assert len(api.batches) == 1
-
-
 def test_two_builds_of_one_corpus_never_run_at_once(net):
-    """Each would delete the rows it did not write itself, and send the same batch."""
+    """Each would delete the rows it did not write itself, and ask the same questions."""
     api, lines = API(), []
 
     def meanwhile(i, n, line):
@@ -421,53 +395,15 @@ def test_two_builds_of_one_corpus_never_run_at_once(net):
 
     corpus = B.build(Study.open(DEMO_ID), today=TODAY, receipt=R.Receipt(), client=api.client,
                      progress=meanwhile)
-    assert lines and len(api.batches) == 1 and _said(corpus) == ALL_SAID
+    assert lines and len(api.requests) == 2 and _said(corpus) == ALL_SAID
     _build(api, resume=True)                                # free again once the first has ended
-
-
-def test_a_batch_whose_answer_was_lost_is_found_again_not_sent_again(net):
-    api = API()
-    api.batches.append(("msgbatch_before", [{"custom_id": "x-0", "params": {}}]))
-    api.create = "lost"
-    with pytest.raises(CorpusUnavailable, match="Resume the build"):
-        _build(api)
-    api.create = "answered"
-    api.batches.append(("msgbatch_other", [{"custom_id": "someone-elses-0", "params": {
-        "model": "m", "system": "", "messages": [{"content": ""}]}}]))      # same size, newer
-    corpus, _, _ = _build(api, resume=True)
-    assert [n for n, _ in api.batches] == ["msgbatch_before", "msgbatch_1", "msgbatch_other"]
-    assert _said(corpus) == ALL_SAID and _spent() == pytest.approx(PRICE)
-
-
-def test_a_batch_that_was_never_made_costs_nothing_and_is_sent_on_the_next_run(net):
-    api = API()
-    api.create = "never made"
-    with pytest.raises(CorpusUnavailable):
-        _build(api)
-    assert api.batches == []
-    api.create = "answered"
-    corpus, _, _ = _build(api, resume=True)
-    assert len(api.batches) == 1 and _spent() == pytest.approx(PRICE)
-    assert _said(corpus) == ALL_SAID
-
-
-def test_an_expired_batch_is_not_searched_costs_nothing_and_is_retried(net):
-    corpus, receipt, _ = _build(API(lambda params: "expired"))
-    assert _spent() == pytest.approx(0) and receipt.calls == 0
-    key = key_state(corpus, "SFRP4", "Fibroblasts")
-    assert key.state is Support.NOT_BUILT and "light:read failed" in key.gaps
-    assert corpus.version.genes == (("full", 0), ("light", 0), ("not searched", 3))
-    corpus, _, _ = _build(API(), resume=True)
-    assert _said(corpus) == ALL_SAID and not any(
-        q.status is QueryStatus.FAILED for q in corpus.queries)
 
 
 @pytest.mark.parametrize("bad, billed", [
     ("errored", 1), (("", "refusal"), 2), (('{"papers": [', "max_tokens"), 2),
     ((json.dumps({"papers": []}), "schema_enforcement_failed"), 2), ("not json", 2)])
 def test_one_failed_request_loses_only_its_own_papers_and_is_not_an_empty_answer(
-        net, monkeypatch, bad, billed):
-    monkeypatch.setattr(L, "PAPERS", 1)                     # two papers, two requests
+        net, bad, billed):
     api = API(lambda p: bad if "Basal genes" in p["messages"][0]["content"] else reading(p))
     corpus, receipt, _ = _build(api)
     assert len(api.requests) == 2                           # and not asked twice in one run
@@ -478,23 +414,3 @@ def test_one_failed_request_loses_only_its_own_papers_and_is_not_an_empty_answer
     api.answer = reading
     corpus, _, _ = _build(api, resume=True)
     assert len(api.requests) == 3 and _said(corpus) == ALL_SAID
-
-
-def test_a_paper_that_sinks_a_request_does_not_take_its_neighbours_down_twice(net):
-    api = API(lambda p: ("", "refusal") if "Basal genes" in p["messages"][0]["content"]
-              else reading(p))
-    corpus, _, _ = _build(api)
-    assert len(api.requests) == 1 and corpus.statements == ()       # both papers were in it
-    corpus, _, _ = _build(api, resume=True)
-    assert len(api.requests) == 3                                   # now one paper each
-    assert _said(corpus) == [s for s in ALL_SAID if s[1] == "Fibroblasts"]
-
-
-def test_a_waiting_batch_is_only_collected_with_the_model_it_was_sent_to(net):
-    api = API()
-    api.create = "lost"
-    with pytest.raises(CorpusUnavailable):
-        _build(api)
-    with pytest.raises(CorpusUnavailable, match="PANOSCOPE_READER_MODEL"):
-        B.build(Study.open(DEMO_ID), today=TODAY, receipt=R.Receipt(model="claude-haiku-5-5"),
-                client=api.client, resume=True)

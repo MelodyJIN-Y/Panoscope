@@ -78,6 +78,9 @@ def test_the_step_limit_asks_for_an_answer_from_what_there_is(desks):
     m = scripted(*map(ask, genes))
     r = run_agent("challenger", desks("challenger", hidden=()), "brief", models(challenger=m))
     assert r.ended == "it used all its steps"
+    at_once = AIMessage("", tool_calls=[c for g in genes for c in ask(g).tool_calls])          # all before it could read a refusal
+    r = run_agent("challenger", desks("challenger", hidden=()), "brief", models(challenger=scripted(at_once, NONE)))
+    assert r.finished
 
 
 def test_a_prediction_and_its_test_in_one_message_run_in_order(desks):

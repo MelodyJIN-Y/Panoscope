@@ -2326,7 +2326,7 @@
     "first_requests": {
      "investigator": 22633,
      "challenger": 12879,
-     "claim_checker": 3902
+     "claim_checker": 4936
     }
    },
    {
@@ -2362,7 +2362,7 @@
     "first_requests": {
      "investigator": 22633,
      "challenger": 12879,
-     "claim_checker": 3902
+     "claim_checker": 4936
     }
    },
    {
@@ -2399,7 +2399,7 @@
     "first_requests": {
      "investigator": 22633,
      "challenger": 13085,
-     "claim_checker": 3902
+     "claim_checker": 4936
     }
    },
    {
@@ -2418,7 +2418,7 @@
     "first_requests": {
      "investigator": 22734,
      "challenger": 12879,
-     "claim_checker": 3902
+     "claim_checker": 4936
     }
    }
   ]

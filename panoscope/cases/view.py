@@ -16,7 +16,7 @@ from panoscope.agents.evidence import Book, Hidden, UnknownEvidence, plain, pret
 from panoscope.agents.words import UNIT, ids, kinds_in, units_in
 from panoscope.analyses import ANALYSES
 from panoscope.cases.store import OBJECTION, Case, Entry, slug, units_of
-from panoscope.data.study import Study
+from panoscope.data.study import NOT_YET_CALLED, Study
 from panoscope.pipeline import decisions, store
 from panoscope.reference import view as ref_view
 
@@ -447,11 +447,12 @@ class Line:
 
 
 def hidden_now(study: Study) -> frozenset[str]:
-    """Clusters nobody has called and whose supplied label nobody has asked to see. Putting one off is not a call."""
+    """Clusters nobody has called and whose supplied label nobody has asked to see. Putting one off is not a call. A cluster that came
+    without a label hides nothing."""
     done = decisions.current(study.id, study.dir.parent)
     seen = {u for c in Case.all(study.id) for u in units_of(c.subject) if c.of("revealed")
             or (c.signed and c.decision["action"] != "defer" and ANALYSES[c.analysis].has_label)}
-    return frozenset(u for u in study.unit_labels if not decisions.call(done, u) and u not in seen)
+    return frozenset(u for u in study.unit_labels if study.label_for(u) != NOT_YET_CALLED and not decisions.call(done, u) and u not in seen)
 
 
 def undecided(study: Study) -> list[str]:

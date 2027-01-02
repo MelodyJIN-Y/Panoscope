@@ -24,6 +24,7 @@ from panoscope.agents.models import NoModel
 from panoscope.cases import view
 from panoscope.cases.bench import now, when
 from panoscope.cases.store import Case, CaseError
+from panoscope.core.verdict import _coverage_floor
 from panoscope.data.study import NOT_YET_CALLED
 from panoscope.pipeline import decisions as D
 from panoscope.ui import case_panel, conversation, lab_notes, papers, report, results_page, review, state, surface
@@ -336,7 +337,8 @@ def lead_html(verdicts: list[ClusterVerdict], lines: dict[str, view.Line]) -> st
     done, flagged = da.decisions(), sum(v.verify and not (lines.get(v.cluster) and lines[v.cluster].decided) for v in verdicts)
     n = sum(v.cluster in done for v in verdicts)
     need = f' <span class="need">{flagged} still to decide {"is" if flagged == 1 else "are"} flagged for re-checking.</span>' if flagged else ""
-    return f'<div class="pano-lead"><b>{n} of {len(verdicts)} clusters decided.</b>{need} Open a cluster to see its evidence.</div>'
+    return f'<div class="pano-lead"><b>{n} of {len(verdicts)} clusters decided.</b>{need} Open a cluster to see its evidence.</div>' + "".join(
+        f'<div class="pano-lead">{html.escape(x)}</div>' for x in da.session().book.unmarked.values())
 
 
 def table_html(verdicts: list[ClusterVerdict], lines: dict[str, view.Line], working: set[str]) -> str:
@@ -400,7 +402,17 @@ def flag_reason(v: ClusterVerdict) -> str:
     ev = sorted(v.evidence, key=lambda e: e.glm_coef, reverse=True)
     if len(ev) <= 2:
         return f"it rests on {len(ev)} marker{'' if len(ev) == 1 else 's'}"
-    return str(ev[0].caveats[0]) if ev[0].caveats else "flagged by the confidence rules"
+    if ev[0].caveats:
+        return str(ev[0].caveats[0])
+    book = da.session().book
+    ref = book.reference.get(book.listed(v.cell_type), ())
+    read = [g for g in ref if book.where(g) not in ("off_panel", "no_signal")]
+    if len(read) < _coverage_floor(len(ref)):
+        return f"{f'only {len(read)}' if read else 'none'} of the {len(ref)} genes on the marker list for this name could be read on this panel"
+    here = sum(v.cluster in book.marks(g) for g in read)
+    if 2 * here < len(read):
+        return f"only {here} of the {len(read)} listed markers that could be read are markers of this cluster"
+    return "flagged by the confidence rules"
 
 
 def _accept_rest(st: Any, s: Any, lines: list[view.Line]) -> None:

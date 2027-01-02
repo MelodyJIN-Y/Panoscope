@@ -246,6 +246,18 @@ def test_a_study_with_only_another_methods_markers_shows_them_and_says_why_nothi
     assert "TCL1A in c8 logFC 3.1" in shown and "No cell type is proposed or signed from this result" in shown
 
 
+def test_gene_sets_scored_by_another_package_show_under_pathways(app_tree, tmp_path, monkeypatch):
+    from panoscope.ui import data_access as da, enrichment_table
+
+    add(app_tree, tmp_path / "camera", planted("genesets_camera", [
+        {"gene_set": "HALLMARK_HYPOXIA", "cluster": "c8", "NGenes": 9, "Direction": "Up", "PValue": 1e-6, "FDR": 1e-5}], genes=["TCL1A"], groups=SIX))
+    monkeypatch.setattr(da, "enrichment_available", lambda: False)                       # no jazzPanda gene sets in this study
+    assert "Call this cluster first" in screen_text(open_app("pathways", cluster="c8"))   # the same lock as for the study's own
+    monkeypatch.setattr(enrichment_table, "locked", lambda _c: "")
+    shown = screen_text(open_app("pathways", cluster="c8"))
+    assert "limma camera" in shown and "No pathways result" not in shown
+
+
 def press(at, label):
     next(b for b in at.button if b.label == label).click()
     run(at)

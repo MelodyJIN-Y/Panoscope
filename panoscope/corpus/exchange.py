@@ -18,7 +18,6 @@ from typing import Any, Callable, Final
 from panoscope.corpus import build as B
 from panoscope.corpus import vocab
 from panoscope.corpus.channels import EPMC, _record, _search, full_text, matcher
-from panoscope.corpus.light import not_waiting
 from panoscope.corpus.read import verified, verified_setting
 from panoscope.corpus.store import (
     Corpus, CorpusDamaged, CorpusUnavailable, Disposition, QueryRun, QueryStatus, SourceRecord, archive,
@@ -90,7 +89,6 @@ def import_file(study: Any, path: Path | str, *, today: date,
     (``replace_held``); a copy is kept in any case, also of what a stopped build left."""
     p = corpus_path(study.id)
     with only_writer(p):
-        not_waiting(p, "import")
         try:
             there = "" if replace_held else B.read_here(study)
         except CorpusDamaged:

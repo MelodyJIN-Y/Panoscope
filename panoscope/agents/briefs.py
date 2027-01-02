@@ -96,7 +96,7 @@ def claim(text: str, facts: Sequence[str]) -> str:
 
 
 def turn(desk: Desk, said: str, *, screen: str = "", before: Sequence[tuple[str, str]] = (), used: Iterable[str] = (),
-         running: Sequence[str] = ()) -> str:
+         running: Sequence[str] = (), unit: str = "") -> str:
     """The Case Lead's pack: rebuilt by code every turn, stable parts first."""
     parts = [f"# The study\n{study(desk)}", f"# The board\n{view.board_text(view.board(desk.book))}"]
     if wanted := view.expected(desk.book):
@@ -107,6 +107,8 @@ def turn(desk: Desk, said: str, *, screen: str = "", before: Sequence[tuple[str,
         parts.append(f"# The case on {about}\n{view.case_text(desk.case, desk.book)}")
         if len(Case.all(desk.study.id)) > 1:
             parts.append("Other clusters may have cases too; read_case shows them.")
+    elif unit in desk.book.units:
+        parts.append(f"# The case on {unit}\nThere is none yet, so read_case has nothing to show. A test or an investigation opens one.")
     if running:
         parts.append("# Running in the background now\n" + "\n".join(f"- {x}" for x in running))
     if ids := list(dict.fromkeys(used)):

@@ -15,8 +15,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Iterator
 
 from panoscope.corpus.store import QueryRun, QueryStatus
 from panoscope.corpus.window import _NON_HUMAN, Term, gene_name, gene_terms
@@ -26,7 +27,18 @@ EUTILS: Final = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 HGNC: Final = "https://rest.genenames.org/fetch/"
 _HEADERS: Final = {"User-Agent": "panoscope (corpus vocabulary)", "Accept": "application/json"}
 _lock = threading.Lock()
-_last = [0.0]
+_last: dict[str, float] = {}         # when each source was last asked
+_until = threading.local()
+
+
+@contextmanager
+def until(end: float) -> Iterator[None]:
+    """No request of this thread goes on past ``end`` (time.monotonic): a silent source cannot hold a build up."""
+    was, _until.end = getattr(_until, "end", float("inf")), end
+    try:
+        yield
+    finally:
+        _until.end = was
 
 
 class Refused(SourceUnavailable):
@@ -37,28 +49,34 @@ class NotThere(SourceUnavailable):
     """The source answered that it holds no such thing, so asking again later changes nothing."""
 
 
-def _get(url: str, params: dict[str, str], *, retries: int = 3, raw: bool = False) -> Any:
+def _get(url: str, params: dict[str, str], *, retries: int = 4, raw: bool = False) -> Any:
     """GET a JSON endpoint (or text when ``raw``) under the shared rate limit;
     SourceUnavailable after retries."""
     if url.startswith(EUTILS):
-        params = {**params, "tool": "panoscope", "retmode": "json"}
+        params = {"tool": "panoscope", "retmode": "json", **params}
         for env, key in (("NCBI_API_KEY", "api_key"), ("NCBI_EMAIL", "email")):
             if os.getenv(env):
                 params[key] = os.environ[env]
-    gap = 0.1 if os.getenv("NCBI_API_KEY") else 0.34
+    host = urllib.parse.urlsplit(url).netloc
+    # A little under the allowed rate: answers to 10 a second came back as "too many" when they bunched up on the way.
+    gap = 0.4 if url.startswith(EUTILS) and not os.getenv("NCBI_API_KEY") else 0.125
     post = url.endswith(("searchPOST", "esearch.fcgi"))     # both refuse a long search in the address (414)
     full = url if post else url + ("?" + urllib.parse.urlencode(params) if params else "")
     data = urllib.parse.urlencode(params).encode() if post else None
     err: Exception | None = None
+    end = getattr(_until, "end", float("inf"))
     for attempt in range(retries):
+        if time.monotonic() >= end:
+            raise SourceUnavailable(f"{url}: the time is up ({err})")
         with _lock:
-            time.sleep(max(0.0, _last[0] + gap - time.monotonic()))
-            _last[0] = time.monotonic()
+            now = time.monotonic()
+            _last[host] = turn = max(now, _last.get(host, 0.0) + gap)
+        time.sleep(turn - now)
         try:
             # Europe PMC answers 406 to an XML endpoint asked for JSON.
             req = urllib.request.Request(full, data=data, headers={**_HEADERS, "Accept": "*/*"}
                                          if raw else _HEADERS)
-            with urllib.request.urlopen(req, timeout=60 if raw else 30) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=max(1, min(60 if raw else 30, end - time.monotonic()))) as resp:  # noqa: S310
                 body = resp.read().decode("utf-8")
                 return body if raw else json.loads(body)
         except urllib.error.HTTPError as exc:
@@ -67,7 +85,7 @@ def _get(url: str, params: dict[str, str], *, retries: int = 3, raw: bool = Fals
                 break
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             err = exc
-        time.sleep(2 ** attempt)
+        time.sleep(max(0, min(2 ** attempt, end - time.monotonic())))
     code = err.code if isinstance(err, urllib.error.HTTPError) else 0
     raise (Refused if code in (400, 413, 414, 500) else NotThere if code in (404, 410) else
            SourceUnavailable)(f"{url}: {err}")
@@ -122,7 +140,7 @@ def count(query: str) -> int:
 
 def vocabulary(symbol: str, tissue_terms: tuple[str, ...] = ()
                ) -> tuple[tuple[Term, ...], tuple[QueryRun, ...]]:
-    """A gene's aliases plus one census row per alias (alias[tiab] AND tissue block); without
+    """A gene's aliases plus its census, how many papers of this tissue name any of them; without
     tissue terms no census, which only a full search needs.
 
     A failed HGNC or MeSH lookup and a failed count are FAILED rows, which keep the
@@ -151,8 +169,8 @@ def vocabulary(symbol: str, tissue_terms: tuple[str, ...] = ()
         failed(f'"{symbol}"', "vocab:mesh")
     terms = gene_terms(symbol, h, mesh)
     block = " OR ".join(f'"{t}"[tiab]' for t in tissue_terms)
-    for t in terms if block else ():
-        q = f'"{t.text}"[tiab] AND ({block})'
+    if block:
+        q = '(' + " OR ".join(f'"{t.text}"[tiab]' for t in terms) + f") AND ({block})"
         try:
             runs.append(QueryRun(query=q, channel="census", gene=symbol, total=count(q)))
         except SourceUnavailable:

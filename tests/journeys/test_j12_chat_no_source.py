@@ -59,7 +59,7 @@ def test_only_the_invented_sentences_go_and_the_reply_says_how_many(isolated, mo
     others were removed."""
     page, row = _answered(monkeypatch, _on_c1(fact("measured", "ERBB2@c1")), *_made_up())
     assert not [x for x in INVENTED if x in page]
-    assert [x["evidence"] for x in row["shown"]] == [["ERBB2@c1"]] and BY_CODE not in page
+    assert [x["evidence"] for x in row["shown"] if x["kind"] != "talk"] == [["ERBB2@c1"]] and BY_CODE not in page
     assert "⊘ 2 statements were removed because the evidence did not support" in page
 
 

@@ -212,6 +212,12 @@ _REQUIRED_COLUMNS = frozenset(
 )
 
 
+#: PanglaoDB files a cell type under an organ or under a system of the body. T cells are under "Immune system" and under no
+#: tissue, so a tissue read by its organ alone has no immune cells, vessels or fibroblasts.
+_EVERYWHERE = frozenset({"Immune system", "Vasculature", "Connective tissue", "Epithelium", "Smooth muscle", "Blood"})
+_ONE_ORGAN = re.compile(r"airway|pulmonary|aorta|brain|red pulp|chondrocyte|mesothelial", re.I)     # filed there, and found in one place
+
+
 @dataclass(frozen=True, slots=True)
 class PanglaoDB:
     """PanglaoDB's curated cell-type marker table, scoped to one organ.
@@ -226,6 +232,7 @@ class PanglaoDB:
 
     organ: str
     species: str = "Hs"                    # the file's own token; "Mm" for mouse
+    everywhere: bool = False               # also the types it files under the whole body, such as its immune system
 
     release: ClassVar[str] = "27_Mar_2020"
     licence: ClassVar[str] = (
@@ -286,7 +293,8 @@ class PanglaoDB:
             for raw in reader:
                 row = {(k or "").strip().lower(): (v or "").strip()
                        for k, v in raw.items() if k is not None}
-                if row.get("organ", "").lower() != want:
+                if row.get("organ", "").lower() != want and not (
+                        self.everywhere and row["organ"] in _EVERYWHERE and not _ONE_ORGAN.search(row["cell type"])):
                     continue
                 if self.species not in row.get("species", "").split():
                     continue
@@ -324,7 +332,7 @@ class PanglaoDB:
         """
         for row in self._rows():
             quals = [
-                ("organ", self.organ),
+                ("organ", row["organ"]),
                 ("species", self.species),
                 ("canonical", "yes" if row.get("canonical marker") == "1" else "no"),
             ]
@@ -802,19 +810,59 @@ def uberon_candidates(text: str, *, timeout: float = 20.0) -> list[tuple[str, st
 # --------------------------------------------------------------------------- #
 # Tissue (ontology id) -> each source's own organ key. Explicit; no fallback.
 # --------------------------------------------------------------------------- #
-TISSUE_KEYS: dict[str, dict[str, str]] = {
-    # Organ names read from panglaodb.se/markers.html's organ groups.
-    # ponytail: CellMarker keys are absent until checked against the fetched file's
-    # tissue_class values; the site could not be read when this was written.
-    "UBERON:0000310": {"panglaodb": "Mammary gland"},     # breast
-    "UBERON:0002113": {"panglaodb": "Kidney"},            # kidney
-}
+# Organ names as in PanglaoDB's file; ids and their names looked up in EBI OLS4 on 2027-01-02.
+# A tissue with no organ of its own there is read for the cell types found in every tissue.
+# ponytail: no CellMarker keys, because its file could not be downloaded to check them (404 on 2027-01-02).
+_ORGANS: tuple[tuple[str, str, str], ...] = (            # UBERON id, PanglaoDB organ, the words a person uses
+    ("UBERON:0000310", "Mammary gland", "breast|mammary"),
+    ("UBERON:0002113", "Kidney", "kidney|renal"),
+    ("UBERON:0002048", "Lungs", "lung|lungs|pulmonary"),
+    ("UBERON:0002107", "Liver", "liver|hepatic|hepatocellular"),
+    ("UBERON:0000955", "Brain", "brain|glioma|glioblastoma"),
+    ("UBERON:0000956", "Brain", "cortex"),
+    ("UBERON:0002421", "Brain", "hippocampus|hippocampal"),
+    ("UBERON:0000948", "Heart", "heart|cardiac"),
+    ("UBERON:0001264", "Pancreas", "pancreas|pancreatic"),
+    ("UBERON:0002097", "Skin", "skin|melanoma"),
+    ("UBERON:0001155", "GI tract", "colon|colonic|colorectal"),
+    ("UBERON:0000059", "GI tract", "large intestine"),
+    ("UBERON:0002108", "GI tract", "small intestine|ileum|jejunum|duodenum"),
+    ("UBERON:0000160", "GI tract", "intestine|intestinal|gut"),
+    ("UBERON:0001052", "GI tract", "rectum|rectal"),
+    ("UBERON:0000945", "GI tract", "stomach|gastric"),
+    ("UBERON:0002046", "Thyroid", "thyroid"),
+    ("UBERON:0001474", "Bone", "bone"),
+    ("UBERON:0002371", "Bone", "bone marrow"),
+    ("UBERON:0001255", "Urinary bladder", "bladder|urothelial"),
+    ("UBERON:0000992", "Reproductive", "ovary|ovarian"),
+    ("UBERON:0000473", "Reproductive", "testis|testicular"),
+    ("UBERON:0001987", "Placenta", "placenta|placental"),
+    ("UBERON:0002370", "Thymus", "thymus|thymic"),
+    ("UBERON:0001134", "Skeletal muscle", "skeletal muscle"),
+    ("UBERON:0002369", "Adrenal glands", "adrenal"),
+    ("UBERON:0000970", "Eye", "eye|retina|retinal"),
+    ("UBERON:0000167", "Oral cavity", "oral cavity"),
+    ("UBERON:0000029", "", "lymph node|lymph nodes"),
+    ("UBERON:0002372", "", "tonsil|tonsils"),
+    ("UBERON:0002106", "", "spleen|splenic"),
+    ("UBERON:0002367", "", "prostate|prostatic"),
+)
+TISSUE_KEYS: dict[str, dict[str, str]] = {i: {"panglaodb": organ} for i, organ, _ in _ORGANS}
 
 
-def organ_key(tissue_id: str, source: str) -> str | None:
-    """The source's key for this tissue, or ``None`` -- which reads "not in reference
-    data". Never another tissue's key."""
-    return TISSUE_KEYS.get(tissue_id, {}).get(source)
+def organ_key(tissue: str, source: str) -> str | None:
+    """The source's key for a tissue, given as a UBERON id or in a person's words, or ``None`` -- which reads "not in reference
+    data". Never another tissue's key: words that name two organs ("breast cancer in the liver") name none."""
+    if tissue in TISSUE_KEYS or source != "panglaodb":
+        return TISSUE_KEYS.get(tissue, {}).get(source)
+    named = {organ for _, organ, words in _ORGANS if re.search(rf"\b(?:{words})\b", tissue, re.I)}
+    return named.pop() if len(named) == 1 else None
+
+
+def tissue_id(words: str) -> str:
+    """The UBERON id of the one tissue that a person's words name, or nothing."""
+    named = {i for i, _, rx in _ORGANS if re.search(rf"\b(?:{rx})\b", words, re.I)}
+    return named.pop() if len(named) == 1 else ""
 
 
 def fetchable() -> tuple:

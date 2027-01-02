@@ -32,6 +32,7 @@ from panoscope.convert.load import called, name_clusters
 from panoscope.data import layout
 from panoscope.data import study as study_mod
 from panoscope.data.study import Study
+from panoscope.platforms.base import CLUSTERING_MODES
 from panoscope.platforms.xenium import UnreadableStoreFile, is_control_probe
 from panoscope.reference import sources as ref_sources
 from panoscope.reference import view as ref_view
@@ -39,7 +40,7 @@ from panoscope.reference.gene_names import symbol_for
 from panoscope.types.contracts import UndeclaredClustering
 
 from panoscope.agent import profile as agent_profile
-from panoscope.ui import nav, papers, raw_folder, state
+from panoscope.ui import guide, nav, papers, raw_folder, state
 
 
 # --------------------------------------------------------------------------- #
@@ -287,11 +288,12 @@ def render_landing() -> None:
         left, right = st.columns([1.04, 0.96], vertical_alignment="center")
         with left:
             st.markdown(_HERO_TEXT, unsafe_allow_html=True)
-            cta, _sp = st.columns([1, 1.3])
+            cta, _sp = st.columns([1, 1.3], vertical_alignment="center")
             with cta:
                 with st.container(key="pano_ob_cta"):
                     if st.button("Get started  →", width="stretch", key="ob_start"):
                         _nav("upload")
+            _sp.markdown(guide.LINK.format("Step-by-step guide"), unsafe_allow_html=True)
             _go_back()
         with right:
             st.markdown(_hero_visual_html(), unsafe_allow_html=True)
@@ -477,10 +479,16 @@ def _render_tissue_id(store: Study) -> None:
         st.rerun()
 
 
-def _build(store: Study) -> None:
-    """Build into the user data root, then open the study for this session."""
+def _build(store: Study, fetch: tuple = ()) -> None:
+    """Build into the user data root, then open the study for this session. A list that cannot be downloaded does not stop it."""
     from panoscope.pipeline import run as pipeline_run
 
+    for s in fetch:
+        try:
+            with st.spinner(f"Downloading {type(s).__name__}…"):
+                s.fetch()
+        except ref_sources.SourceUnavailable as exc:
+            st.toast(f"{type(s).__name__} could not be downloaded, so the study is built without it. {exc}")
     layout.set_session_root(store.data_root)
     try:
         with st.spinner("Building the interpretation…"):
@@ -547,8 +555,11 @@ def _render_folder_intake() -> None:
     found = methods.recognise_inputs(folder)
     lists = _gene_lists(folder, found)
     for p, m in sorted(found.items()):
+        first = m and methods.for_workflow(m.workflow)[0]
         st.markdown(f"- `{p.name}`: " + (f"{m.display_name} ({m.workflow})" if m
-                                         else "not recognised by any registered method" + ", but it lists genes" * (p in lists)))
+                                         else "not recognised by any registered method" + ", but it lists genes" * (p in lists))
+                    + (f". **Not used by the build**, which reads {first.display_name}’s table for this. Once a person has checked and signed "
+                       "it, it can be added on the More page." if m != first else ""))
     try:
         store = _stage(folder)
         notes = name_clusters(store)
@@ -572,6 +583,21 @@ def _render_folder_intake() -> None:
     _finish(store, lists)
 
 
+#: How the form asks for each field, with an example.
+_ASK = {
+    "assay": ("Instrument", "Xenium"), "tissue": ("Tissue", "human breast cancer"),
+    "clustering_mode": ("How were the samples clustered?", "Choose one"),
+    "modality": ("What was measured", "RNA, in place"), "method": ("How the clusters were made", "Leiden, resolution 0.5"),
+    "segmentation": ("How the cells were outlined", "Xenium default, or Cellpose"), "fixation": ("How the tissue was kept", "FFPE, or fresh frozen"),
+    "disease_state": ("Disease, or normal", "invasive ductal carcinoma"), "disease_subtype": ("Disease subtype", "HER2-positive"),
+    "disease_treatment": ("Treated?", "naive, or treated"), "disease_stage": ("Disease stage", "II"),
+    "research_background": ("What the study is about", "why some tumours keep immune cells out"),
+    "papers_of_interest": ("Papers that matter here", "pmid:12345678, or doi:10.…"),
+    "lab_conventions": ("How your lab names or calls things", "we call LILRA4+ cells pDC"),
+    "expected_cell_types": ("Cell types you expect to see", "tumour, T cells, fibroblasts"),
+}
+
+
 def _finish(store: Study, lists: dict[Path, str] | None = None) -> None:
     """Show the checklist, ask only what is missing, build. Both kinds of folder end here."""
     try:
@@ -579,7 +605,8 @@ def _finish(store: Study, lists: dict[Path, str] | None = None) -> None:
     except UnreadableStoreFile as exc:
         st.error(f"{exc} Replace it in your folder, then open the folder again.")
         return
-    st.code(raw_folder.coded(store, draft.checklist().render()), language=None, wrap_lines=True)      # what to add must not run off the edge
+    with st.expander("What was read from your files, and what is still unknown"):
+        st.code(raw_folder.coded(store, draft.checklist().render()), language=None, wrap_lines=True)      # what to add must not run off the edge
     if lists and (left := store.left_out):
         st.caption(f"{len(left)} of the genes that were measured {'has' if len(left) == 1 else 'have'} no row in markers_top.csv, so "
                    f"{'it counts' if len(left) == 1 else 'they count'} as left out of the analysis.")
@@ -589,9 +616,11 @@ def _finish(store: Study, lists: dict[Path, str] | None = None) -> None:
     with st.form("ob_intake", clear_on_submit=True):
         panel = st.selectbox("Which file lists every gene that was measured?", lists, index=None, key="ob_panel",
                              format_func=lists.get, placeholder=draft.measured_from or "Choose a file") if lists else None
-        answers = {f: st.text_input(f, key=f"ob_f_{f}")
+        answers = {f: (st.selectbox(_ASK[f][0], CLUSTERING_MODES, None, lambda m: CLUSTERING_MODES[m].capitalize(), key=f"ob_f_{f}",
+                                    placeholder=_ASK[f][1]) or "") if f == intake.CLUSTERING else
+                   st.text_input(_ASK[f][0], key=f"ob_f_{f}", placeholder=_ASK[f][1])
                    for f in intake.ITEMS[1:] if draft.status(f) is not intake.Status.KNOWN}
-        answers |= {f: st.text_input(f"{f} (optional)", key=f"ob_f_{f}")
+        answers |= {f: st.text_input(f"{_ASK[f][0]} (optional)", key=f"ob_f_{f}", placeholder=_ASK[f][1])
                     for f in intake.BACKGROUND}
         if st.form_submit_button("Apply", key="ob_apply"):
             if panel:
@@ -603,9 +632,14 @@ def _finish(store: Study, lists: dict[Path, str] | None = None) -> None:
     if not agent_loop.has_model_key():
         st.caption("no proposal: no model key." + (" Every cluster opens not yet called, yours to call." if not store.unit_labels else ""))
     if draft.missing:
-        st.warning("Blocked until declared: " + ", ".join(draft.missing))
-    elif st.button("Build  →", key="ob_build", type="primary"):
-        _build(store)
+        st.warning("It cannot be built before you say this: " + "; ".join(_ASK[f][0] if f in _ASK else f.replace("_", " ") for f in draft.missing))
+    else:
+        need = ref_view.not_downloaded(store)
+        fetch = need and st.checkbox("Download the public marker lists first", value=True, key="ob_fetch",
+                                     help="Without them most cell types have no marker list, so a call gets no confidence and has no rivals. "
+                                          "Nothing about your study is sent. " + "; ".join(f"{type(s).__name__}, {s.url}" for s in need))
+        if st.button("Build  →", key="ob_build", type="primary"):
+            _build(store, need if fetch else ())
 
 
 def render_upload() -> None:

@@ -19,5 +19,6 @@ gatherUsageStats = false
 [server]
 address = "localhost"
 fileWatcherType = "none"
+showEmailPrompt = false             # a first start waited in the terminal for an e-mail address
 enableStaticServing = true          # the fonts, in panoscope/static
 maxUploadSize = 100000

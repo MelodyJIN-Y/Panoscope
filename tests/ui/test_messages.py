@@ -64,15 +64,15 @@ def test_intake_says_what_blocks_the_build_and_offers_no_build_until_declared(
     known = next(x for x in screen_text(at).splitlines() if "nothing to ask" in x)
     assert "(280)" in known and "(9) (read from the store)" in known            # panel genes, clusters
     assert not {"ob_f_measured_set", "ob_f_assay", "ob_f_clustering_mode"} & widget_keys(at)
-    warning = next(w.value for w in at.warning if w.value.startswith("Blocked until declared"))
-    assert "tissue" in warning
+    warning = next(w.value for w in at.warning if w.value.startswith("It cannot be built before you say this"))
+    assert "Tissue" in warning
     assert "ob_build" not in widget_keys(at)
 
     at.text_input(key="ob_f_tissue").input("human breast cancer")
     at.text_input(key="ob_f_disease_treatment").input("chemo")
     run(at.button(key="ob_apply").click())
     assert "'chemo' is not one of naive, treated" in at.error[0].value                   # the other answer was taken, and shows it
-    assert not [w for w in at.warning if w.value.startswith("Blocked until declared")]
+    assert not [w for w in at.warning if w.value.startswith("It cannot be built before you say this")]
     assert "ob_build" in widget_keys(at)
     # The optional ontology id: no match keeps the tissue words, and says so.
     monkeypatch.setattr(ref_sources, "uberon_candidates", lambda text: [])

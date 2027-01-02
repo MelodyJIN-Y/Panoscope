@@ -37,7 +37,7 @@ def test_a_non_folder_is_refused_and_an_undeclared_tissue_blocks_the_build(
     see(page, "Platform \\(blocks the study until declared\\)")
     page.locator("[data-testid='stSelectbox']").filter(has_text="Platform").locator("input").click()
     page.get_by_role("option", name="xenium").click()
-    see(page, "Blocked until declared: tissue")
+    see(page, "It cannot be built before you say this: Tissue")
     settle(page)
-    assert page.get_by_role("alert").filter(has_text="Blocked until declared: tissue").count() == 1
+    assert page.get_by_role("alert").filter(has_text="It cannot be built before you say this: Tissue").count() == 1
     assert page.get_by_role("button", name="Build  →").count() == 0

@@ -69,6 +69,7 @@ class Context:
     unit: str = ""                             # the cluster on screen
     analysis: str = "marker-analysis"
     did: Sequence[str] = ()                    # what this turn has done so far: drafts, figures, work started
+    reading: Sequence[str] = ()          # papers are being read for this answer, so code has more to say when they have been
 
     @cached_property
     def raised(self) -> set[str]:
@@ -466,7 +467,7 @@ def finish(checked: Checked, ctx: Context, question: str, unit: str | None,
             "What the AI wrote was removed, because the evidence did not support it." if not again else \
             "The AI only repeated its last answer." if checked.shown else "The AI gave no answer."
         return written(ctx, question, unit, open_points), f"{WRITTEN}. {why}"
-    kept += _owed(ctx, question, unit, kept, checked.steps)
+    kept += _owed(ctx, question, unit, kept, checked.steps, ai=True)
     notes = [f"{removed} statement{'s were' if removed > 1 else ' was'} removed because the evidence did not support {'them' if removed > 1 else 'it'}."] \
         if removed and not checked.gave_way else []
     if withheld:
@@ -481,8 +482,10 @@ def written(ctx: Context, question: str, unit: str | None, open_points: Sequence
     book, asked = ctx.book, W.by_id(W.tidy(question), ctx.book)
     out: list[Shown] = []
     if odd := [u for u in dict.fromkeys(W.UNIT.findall(asked.lower())) if u not in book.units]:
-        out.append(Shown("talk", f"There is no cluster {odd[0]} in this study."))
+        out.append(Shown("talk", book.unmarked.get(odd[0]) or f"There is no cluster {odd[0]} in this study."))
     units = [u for u in dict.fromkeys(W.UNIT.findall(asked.lower())) if u in book.units]
+    if odd and odd[0] in book.unmarked and not units:            # the question was about that one, not the cluster on screen
+        return out
     if not units and unit is None:
         if out or not (found := book.rows_about(ctx.analysis, n=5)):
             return out or [Shown("talk", "I could not tell which cluster you meant. Please name one.")]
@@ -521,13 +524,11 @@ def written(ctx: Context, question: str, unit: str | None, open_points: Sequence
         if ANALYSES[ctx.analysis].has_label and u in book.hidden:
             out.append(Shown("talk", f"There is a supplied call for {u}. It stays hidden until you ask to see it."))
     out += _owed(ctx, question, unit, out)
-    if W.PAPER.search(question):
-        out += [Shown("talk", line) for line in _of_papers(book, dict.fromkeys(genes.values()))]
     return out + [Shown("talk", f"Still open: {p}") for p in open_points[:3]]
 
 
-def _of_papers(book: Book, genes: Iterable[str]) -> list[str]:
-    """How far the papers held can answer a question about them, when no model is there to read them."""
+def _of_papers(book: Book, genes: Iterable[str], ai: bool) -> list[str]:
+    """How far the papers held can answer a question about them, when nobody quoted one. ``ai``: a model wrote the answer."""
     from panoscope.corpus.retrieve import coverage
     from panoscope.corpus.store import CorpusUnavailable, held as papers, none_held
 
@@ -538,7 +539,7 @@ def _of_papers(book: Book, genes: Iterable[str]) -> list[str]:
     held, never = [g for g in depth if depth[g]], [g for g in depth if not depth[g]]
     return [f"No papers were collected for {', '.join(never)}, so they cannot settle this."] * bool(never) + (
         [f"Papers were collected{f' for {gs}' if (gs := ', '.join(held)) else ''}. Answering from them needs the AI. "
-         "The Markers page quotes what they say about each marker."] if held or not never else [])
+         "The Markers page quotes what they say about each marker."] if (held or not never) and not ai else [])
 
 
 def _strongest(book: Book, analysis: str, unit: str, n: int = 15) -> list[Fact]:
@@ -547,13 +548,15 @@ def _strongest(book: Book, analysis: str, unit: str, n: int = 15) -> list[Fact]:
     return list((book.rows_about(analysis, unit, n=n) if own is None else own) or book.top_markers(unit, n) or book.programs(unit))[:n]
 
 
-def _owed(ctx: Context, question: str, unit: str | None, shown: Sequence[Shown], steps: Sequence[NextStep] = ()) -> list[Shown]:
+def _owed(ctx: Context, question: str, unit: str | None, shown: Sequence[Shown], steps: Sequence[NextStep] = (), *,
+          ai: bool = False) -> list[Shown]:
     """What the question must be answered with, whoever writes the answer: what was measured of each gene the biologist
     named, how the measurements bear on a cell type they put forward, both clusters when they say "same as c8", and what
     would settle a question about a gene that could not be used."""
     book, asked = ctx.book, W.by_id(W.tidy(question), ctx.book)
+    bare = [Shown("talk", said) for u, said in book.unmarked.items() if u in W.UNIT.findall(asked.lower()) and all(said != s.text for s in shown)]
     if unit not in book.builds:
-        return []
+        return bare
     have = {e for s in shown for e in s.evidence}
     named, genes, out = W.units_in(asked, book) & set(book.builds), dict.fromkeys(W.genes_in(asked, book).values()), []
     like = W.SAME_AS.search(asked)
@@ -573,4 +576,6 @@ def _owed(ctx: Context, question: str, unit: str | None, shown: Sequence[Shown],
                            if g.upper() in book.left_out else
                            f"This result cannot settle that. Protein staining for {g} could." if g.upper() in book.panel else
                            f"This panel cannot settle that. Protein staining for {g}, or a panel that detects it, could."))
-    return added
+    if W.PAPER.search(question) and not ctx.reading and not any(s.kind == "literature" for s in shown):
+        added += [Shown("talk", line) for line in _of_papers(book, genes, ai)]
+    return bare + added

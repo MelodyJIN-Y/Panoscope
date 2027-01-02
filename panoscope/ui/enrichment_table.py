@@ -288,7 +288,8 @@ def render_pathways_page() -> None:
     """Render the Pathways page in the 3-pane marker-genes shell."""
     st.markdown(f"<style>{_ENR_CSS}</style>", unsafe_allow_html=True)
 
-    if not da.enrichment_available():
+    own, kinds = da.enrichment_available(), ("gene-set-analysis",)
+    if not own and not results_page.held(kinds):
         st.markdown(
             '<div class="pano-enr-empty" style="margin-top:24px">No enrichment result for this '
             "dataset yet. Add a per-cluster gene-set enrichment result to build the Pathways slice.</div>",
@@ -296,11 +297,14 @@ def render_pathways_page() -> None:
         )
         return
 
+    cluster = state.get_selected_cluster()
+    why = locked(cluster)
+    if not own and not why:                               # only methods other than jazzPanda scored the gene sets
+        return results_page.render(kinds)
     rail_col, center_col, chat_col = st.columns([216, 664, 474], gap="small")
     with rail_col:
         cluster_rail.render_rail()
-    cluster = state.get_selected_cluster()
-    if why := locked(cluster):
+    if why:
         with center_col:
             _render_locked(cluster, why)
         with chat_col:                                    # what comes first is the call, so that is what it is about

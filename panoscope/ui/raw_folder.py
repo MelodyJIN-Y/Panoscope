@@ -14,7 +14,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from panoscope import methods
+from panoscope import methods, results
 from panoscope.agent import config as cfg
 from panoscope.agents.models import Models
 from panoscope.analyses.spec import codes
@@ -24,10 +24,11 @@ from panoscope.convert.inspect import StandIns
 from panoscope.data import layout
 from panoscope.data.study import Study
 from panoscope.platforms.base import CLUSTERING_MODES
+from panoscope.ui import add_result
 from panoscope.ui.conversation import clean
 
 _KEY = "raw_folder"                      # the folder on screen: how its files fit, then the study made from it
-_SENT = ("Files laid out as Xenium’s are, as a SpatialData store usually is, or as in a study loaded before, need no model: nothing "
+_SENT = ("Files laid out as Xenium’s are, as an .h5ad or a SpatialData store usually is, or as in a study loaded before, need no model: nothing "
          "leaves this machine. For any other layout a model is asked how the files fit. It gets the platform you type, the names and sizes of the files, the "
          "names and types of the columns, and short summaries: counts, rounded ranges, the pattern of an ID, and the labels in "
          "columns about cells or genes, such as cell types. It never gets a cell or its position. The names of samples, patients "
@@ -81,12 +82,22 @@ def _made(kept: dict[str, Any]) -> Study:
     study = Study(id=kept["study"], data_root=layout.user_data_root())
     st.markdown(f"Loaded as **{clean(study.id)}**.")
     _list(kept["notes"])
+    with st.expander("Add a result table, such as jazzPanda’s markers", expanded=not (study.inputs / "packages").is_dir()):
+        add_result.steps(st, study, lambda _st, p: _add_signed(kept, study, p))
     _add(kept, study)
     if st.button("Load the folder again, with other answers" if kept["folder"] else "Choose another study", key="raw_redo"):
         del kept["study"]
         st.session_state.pop("raw_open", None)       # newer Streamlit remembers it, and would open the same study again
         st.rerun()
     return study
+
+
+def _add_signed(kept: dict[str, Any], study: Study, p: results.Package) -> None:
+    st.success(f"{clean(p.signoff['name'])} checked and signed this on {p.signoff['date']}.")
+    if st.button("Add it to this study", key="ar_add", type="primary"):
+        kept["notes"] = [coded(study, n) for n in load.add(study, packages=[p.folder])]
+        st.session_state.pop("ar_folder", None)
+        st.rerun()
 
 
 def _add(kept: dict[str, Any], study: Study) -> None:
@@ -111,7 +122,7 @@ def _look(kept: dict[str, Any]) -> None:
     st.caption(_SENT)
     models = Models()
     if why := models.why_not():
-        st.caption(f"No model can be used here ({why}), so only Xenium folders, SpatialData stores and layouts loaded before can be read.")
+        st.caption(f"No model can be used here ({why}), so only Xenium folders, a single .h5ad with the cells’ places in obsm[“spatial”], SpatialData stores and layouts loaded before can be read.")
     if st.button("Work out how the files fit", key="raw_propose", type="primary"):
         if not platform:
             st.error("Type the platform first.")

@@ -202,6 +202,7 @@ class _Table:
                     "gene-set-analysis": "genesets_jazzpanda" if book._sets else ""}.get(analysis, "")
         self.packages = {p.spec.name: p for p in book.packages if p.spec.analysis == analysis and p.spec.name != self.own}
         self.not_tested = {name: not_tested(p) for name, p in self.packages.items()}
+        self.conditions = {name: set(p.groups.get("condition", ())) for name, p in self.packages.items()}      # read once: it lists every cell
         self.units = {_norm(u): u for u in book.units}
         self.spelled: dict[str, str] = {}    # what a subject can be named after -> how the study writes it
         self.subjects: dict[tuple, _Subject] = {}
@@ -259,7 +260,7 @@ class _Table:
         """What was compared, in words two methods can share. scCODA writes "Condition[T.treated]",
         which does not say what it was compared with, so the package's own sentence is used for it."""
         p = self.packages[method]
-        said, both = p.info.get("contrast"), sum(_holds(own, c) for c in set(p.groups.get("condition", ()))) > 1
+        said, both = p.info.get("contrast"), sum(_holds(own, c) for c in self.conditions[method]) > 1
         return own if both or len(written) > 1 or not isinstance(said, str) or not said.strip() else said
 
     # ------------------------------------------------------------ what one method says

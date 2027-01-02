@@ -1,0 +1,347 @@
+<style>
+.guide { --ink:#161b20; --soft:#4f5a64; --line:#dfe4e7; --tint:#f3f6f7; --brand:#0f7b87; --deep:#0b3d45; --mark:#c2410c; color:var(--ink); font:400 16.5px/1.62 "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif; background:#fff; text-align:left }
+.guide *, .guide *::before { box-sizing:border-box }
+.guide p, .guide ul, .guide ol, .guide h1, .guide h2, .guide h3, .guide figure { margin:0; padding:0 }
+.guide p { max-width:42rem } .guide p + p { margin-top:.7rem }
+.guide a { color:#0b6570; text-decoration:underline; text-underline-offset:3px }
+.guide a:focus-visible, .guide summary:focus-visible { outline:3px solid #f59e0b; outline-offset:3px; border-radius:4px }
+.guide .top { background:var(--deep); color:#fff; padding:1.6rem max(1.5rem, calc((100% - 72rem)/2)) 2.6rem }
+.guide .brand { display:flex; align-items:center; gap:.65rem; font-weight:700; font-size:1.1rem }
+.guide .brand img { height:34px; width:34px; background:#fff; border-radius:50%; padding:2px }
+.guide .top h1 { color:#fff; font-size:clamp(2rem, 4.6vw, 3.1rem); line-height:1.1; letter-spacing:-.025em; font-weight:700; max-width:20ch; margin-top:2rem; text-wrap:balance }
+.guide .top p { color:#d3e6e8; font-size:1.12rem; margin-top:1rem; max-width:38rem }
+.guide .page { display:grid; grid-template-columns:15rem minmax(0, 52rem); gap:4rem; max-width:75rem; margin:0 auto; padding:0 1.5rem }
+.guide nav { position:sticky; top:0; align-self:start; padding:2.8rem 0; max-height:100vh; overflow-y:auto }
+.guide nav b { display:block; font-size:.9rem; margin:0 0 .4rem } .guide nav b:not(:first-child) { margin-top:1.5rem }
+.guide nav a { display:block; padding:.32rem 0; color:var(--soft); text-decoration:none; font-size:.95rem; line-height:1.35 } .guide nav a:hover { color:var(--brand); text-decoration:underline }
+.guide section { padding:2.8rem 0 1.4rem; scroll-margin-top:0 } .guide section + section { border-top:1px solid var(--line) }
+.guide h2 { font-size:1.75rem; line-height:1.2; letter-spacing:-.015em; font-weight:700; margin-bottom:.7rem; text-wrap:balance }
+.guide h3 { font-size:1.12rem; line-height:1.3; font-weight:700; margin:1.9rem 0 .5rem }
+.guide ol.steps { list-style:none; counter-reset:n; margin-top:1.6rem }
+.guide ol.steps > li { counter-increment:n; position:relative; padding:0 0 2.4rem 3.2rem; margin:0 }
+.guide ol.steps > li::before { content:counter(n); position:absolute; left:0; top:-.15rem; width:2.05rem; height:2.05rem; border-radius:50%; background:var(--brand); color:#fff; font-weight:700; font-size:.98rem; line-height:2.05rem; text-align:center }
+.guide ol.steps > li:not(:last-child)::after { content:""; position:absolute; left:1rem; top:2.3rem; bottom:.55rem; width:1px; background:var(--line) }
+.guide .hint { color:var(--soft); font-size:.95rem }
+.guide ul { padding-left:1.15rem; margin:.6rem 0; list-style:disc; max-width:42rem } .guide ul li { margin:.3rem 0 }
+.guide b.ui { font-weight:600; color:#0b4f58; background:#e8f3f4; border-radius:5px; padding:.1rem .42rem; box-decoration-break:clone; -webkit-box-decoration-break:clone }
+.guide code { font:500 .87em "IBM Plex Mono", ui-monospace, Menlo, monospace; color:var(--ink); background:var(--tint); border:1px solid var(--line); border-radius:5px; padding:.08rem .35rem; overflow-wrap:anywhere }
+.guide pre { font:500 .9rem/1.7 "IBM Plex Mono", ui-monospace, Menlo, monospace; background:var(--tint); border:1px solid var(--line); border-radius:8px; padding:.8rem 1rem; margin:.7rem 0; overflow-x:auto; max-width:42rem }
+.guide figure { margin-top:1.1rem } .guide figure img { display:block; max-width:100%; height:auto; border:1px solid #cfd6da; border-radius:10px; box-shadow:0 1px 2px rgba(11,61,69,.06), 0 10px 28px -14px rgba(11,61,69,.28) }
+.guide figcaption { color:var(--soft); font-size:.92rem; margin-top:.6rem; max-width:42rem }
+.guide .two { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin-top:1.5rem } .guide .two > div { border:1px solid var(--line); border-radius:12px; padding:1.2rem 1.4rem 1.4rem }
+.guide .two h3 { margin:0 0 .5rem } .guide .two ol.steps { margin-top:1.1rem } .guide .two ol.steps > li { padding:0 0 1.25rem 2.7rem }
+.guide .note { border:1px solid #f0d9a8; background:#fffaf0; border-radius:10px; padding:.85rem 1.1rem; margin:1.1rem 0 }
+.guide .wide { overflow-x:auto } .guide table { border-collapse:collapse; width:100%; margin:1rem 0; font-size:.98rem } .guide th, .guide td { text-align:left; vertical-align:top; padding:.75rem 1.2rem .75rem 0; border:0; border-bottom:1px solid var(--line) } .guide th { font-weight:700; white-space:nowrap }
+.guide details { border-bottom:1px solid var(--line) } .guide summary { cursor:pointer; font-weight:600; padding:.85rem 0 } .guide details p { padding:0 0 1rem 1.1rem }
+.guide footer { color:var(--soft); font-size:.9rem; border-top:1px solid var(--line); padding:1.5rem 0 4rem }
+@media (max-width:900px) { .guide .page { grid-template-columns:minmax(0, 1fr); gap:0 } .guide nav { position:static; max-height:none; padding:1.8rem 0 .5rem } .guide .two { grid-template-columns:1fr; gap:1rem } .guide .top h1 { margin-top:2rem } }
+@media (max-width:520px) { .guide ol.steps > li { padding-left:2.7rem } .guide ol.steps > li > figure { margin-left:-2.7rem } .guide ol.steps > li:not(:last-child)::after { display:none } }
+@media print { .guide nav { display:none } .guide .page { display:block } .guide figure { break-inside:avoid } }
+.guide .after { margin-top:1.3rem } .guide figure.narrow { max-width:30rem }
+.guide table.cols { margin:0 0 1rem; font-size:.92rem } .guide table.cols th { width:12rem; white-space:normal } .guide table.cols code { background:none; border:0; padding:0; overflow-wrap:break-word }
+</style>
+<div class="guide">
+<div class="top">
+<div class="brand"><img src="logo" alt="">Panoscope</div>
+<h1>User guide</h1>
+<p>For biologists who have a spatial transcriptomics result and need to decide what it supports.</p>
+</div>
+<div class="page">
+<nav aria-label="Contents">
+<b>Start</b>
+<a href="#need">What you need</a>
+<a href="#install">Install</a>
+<a href="#practice">Load a first study</a>
+<a href="#call">Call a cell type</a>
+<a href="#compare">Compare conditions</a>
+<b>Judge a result</b>
+<a href="#evidence">Read the evidence</a>
+<a href="#confidence">Understand the confidence</a>
+<a href="#challenge">Question a call</a>
+<a href="#papers">Bring in papers</a>
+<a href="#report">Report and lab notes</a>
+<b>Your own study</b>
+<a href="#files">Prepare your data</a>
+<a href="#tables">Prepare result tables</a>
+<a href="#panel">Check a gene panel</a>
+<b>Before you rely on it</b>
+<a href="#keys">API keys and cost</a>
+<a href="#privacy">Data privacy</a>
+<a href="#limits">Known limits</a>
+<a href="#help">Troubleshooting</a>
+</nav>
+<div>
+
+<section id="need">
+<h2>What you need</h2>
+<p>Panoscope reads results that were already computed, by you or by a bioinformatician. It never runs the analysis. What you can do depends on what you bring:</p>
+<div class="wide"><table>
+<tr><th scope="col">To do this</th><th scope="col">Bring this</th></tr>
+<tr><td>Call cell types, each with a confidence</td><td>The cells with their clusters, and a <b>jazzPanda</b> marker table. No other marker method can lead to a call.</td></tr>
+<tr><td>Judge what changed between conditions, which cell types sit together, active gene sets, tissue regions or spatial genes</td><td>The result table of a <a href="#tables">supported method</a></td></tr>
+<tr><td>Discuss a result, have a call tested, or read papers</td><td>Your own <a href="#keys">Anthropic API key</a>. Everything else works without one.</td></tr>
+</table></div>
+<p>Nothing to bring yet? The download includes a practice study with known answers: 24,000 simulated cells from 8 donors, 4 of them treated. The next four parts use it.</p>
+</section>
+
+<section id="install">
+<h2>Install</h2>
+<p>Install <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3.12 or newer</a> first. Unzip Panoscope and put the folder where it will stay, because it stops working if you move it after installing.</p>
+<div class="two">
+<div><h3>Mac</h3><p>Open Terminal. Type <code>bash</code> and a space, drag <b>Install on Mac</b> into the window, and press Return. macOS blocks a double-click on this file because it was downloaded.</p></div>
+<div><h3>Windows</h3><p>Double-click <b>Install on Windows</b>. It has not been tested on Windows yet, so please tell us how it goes.</p></div>
+</div>
+<p class="after">On a Mac, the installer asks for two optional keys. Press Return to skip each. Panoscope then opens in your browser. After that, start it with <b>Open Panoscope</b> in the same folder, and leave the window it opens running while you work.</p>
+</section>
+
+<section id="practice">
+<h2>Load a first study</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">Get started</b>. Enter the full path of <code>practice/raw</code> and press Return. Enter <code>Xenium</code> as the platform, press Return, then press <b class="ui">Work out how the files fit</b>.</p>
+<p class="hint">To copy a full path on a Mac, right-click the folder and hold Option. On Windows, hold Shift and right-click, then remove the quotation marks.</p>
+<figure><img src="folder.webp" alt="The folder path and the platform are filled in. The button Work out how the files fit is outlined."></figure></li>
+<li><p>Check what was read: cells, genes, samples and donors should match what you know of the study. Here one check is open, because an .h5ad has no image to show which way round x and y are.</p>
+<figure><img src="checks.webp" alt="Ten checks of the file. Nine passed, and one could not be checked."></figure></li>
+<li><p>Answer what the file does not say. For the practice study, enter <code>human breast cancer</code> and choose <b class="ui">All samples together</b>. Keep the other answers. Then press <b class="ui">I have checked this. Load the study</b>.</p>
+<figure><img src="questions.webp" alt="The tissue and the way the samples were clustered are filled in and outlined."></figure></li>
+<li><p>Under <b class="ui">The result: a table (.csv)</b>, enter the full path of <code>practice/results/markers_jazzpanda.csv</code>. Record how the result was made, as far as you know, and press <b class="ui">Continue</b>. Whatever you leave empty is shown to every reader as “not recorded”.</p>
+<figure><img src="made.webp" alt="Questions on how the jazzPanda table was made. The button Continue is outlined."></figure></li>
+<li><p>Look at the strongest rows and answer six questions about the quality of the analysis. Your name goes on the record. For practice, Yes to all will do. With a real result, a No needs a note, and it stays visible beside the result.</p>
+<p>Press <b class="ui">Sign this result</b>, then <b class="ui">Add it to this study</b>.</p>
+<figure><img src="sign.webp" alt="The last two questions, with fields for name and role. The button Sign this result is outlined."></figure></li>
+<li><p>At the bottom of the page, press <b class="ui">Build</b>. Keep the public marker lists ticked: without them, most calls get no confidence. Then press <b class="ui">Start annotation</b>.</p>
+<figure><img src="build.webp" alt="Download the public marker lists first is ticked. The button Build is outlined."></figure></li>
+</ol>
+</section>
+
+<section id="call">
+<h2>Call a cell type</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">c1</b> in the table.</p>
+<figure><img src="clusters.webp" alt="The Summary lists nine clusters with their key markers, none called yet. Cluster c1 is outlined."></figure></li>
+<li><p>Read its markers, strongest first. <a href="#evidence">Read the evidence</a> explains each status.</p>
+<figure><img src="evidence.webp" alt="The markers of cluster c1, led by POSTN and LUM, with their numbers and status."></figure></li>
+<li><p>Check where its cells lie. Press <b class="ui">Markers</b> at the top, choose the cluster, and scroll to the maps. The samples are side by side, so you can see whether one of them stands out.</p>
+<figure><img src="map.webp" alt="The cells of cluster c0 in orange on the tissue of seven samples."></figure></li>
+<li><p>Back in c1, switch on <b class="ui">Call it yourself</b>. Choose a cell type or enter your own, say what the call rests on, and press <b class="ui">Save call</b>. If you cannot tell, press <b class="ui">Defer</b>.</p>
+<figure><img src="call.webp" alt="The decision form with Fibroblasts and a short reason. The button Save call is outlined."></figure></li>
+<li><p>Read the confidence and the reasons for it. To change your mind, press <b class="ui">Reopen</b>. The earlier decision stays on record.</p>
+<figure class="narrow"><img src="result.webp" alt="Fibroblasts, High confidence with a verify flag, and the reasons below."></figure></li>
+</ol>
+<p>When you have called all nine, compare with <code>practice/answers.json</code>.</p>
+</section>
+
+<section id="compare">
+<h2>Compare conditions</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">More</b>, open <b class="ui">Add a result that was made elsewhere</b>, and enter the full path of <code>practice/results/de_limma.csv</code>.</p></li>
+<li><p>Say which samples were in each condition: P5 to P8 were treated, P1 to P4 are the controls. Then say what counted as one observation. Here it was each donor.</p>
+<p class="hint">This answer matters. If each cell was counted as an observation, far too many genes look changed, because cells of one donor are not independent.</p>
+<figure><img src="compare.webp" alt="Samples chosen for treated and control, with Each donor (pseudobulk) selected."></figure></li>
+<li><p>Continue, sign and add it as before. Then build again, or the pages will not show it: go to <code>localhost:8501</code>, press <b class="ui">Get started</b>, choose the study under <b class="ui">Or go on with a study loaded before</b>, and press <b class="ui">Build</b>. Your calls are kept.</p></li>
+<li><p>Open <b class="ui">Contrasts</b>. Read “What could mislead” above the plots first. It lists the other explanations for a change, such as one donor driving it or a shift in which cells are present, and whether each was tested.</p>
+<figure><img src="volcano.webp" alt="Volcano plot of 313 genes in cluster c0, treated against control. GATA3 is among the clearest."></figure></li>
+</ol>
+</section>
+
+<section id="evidence">
+<h2>Read the evidence</h2>
+<p>A targeted panel measures a few hundred genes. A marker that is missing from your result may never have been measured, so Panoscope keeps these apart:</p>
+<div class="wide"><table>
+<tr><th scope="col">Status of a gene</th><th scope="col">What it tells you</th></tr>
+<tr><td><b>Observed</b></td><td>Measured, and it marks this cluster. Evidence for cell types that express it.</td></tr>
+<tr><td><b>Measured, not a marker here</b></td><td>Measured, and it does not mark this cluster. <b>Evidence against</b> cell types that need it. It may still be expressed here, because jazzPanda gives each gene to one cluster only.</td></tr>
+<tr><td><b>Too little signal</b></td><td>On the panel, but too weak to judge. Says nothing either way.</td></tr>
+<tr><td><b>Never measured</b></td><td>Not on the panel. Says nothing either way.</td></tr>
+</table></div>
+<h3>The two numbers of jazzPanda</h3>
+<ul>
+<li><b>glm_coef</b> is how strongly the gene’s transcripts sit where the cluster’s cells sit. It is not an expression level or a fold change.</li>
+<li><b>pearson</b> is how closely the gene and the cluster match across the tissue. Near 1, the gene is specific to that place.</li>
+</ul>
+<p>In the conversation, a mark beside each sentence shows where it comes from: measured here, a reference list, a paper, a lab note, or reasoning. Press it to see the source.</p>
+</section>
+
+<section id="confidence">
+<h2>Understand the confidence</h2>
+<p>Fixed rules set it from the strongest known marker of the cell type you named. The AI cannot change it.</p>
+<div class="wide"><table>
+<tr><th scope="col">Starting level</th><td>Very High</td><td>High</td><td>Medium-High</td><td>Medium</td><td>Low</td></tr>
+<tr><th scope="col">glm_coef</th><td>10 or more</td><td>5 or more</td><td>2.5 or more</td><td>1 or more</td><td>below 1</td></tr>
+</table></div>
+<p>It can go up a step if that marker is very specific to the place, and down if the evidence is thin. The reasons are listed under each call.</p>
+<h3>A flag means: check this again</h3>
+<p>It appears when the confidence is low, or when:</p>
+<ul>
+<li>the cluster has only one or two markers</li>
+<li>the panel holds too few of the cell type’s known markers</li>
+<li>most of the known markers that were measured point to other clusters</li>
+<li>the samples do not agree</li>
+</ul>
+<p class="note">Small panels often flag calls that are right. In the practice study, Fibroblasts is flagged because the panel holds 13 of its 127 known markers. Read the reason before you doubt the call.</p>
+</section>
+
+<section id="challenge">
+<h2>Question a call</h2>
+<p>These need an Anthropic key. Each is on the page of a cluster.</p>
+<div class="wide"><table>
+<tr><th scope="col">Press</th><th scope="col">When</th><th scope="col">What you get</th></tr>
+<tr><td><b class="ui">Test this cluster</b></td><td>More than one cell type could fit, or the signal could come from a neighbour</td><td>At least two explanations, with what each predicts, and the results of fixed tests on your data</td></tr>
+<tr><td><b class="ui">Get a second opinion</b></td><td>You are fairly sure and want to be challenged</td><td>The strongest case against the call</td></tr>
+<tr><td><b class="ui">Look for papers</b></td><td>You want to know whether the literature agrees</td><td>Passages from the papers collected for this study, for and against</td></tr>
+</table></div>
+<h3>Questions worth asking in the conversation</h3>
+<ul>
+<li>What speaks against c1 being fibroblasts?</li>
+<li>Is the ERBB2 in this cluster spill-over from tumour cells next to it?</li>
+<li>Which markers of this cell type were never measured?</li>
+<li>What goes up with treatment, and in which cells?</li>
+</ul>
+<p>You can disagree in the same place. If the papers contradict your call, your call stands and the disagreement stays visible with its citations. Without a key, the conversation lists the measured evidence for the genes and clusters you name.</p>
+<figure class="narrow"><img src="chat.webp" alt="An answer without AI: the five strongest markers of c1, each with its numbers."><figcaption>The answer to “What is c1?” without a key.</figcaption></figure>
+</section>
+
+<section id="papers">
+<h2>Bring in papers</h2>
+<p>Panoscope only cites papers collected for your study, each with the passage it relies on. Until you collect some, no answer quotes the literature.</p>
+<ol class="steps">
+<li><p>On the Summary, open <b class="ui">Papers</b>. You see what it may cost before anything is spent.</p></li>
+<li><p>Set the spending limit and press <b class="ui">Collect the papers</b>. It runs for 10 minutes at most and keeps what it found. Press it again to go on.</p></li>
+<li><p>For a gene that matters to you, enter it and press <b class="ui">Look for papers on these genes</b>. This reads every paper found on it.</p></li>
+</ol>
+<p>Already have an AI client that can search PubMed? <b class="ui">Write the brief</b> gives you the instructions for it. Import the file it makes, and Panoscope checks every quote against the paper.</p>
+</section>
+
+<section id="report">
+<h2>Report and lab notes</h2>
+<h3>Make the report</h3>
+<p>Every cluster has to be accepted, called or deferred first. Edit the text of each cluster under “In the report”. Then, on the Summary, switch on <b class="ui">Freeze the report</b> and press <b class="ui">Confirm and make the files</b>. You get Word, PDF and a CSV of the calls. If the study has cells, you also get your call for each cell, for squidpy or napari.</p>
+<p>The report lists what is unsettled: deferred, flagged or untested calls.</p>
+<h3>Keep what your lab knows</h3>
+<p>A call counts for its cluster only. To use what you learned in other studies, open <b class="ui">Lab notes</b> and say where it holds. Notes are never applied outside that.</p>
+</section>
+
+<section id="files">
+<h2>Prepare your data</h2>
+<div class="wide"><table>
+<tr><th scope="col">You have</th><th scope="col">What it must contain</th></tr>
+<tr><td><b>Xenium folder</b></td><td>The output folder as it comes. If it holds <code>cell_feature_matrix.tar.gz</code>, unpack that first.</td></tr>
+<tr><td><b>One .h5ad</b></td><td>Raw counts in <code>X</code> or <code>layers["counts"]</code>. Cell positions in <code>obsm["spatial"]</code>. In <code>obs</code>: <code>sample</code>, <code>donor</code>, and <code>cluster</code>, <code>leiden</code>, <code>louvain</code> or <code>seurat_clusters</code>.</td></tr>
+<tr><td><b>SpatialData store</b></td><td>The same as an .h5ad</td></tr>
+<tr><td><b>CosMx, MERSCOPE, MERFISH or another layout</b></td><td>Needs an Anthropic key, because the AI works out how the files fit. You confirm each answer.</td></tr>
+<tr><td><b>Only result tables</b></td><td>A folder with jazzPanda’s table as <code>markers_top.csv</code> and the list of all measured genes: the 10x panel file, or one gene on each line.</td></tr>
+</table></div>
+<p>If the clusters are in a separate file, give a table with the columns <code>cell_id</code> and <code>cluster</code>.</p>
+<ul>
+<li><b>Use the same cluster names everywhere.</b> Cluster 3 in the cells has to be cluster 3 in every result.</li>
+<li><b>Give the whole panel,</b> including genes with no result. Otherwise “not a marker” and “never measured” cannot be told apart.</li>
+<li><b>Use codes for donors,</b> never names.</li>
+</ul>
+</section>
+
+<section id="tables">
+<h2>Prepare result tables</h2>
+<p>Save each result as a CSV. Panoscope recognises the method by its column names, so keep them exactly as the package writes them. Extra columns do no harm.</p>
+<p><b>Most packages do not write everything.</b> Add <code>gene</code> if the genes are row names. If you ran one test for each cluster or cell type, stack the tables and say which is which in <code>cluster</code> or <code>cell_type</code>. For conditions, add <code>contrast</code>, such as <code>treated vs control</code>.</p>
+<details open><summary>Markers of a cluster</summary><div class="wide"><table class="cols">
+<tr><th scope="row">jazzPanda</th><td><code>gene, top_cluster, glm_coef, pearson, max_gg_corr, max_gc_corr</code></td></tr>
+<tr><th scope="row">Seurat</th><td><code>gene, cluster, avg_log2FC, pct.1, pct.2, p_val, p_val_adj</code></td></tr>
+<tr><th scope="row">limma</th><td><code>gene, cluster, logFC, AveExpr, t, P.Value, adj.P.Val</code></td></tr>
+</table></div></details>
+<details><summary>Changes in genes between conditions</summary><div class="wide"><table class="cols">
+<tr><th scope="row">edgeR</th><td><code>gene, cell_type, contrast, logFC, logCPM, PValue, FDR</code></td></tr>
+<tr><th scope="row">limma</th><td><code>gene, cell_type, contrast, logFC, AveExpr, t, P.Value, adj.P.Val</code></td></tr>
+<tr><th scope="row">DESeq2</th><td><code>gene, cell_type, contrast, baseMean, log2FoldChange, lfcSE, pvalue, padj</code></td></tr>
+</table></div></details>
+<details><summary>Changes in cell type amounts</summary><div class="wide"><table class="cols">
+<tr><th scope="row">propeller</th><td><code>cell_type, contrast, PropRatio, Tstatistic, P.Value, FDR</code></td></tr>
+<tr><th scope="row">miloR</th><td><code>cell_type, contrast, Nhood, logFC, logCPM, PValue, SpatialFDR</code></td></tr>
+<tr><th scope="row">scCODA</th><td><code>Covariate, Cell Type, Final Parameter, Inclusion probability, Expected Sample, log2-fold change</code></td></tr>
+</table></div></details>
+<details><summary>Gene sets</summary><div class="wide"><table class="cols">
+<tr><th scope="row">jazzPanda</th><td><code>gene_set, cluster, test_statistic, p_value, p_adj_bh, n_overlap, geneset_size, genes_tested, genes_selected</code></td></tr>
+<tr><th scope="row">camera</th><td><code>gene_set, cluster, NGenes, Direction, PValue</code></td></tr>
+<tr><th scope="row">fgsea</th><td><code>pathway, cluster, pval, padj, ES, NES, size, leading_edge</code></td></tr>
+</table></div></details>
+<details><summary>Neighbouring cell types and signalling</summary><div class="wide"><table class="cols">
+<tr><th scope="row">histoCAT (imcRtools)</th><td><code>group_by, from_label, to_label, ct, p_gt, p_lt, sigval</code></td></tr>
+<tr><th scope="row">COZIpy</th><td><code>index_cell_type, neighbor_cell_type, zscore, cond_ratio</code></td></tr>
+<tr><th scope="row">Spatial CellChat</th><td><code>source, target, ligand, receptor, prob, pval, interaction_name, interaction_name_2, pathway_name</code></td></tr>
+<tr><th scope="row">COMMOT</th><td><code>ligand, receptor, source, target, commot_score, commot_pvalue</code></td></tr>
+<tr><th scope="row">SpaTalk</th><td><code>ligand, receptor, celltype_sender, celltype_receiver, lr_co_exp_num, lr_co_ratio, lr_co_ratio_pvalue, score</code></td></tr>
+</table></div></details>
+<details><summary>Gene modules, tissue regions and spatial genes</summary><div class="wide"><table class="cols">
+<tr><th scope="row">Smoothie</th><td><code>smoothie_module, hub_gene, members, n_genes, rescaled_weighted_degree, margin_score</code></td></tr>
+<tr><th scope="row">hdWGCNA</th><td><code>hdwgcna_module, hub_gene, kME, members, n_genes</code></td></tr>
+<tr><th scope="row">Hotspot</th><td><code>hotspot_module, top_gene, members, n_genes, Z, C, FDR</code></td></tr>
+<tr><th scope="row">BANKSY</th><td><code>banksy_domain, composition, n_cells, share_of_top_type</code></td></tr>
+<tr><th scope="row">STAGATE</th><td><code>stagate_domain, composition, n_cells, share_of_top_type</code></td></tr>
+<tr><th scope="row">GraphST</th><td><code>graphst_domain, composition, n_cells, share_of_top_type</code></td></tr>
+<tr><th scope="row">SpatialDE</th><td><code>g, FSV, LLR, l, pval, qval</code></td></tr>
+<tr><th scope="row">nnSVG</th><td><code>gene_name, prop_sv, LR_stat, rank, pval, padj</code></td></tr>
+<tr><th scope="row">Celina</th><td><code>gene, cell_type, celina_pvalue</code></td></tr>
+</table></div></details>
+<p class="after">The folder <code>practice/results</code> has working examples of 15 of these tables.</p>
+</section>
+
+<section id="panel">
+<h2>Check a gene panel</h2>
+<p>On the Summary, <b class="ui">This panel</b> shows which cell types your panel could never tell apart. Use it before an experiment too: under <b class="ui">Check another gene list, before an experiment</b>, give the genes you plan to order.</p>
+</section>
+
+<section id="keys">
+<h2>API keys and cost</h2>
+<div class="wide"><table>
+<tr><th scope="col">Key</th><th scope="col">What it adds</th><th scope="col">Cost</th></tr>
+<tr><td><a href="https://platform.claude.com/" target="_blank" rel="noopener">Anthropic</a></td><td>The full conversation, testing, second opinions and papers</td><td>You pay Anthropic for what you use. A Claude subscription does not include it.</td></tr>
+<tr><td><a href="https://account.ncbi.nlm.nih.gov/settings/" target="_blank" rel="noopener">NCBI</a></td><td>PubMed searches about three times as fast</td><td>Free</td></tr>
+</table></div>
+<p>Each study stops at US$5 for the conversation and tests, and at US$5 for papers, until you change a limit. We expect US$14 to US$32 to collect every paper for a study like the demo.</p>
+<h3>Add a key after installing</h3>
+<p>Close Panoscope. Save a text file called <code>.env</code> in its folder, with one line for each key. Then open Panoscope again.</p>
+<pre>ANTHROPIC_API_KEY=your-key
+NCBI_API_KEY=your-key</pre>
+<p class="hint">On a Mac, files that start with a dot are hidden. In Terminal, type <code>cd</code> and a space, drag in the Panoscope folder, press Return, and use <code>nano .env</code>. In Notepad on Windows, save with the type “All files”.</p>
+<p>Anyone with this file can spend your money, so leave it out when you share the folder.</p>
+</section>
+
+<section id="privacy">
+<h2>Data privacy</h2>
+<p>Panoscope runs on your computer, and only your computer can open it.</p>
+<div class="wide"><table>
+<tr><th scope="row">Without a key</th><td>None of your data leaves your computer. Public marker lists are downloaded if you keep that box ticked.</td></tr>
+<tr><th scope="row">With an Anthropic key</th><td>Summary numbers, gene and cell type names, the study description and what you type go to Anthropic. For an unfamiliar file layout, file and column names go too.</td></tr>
+<tr><th scope="row">Never sent</th><td>Single cells, positions, images, file paths, and the names of samples, donors or patients. Do not type such names into the conversation.</td></tr>
+</table></div>
+<p class="note">Get your institute’s approval before you use a key with unpublished or patient data.</p>
+</section>
+
+<section id="limits">
+<h2>Known limits</h2>
+<p>This is a test version. No biologist had used it before you. These limits matter most when you judge its answers:</p>
+<ul>
+<li><b>Tissue and platform.</b> Of real data, only Xenium sections of breast, brain and kidney have been tried. Other platforms are built but untried.</li>
+<li><b>Methods.</b> Results for cell signalling have only been tried on invented tables.</li>
+<li><b>Mouse.</b> A gene that only the mouse has may not be recognised unless it is on the panel. Do not trust a conclusion from its absence.</li>
+<li><b>Testing a cluster is cautious.</b> It left 9 of 21 practice questions open that had an answer.</li>
+<li><b>Clusters without markers.</b> jazzPanda may assign none to a mixed or small cluster, as with c9 in the practice study. It cannot be called.</li>
+</ul>
+</section>
+
+<section id="help">
+<h2>Troubleshooting</h2>
+<div class="wide"><table>
+<tr><th scope="col">Problem</th><th scope="col">What to do</th></tr>
+<tr><td>The table is not recognised</td><td>A column is missing or renamed. Compare with <a href="#tables">the list of columns</a>. Most often <code>gene</code>, <code>cluster</code> or <code>contrast</code> is missing.</td></tr>
+<tr><td>A new result does not show</td><td>Build the study again, as under <a href="#compare">Compare conditions</a>.</td></tr>
+<tr><td>A call has no confidence</td><td>The cell type has no marker list. Build again with the public marker lists ticked, or choose a name from the list.</td></tr>
+<tr><td>The report cannot be made</td><td>The Summary names the clusters that are still open. Call or defer them.</td></tr>
+<tr><td><b>Test this cluster</b> and other buttons are grey</td><td>They need an <a href="#keys">Anthropic key</a>.</td></tr>
+<tr><td>Nothing opens in the browser</td><td>Look in the window that Panoscope opened for an address that starts with <code>http://localhost</code>, and go there.</td></tr>
+</table></div>
+<p class="after">When you tell us about a problem, say which cluster or result it was about, what you expected, and why. An answer that you would not trust is as useful to us as an error.</p>
+</section>
+<footer>The demo is the public 10x Genomics Xenium human breast cancer dataset (CC BY 4.0). The practice study was simulated from its patterns.</footer>
+</div>
+</div>
+</div>

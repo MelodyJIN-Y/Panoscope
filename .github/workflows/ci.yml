@@ -67,7 +67,9 @@ jobs:
 
       - name: Requirements traceability (blocking since test plan Stage 6b)
         # Every requirement has a test (passing or strict-xfail gap) or a registry
-        # status of deferred/decision with its reason.
+        # status of deferred/decision with its reason. Not on 3.11: it has no [spatial] extra, so the
+        # tests that need it are not even collected there, and their requirements would look untested.
+        if: matrix.python-version != '3.11'
         run: pytest --collect-only -q --trace-report=traceability.md --trace-strict
 
       - name: The committed golden output and study tree are untouched

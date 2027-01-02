@@ -32,6 +32,7 @@ AT_ONCE = 3                 # cases running side by side
 _DECIDING = threading.RLock()       # ponytail: one decision at a time in this process; two copies of the app are not kept apart
 MARKERS = "marker-analysis"
 #: What an evaluation may leave out, one at a time (docs/project-plan.md §12).
+QUOTES = 6                  # shown in the conversation; the case holds them all
 PARTS = frozenset({"challenge", "literature", "coverage", "claim_check", "hiding", "predictions"})
 
 
@@ -240,8 +241,26 @@ class Session:
         if asked:
             case.append(*(("literature_question", by, {"question": asked}) if what == "literature" else
                           ("note", by, {"asked": asked})), now())
-        self._launch(Job(what, case), self._doing(what, asked))
+        do = self._doing(what, asked)
+        if what == "literature" and by == "case_lead":                # somebody waits for the answer in the conversation
+            self._launch(Job(what, case), lambda w: (do(w), self._read_out(case, asked)))
+        else:
+            self._launch(Job(what, case), do)
         return f"Started on {name}, in the background" + (", after the work already running there." if busy else ".")
+
+    def _read_out(self, case: Case, question: str) -> None:
+        """Say in the conversation what the papers say, in their own words. No model writes any of it."""
+        found = next((x for x in reversed(view.searches(case)[0]) if x.end and x.covers(question)), None)
+        if found is None:
+            return
+        book = self.desk("case_lead", case).book
+        quotes = sorted(found.quotes, key=lambda i: found.quotes[i]["stance"] != "against")[:QUOTES]       # what disagrees is never cut off
+        lines = [("talk", found.end.data["text"], ()), *(("literature", book.get(i).text, (i,)) for i in quotes)]
+        if more := len(found.quotes) - len(quotes):
+            lines.append(("talk", f"{more} more {'is' if more == 1 else 'are'} in the case.", ()))
+        self.log.add(who="panoscope", unit="" if case.subject == STUDY else case.subject, analysis=case.analysis, shows=[], next=[],
+                     shown=[dict(kind=k, text=view.safe(t, book, case, "code"), evidence=e, premises=(), note="") for k, t, e in lines],
+                     note="", ended="finished", run=None, evidence=self.book.fingerprint)
 
     def _doing(self, what: str, asked: str, resume: bool = False) -> Callable[[flow.Work], Any]:
         graph = self.graph

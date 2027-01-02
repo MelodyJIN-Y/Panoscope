@@ -189,23 +189,24 @@ def _offer(store: Study) -> None:
 
     held = corpus_path(store.id)
     ledger = Ledger(held.parent / "spend.jsonl")
-    full = set(corpus_build.scope(store, tuple(e.label for e in context_for(store).cell_types)))
+    full = set(corpus_build.read_in_full(store, tuple(e.label for e in context_for(store).cell_types)))
     n = {"full": len(full), "rest": len(set(corpus_build.panel(store)) - full)}
     depth = st.selectbox("How deep to read", corpus_build.DEPTHS, key="papers_depth",
                          format_func=lambda d: _DEPTHS.get(d, d).format(**n))
-    st.caption("In full: the top genes of each cluster, and the known markers of the candidate "
-               "cell types, on the panel or not. A gene that was read is not read again.")
+    st.caption(f"In full: the top genes of each cluster, and the known markers of the candidate cell types, as far as the "
+               f"panel holds them: the {corpus_build.FULL_PAPERS} best papers of each. A gene that was read is not read again.")
     limit = st.number_input("Spending limit in US dollars, for all builds of this study's literature",
                             min_value=0.0, value=ledger.limit, step=1.0, key="papers_limit")
     to_read = corpus_build.left(store, depth)
     st.caption((f"US${ledger.spent:.2f} has been spent so far. {corpus_build.expected(*to_read)} "
-                "The build stops before a request that could pass the limit, and can be continued later.").replace("$", "\\$"))
+                f"The build stops before a request that could pass the limit, and after {corpus_build.MINUTES} minutes. It can be "
+                "continued later.").replace("$", "\\$"))
     if st.button("Collect the papers", key="papers_build", disabled=not sum(to_read)):
         start(store, limit, depth)
         st.rerun()
     if held.is_file():
         typed = st.text_input("Look for papers on other genes", key=K_GENES, placeholder="ACTA2, KRT14",
-                              help="Each gene is read in full, within the same spending limit.")
+                              help="Each gene is read from all the papers found, within the same spending limit.")
         if st.button("Look for papers on these genes", key="papers_more", disabled=not typed.strip()):
             start(store, limit, genes=tuple(dict.fromkeys(filter(None, re.split(r"[,;\s]+", typed)))))
             st.rerun()
